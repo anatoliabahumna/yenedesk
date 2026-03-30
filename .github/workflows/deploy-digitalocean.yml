@@ -75,6 +75,13 @@ jobs:
             mkdir -p /var/www/yenedesk/frontend
             cp -R /opt/yenedesk/frontend/dist /var/www/yenedesk/frontend/dist
 
-            systemctl restart yenedesk-backend
-            systemctl reload nginx
+            if systemctl list-unit-files | grep -q '^yenedesk-backend.service'; then
+              systemctl restart yenedesk-backend
+            else
+              echo "yenedesk-backend.service not installed yet; skipping restart"
+            fi
+
+            if systemctl list-unit-files | grep -q '^nginx.service'; then
+              systemctl reload nginx || true
+            fi
           EOF
