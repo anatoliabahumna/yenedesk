@@ -1,0 +1,19 @@
+[Unit]
+Description=Yene Desk backend
+After=network.target
+
+[Service]
+Type=simple
+User=yenedesk
+Group=www-data
+WorkingDirectory=/opt/yenedesk/backend
+EnvironmentFile=/opt/yenedesk/backend/.env
+ExecStart=/usr/bin/env node server.js
+Restart=always
+RestartSec=5
+
+# Keep app files read-only and persist only the SQLite state directory.
+ReadWritePaths=/var/lib/yenedesk
+
+[Install]
+WantedBy=multi-user.target

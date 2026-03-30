@@ -1,0 +1,267 @@
+const db = require('../../database');
+const { getLocalDateString } = require('../dates');
+
+/**
+ * Resolve a period string into { start, end } date strings (YYYY-MM-DD).
+ * Returns nulls for "all" (no date filtering).
+ */
+function resolveDateRange(period) {
+  const today = new Date();
+  const fmt = (d) => {
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+  };
+
+  switch (period) {
+    case 'today':
+      return { start: getLocalDateString(), end: getLocalDateString() };
+
+    case 'tomorrow': {
+      const d = new Date(today);
+      d.setDate(d.getDate() + 1);
+      const dateStr = fmt(d);
+      return { start: dateStr, end: dateStr };
+    }
+
+    case 'yesterday': {
+      const d = new Date(today);
+      d.setDate(d.getDate() - 1);
+      const dateStr = fmt(d);
+      return { start: dateStr, end: dateStr };
+    }
+
+    case 'this_week': {
+      // Monday through Sunday
+      const dayOfWeek = today.getDay(); // 0=Sun, 1=Mon...
+      const diffToMonday = dayOfWeek === 0 ? 6 : dayOfWeek - 1;
+      const monday = new Date(today);
+      monday.setDate(today.getDate() - diffToMonday);
+      const sunday = new Date(monday);
+      sunday.setDate(monday.getDate() + 6);
+      return { start: fmt(monday), end: fmt(sunday) };
+    }
+
+    case 'this_month': {
+      const firstDay = new Date(today.getFullYear(), today.getMonth(), 1);
+      const lastDay = new Date(today.getFullYear(), today.getMonth() + 1, 0);
+      return { start: fmt(firstDay), end: fmt(lastDay) };
+    }
+
+    case 'all':
+    default:
+      return { start: null, end: null };
+  }
+}
+
+function buildDateClause(column, start, end) {
+  if (!start && !end) return { clause: '', params: [] };
+  if (start === end) return { clause: `AND ${column} = ?`, params: [start] };
+  return { clause: `AND ${column} BETWEEN ? AND ?`, params: [start, end] };
+}
+
+// ---------------------------------------------------------------------------
+// Module queries
+// ---------------------------------------------------------------------------
+
+function queryTasks({ period, filter }) {
+  const { start, end } = resolveDateRange(period || 'all');
+
+  let typeClause = '';
+  let searchClause = '';
+  const params = [];
+  const trimmedFilter = String(filter || '').trim();
+  const normalizedFilter = trimmedFilter.toLowerCase();
+
+  if (normalizedFilter && ['reminder', 'focus', 'general'].includes(normalizedFilter)) {
+    typeClause = 'AND type = ?';
+    params.push(normalizedFilter);
+  } else if (trimmedFilter) {
+    searchClause = 'AND LOWER(content) LIKE ?';
+    params.push(`%${normalizedFilter}%`);
+  }
+
+  const dateFilter = start
+    ? `AND DATE(COALESCE(NULLIF(due_date, ''), created_at)) BETWEEN ? AND ?`
+    : '';
+  const dateFilterParams = start ? [start, end] : [];
+
+  const items = db
+    .prepare(
+      `SELECT * FROM tasks
+       WHERE 1=1 ${typeClause} ${searchClause} ${dateFilter}
+       ORDER BY
+         is_completed ASC,
+         CASE WHEN due_date IS NULL OR due_date = '' THEN 1 ELSE 0 END ASC,
+         due_date ASC,
+         created_at DESC
+       LIMIT 20`,
+    )
+    .all(...params, ...dateFilterParams);
+
+  const completed = items.filter((t) => t.is_completed).length;
+
+  return {
+    total: items.length,
+    completed,
+    pending: items.length - completed,
+    items,
+  };
+}
+
+function queryNotes({ period, filter }) {
+  const { start, end } = resolveDateRange(period || 'all');
+
+  let kindClause = '';
+  let searchClause = '';
+  const params = [];
+  const trimmedFilter = String(filter || '').trim();
+  const normalizedFilter = trimmedFilter.toLowerCase();
+
+  if (normalizedFilter && ['note', 'journal'].includes(normalizedFilter)) {
+    kindClause = 'AND kind = ?';
+    params.push(normalizedFilter);
+  } else if (trimmedFilter) {
+    searchClause = 'AND (LOWER(title) LIKE ? OR LOWER(content) LIKE ?)';
+    const keyword = `%${normalizedFilter}%`;
+    params.push(keyword, keyword);
+  }
+
+  const dateFilter = start ? 'AND DATE(created_at) BETWEEN ? AND ?' : '';
+  const dateFilterParams = start ? [start, end] : [];
+
+  const items = db
+    .prepare(
+      `SELECT id, title, kind, content, created_at
+       FROM notes
+       WHERE 1=1 ${kindClause} ${searchClause} ${dateFilter}
+       ORDER BY created_at DESC
+       LIMIT 20`,
+    )
+    .all(...params, ...dateFilterParams);
+
+  return { total: items.length, items };
+}
+
+function queryFitness({ period }) {
+  const { start, end } = resolveDateRange(period || 'this_week');
+
+  const dateFilter = start ? 'AND date BETWEEN ? AND ?' : '';
+  const dateFilterParams = start ? [start, end] : [];
+
+  const stats = db
+    .prepare(
+      `SELECT
+        COUNT(*) as totalWorkouts,
+        COALESCE(SUM(duration_minutes), 0) as totalDuration,
+        COALESCE(SUM(calories_burned), 0) as totalCalories,
+        COALESCE(SUM(steps), 0) as totalSteps
+      FROM fitness_workouts
+      WHERE 1=1 ${dateFilter}`,
+    )
+    .get(...dateFilterParams);
+
+  const workouts = db
+    .prepare(
+      `SELECT * FROM fitness_workouts WHERE 1=1 ${dateFilter} ORDER BY date DESC LIMIT 10`,
+    )
+    .all(...dateFilterParams);
+
+  return { ...stats, workouts };
+}
+
+function queryFinance({ period, filter }) {
+  const { start, end } = resolveDateRange(period || 'this_week');
+
+  const dateFilter = start ? 'AND t.date BETWEEN ? AND ?' : '';
+  const dateFilterParams = start ? [start, end] : [];
+
+  // Category filter (match by name case-insensitive)
+  let categoryClause = '';
+  const categoryParams = [];
+  if (filter) {
+    categoryClause = 'AND LOWER(c.name) LIKE ?';
+    categoryParams.push(`%${filter.toLowerCase()}%`);
+  }
+
+  const byCategory = db
+    .prepare(
+      `SELECT c.name, c.kind,
+        SUM(t.amount) as total,
+        COUNT(*) as count
+      FROM finance_transactions t
+      JOIN finance_categories c ON t.category_id = c.id
+      WHERE 1=1 ${dateFilter} ${categoryClause}
+      GROUP BY c.id
+      ORDER BY SUM(t.amount) DESC
+      LIMIT 10`,
+    )
+    .all(...dateFilterParams, ...categoryParams);
+
+  let totalIncome = 0;
+  let totalExpense = 0;
+
+  for (const row of byCategory) {
+    if (row.kind === 'income') totalIncome += row.total;
+    else totalExpense += row.total;
+  }
+
+  return {
+    totalIncome,
+    totalExpense,
+    net: totalIncome - totalExpense,
+    byCategory,
+  };
+}
+
+function queryMeals({ period }) {
+  const { start, end } = resolveDateRange(period || 'this_week');
+
+  const dateFilter = start ? 'AND date BETWEEN ? AND ?' : '';
+  const dateFilterParams = start ? [start, end] : [];
+
+  const plans = db
+    .prepare(
+      `SELECT mp.*, mr.title as recipe_title
+      FROM meal_plans mp
+      LEFT JOIN meal_recipes mr ON mp.recipe_id = mr.id
+      WHERE 1=1 ${dateFilter}
+      ORDER BY date DESC, type ASC
+      LIMIT 20`,
+    )
+    .all(...dateFilterParams);
+
+  return { total: plans.length, plans };
+}
+
+// ---------------------------------------------------------------------------
+// Dispatcher
+// ---------------------------------------------------------------------------
+
+function executeQuery(payload) {
+  switch (payload.module) {
+    case 'tasks':
+      return queryTasks(payload);
+    case 'notes':
+      return queryNotes(payload);
+    case 'fitness':
+      return queryFitness(payload);
+    case 'finance':
+      return queryFinance(payload);
+    case 'meals':
+      return queryMeals(payload);
+    default:
+      return { error: `Unknown module: ${payload.module}` };
+  }
+}
+
+module.exports = {
+  resolveDateRange,
+  executeQuery,
+  queryTasks,
+  queryNotes,
+  queryFitness,
+  queryFinance,
+  queryMeals,
+};

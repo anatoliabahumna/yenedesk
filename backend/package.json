@@ -1,0 +1,28 @@
+{
+  "name": "personal-toolbox-backend",
+  "version": "1.0.0",
+  "description": "Backend for Personal Toolbox App",
+  "main": "server.js",
+  "scripts": {
+    "dev": "nodemon server.js",
+    "start": "node server.js",
+    "test": "node --test",
+    "telegram:set-webhook": "node scripts/telegram-set-webhook.js",
+    "telegram:delete-webhook": "node scripts/telegram-delete-webhook.js",
+    "telegram:poll": "node scripts/telegram-poll.js"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "MIT",
+  "dependencies": {
+    "better-sqlite3": "^9.2.2",
+    "compression": "^1.7.4",
+    "cors": "^2.8.5",
+    "express": "^4.18.2",
+    "express-rate-limit": "^8.2.1",
+    "zod": "^4.1.12"
+  },
+  "devDependencies": {
+    "nodemon": "^3.0.2"
+  }
+}

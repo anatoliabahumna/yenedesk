@@ -1,0 +1,154 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    color-scheme: light;
+    --font-sans: "IBM Plex Sans", "Avenir Next", "Segoe UI", sans-serif;
+    --font-display: "Fraunces", "Iowan Old Style", "Palatino Linotype", serif;
+    --background: 42 31% 97%;
+    --foreground: 216 27% 16%;
+    --card: 0 0% 100%;
+    --card-foreground: 216 27% 16%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 216 27% 16%;
+    --primary: 191 76% 37%;
+    --primary-foreground: 197 100% 97%;
+    --secondary: 32 23% 92%;
+    --secondary-foreground: 216 27% 18%;
+    --muted: 36 24% 93%;
+    --muted-foreground: 214 16% 39%;
+    --accent: 192 59% 93%;
+    --accent-foreground: 216 27% 18%;
+    --destructive: 0 72% 48%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 32 19% 84%;
+    --input: 34 18% 88%;
+    --ring: 191 76% 37%;
+    --radius: 0.75rem;
+  }
+
+  .dark {
+    color-scheme: dark;
+    --background: 222 31% 11%;
+    --foreground: 42 30% 96%;
+    --card: 222 24% 14%;
+    --card-foreground: 42 30% 96%;
+    --popover: 222 24% 14%;
+    --popover-foreground: 42 30% 96%;
+    --primary: 191 82% 61%;
+    --primary-foreground: 222 47% 14%;
+    --secondary: 222 18% 19%;
+    --secondary-foreground: 42 30% 96%;
+    --muted: 221 18% 18%;
+    --muted-foreground: 214 14% 72%;
+    --accent: 221 23% 22%;
+    --accent-foreground: 42 30% 96%;
+    --destructive: 0 72% 56%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 221 16% 24%;
+    --input: 221 16% 24%;
+    --ring: 191 82% 61%;
+  }
+
+  html {
+    min-height: 100%;
+    scroll-behavior: smooth;
+  }
+
+  body {
+    min-height: 100vh;
+    background-color: hsl(var(--background));
+    background-image:
+      radial-gradient(circle at top left, hsl(var(--primary) / 0.11), transparent 28rem),
+      radial-gradient(circle at right 20%, hsl(var(--accent) / 0.5), transparent 24rem);
+    color: hsl(var(--foreground));
+    font-family: var(--font-sans);
+    @apply antialiased;
+  }
+
+  h1,
+  h2,
+  h3,
+  [data-display='true'] {
+    font-family: var(--font-display);
+    letter-spacing: -0.03em;
+  }
+
+  button,
+  input,
+  select,
+  textarea {
+    touch-action: manipulation;
+  }
+
+  ::selection {
+    background: hsl(var(--primary) / 0.18);
+    color: hsl(var(--foreground));
+  }
+}
+
+@layer utilities {
+  .font-display {
+    font-family: var(--font-display);
+  }
+
+  .surface-panel {
+    @apply rounded-xl border border-border bg-card shadow-sm dark:shadow-none dark:ring-1 dark:ring-white/5;
+  }
+
+  .surface-muted {
+    @apply rounded-xl border border-border bg-muted/65;
+  }
+
+  .surface-grid {
+    background-image:
+      linear-gradient(to right, hsl(var(--border) / 0.22) 1px, transparent 1px),
+      linear-gradient(to bottom, hsl(var(--border) / 0.22) 1px, transparent 1px);
+    background-size: 2.75rem 2.75rem;
+  }
+
+  .safe-px {
+    padding-left: max(1rem, env(safe-area-inset-left));
+    padding-right: max(1rem, env(safe-area-inset-right));
+  }
+
+  .text-balance {
+    text-wrap: balance;
+  }
+
+  .text-pretty {
+    text-wrap: pretty;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+::-webkit-scrollbar {
+  width: 0.75rem;
+  height: 0.75rem;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: hsl(var(--border));
+  border: 3px solid transparent;
+  border-radius: 999px;
+  background-clip: content-box;
+}

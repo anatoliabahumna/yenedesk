@@ -1,0 +1,503 @@
+const { z } = require('zod');
+const { assertFireworksConfig } = require('./config');
+const { getLocalDateString } = require('../dates');
+
+// ---------------------------------------------------------------------------
+// Zod schemas for validating AI-parsed payloads
+// ---------------------------------------------------------------------------
+
+const parsedItemSchema = z.discriminatedUnion('kind', [
+  z.object({
+    kind: z.literal('note'),
+    title: z.string().trim().optional(),
+    content: z.string().trim().min(1),
+  }),
+  z.object({
+    kind: z.literal('journal'),
+    title: z.string().trim().optional(),
+    content: z.string().trim().min(1),
+  }),
+  z.object({
+    kind: z.literal('reminder'),
+    content: z.string().trim().min(1),
+    due_date: z.string().trim().nullable().optional(),
+  }),
+]);
+
+const parsedPayloadSchema = z.object({
+  items: z.array(parsedItemSchema).default([]),
+});
+
+const workoutPayloadSchema = z.object({
+  date: z.string().trim().min(1),
+  type: z.enum(['Gym', 'Running', 'Cycling', 'Walking', 'Yoga', 'Sports']).default('Gym'),
+  duration_minutes: z.number().int().nonnegative().default(0),
+  calories_burned: z.number().int().nonnegative().default(0),
+  steps: z.number().int().nonnegative().default(0),
+  note: z.string().trim().optional().default(''),
+});
+
+const expensePayloadSchema = z.object({
+  amount: z.number().positive(),
+  date: z.string().trim().min(1),
+  category_name: z.string().trim().min(1),
+  category_kind: z.enum(['income', 'expense']).default('expense'),
+  note: z.string().trim().optional().default(''),
+});
+
+const mealPayloadSchema = z.object({
+  date: z.string().trim().min(1),
+  type: z.enum(['breakfast', 'lunch', 'dinner', 'snack']).default('dinner'),
+  note: z.string().trim().optional().default(''),
+});
+
+const taskPayloadSchema = z.object({
+  content: z.string().trim().min(1),
+  type: z.enum(['focus', 'general']).default('general'),
+  due_date: z.string().trim().nullable().optional(),
+});
+
+const queryPayloadSchema = z.object({
+  module: z.enum(['tasks', 'notes', 'fitness', 'finance', 'meals']),
+  period: z.enum(['today', 'tomorrow', 'yesterday', 'this_week', 'this_month', 'all']).default('this_week'),
+  filter: z.string().trim().optional().default(''),
+});
+
+// ---------------------------------------------------------------------------
+// Tool definitions for Fireworks function calling
+// ---------------------------------------------------------------------------
+
+const CAPTURE_TOOL = {
+  type: 'function',
+  function: {
+    name: 'capture_items',
+    description:
+      'Extract zero or more notes, journals, and reminders from a personal productivity message.',
+    parameters: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['items'],
+      properties: {
+        items: {
+          type: 'array',
+          items: {
+            oneOf: [
+              {
+                type: 'object',
+                additionalProperties: false,
+                required: ['kind', 'title', 'content'],
+                properties: {
+                  kind: { type: 'string', enum: ['note'] },
+                  title: { type: 'string' },
+                  content: { type: 'string' },
+                },
+              },
+              {
+                type: 'object',
+                additionalProperties: false,
+                required: ['kind', 'title', 'content'],
+                properties: {
+                  kind: { type: 'string', enum: ['journal'] },
+                  title: { type: 'string' },
+                  content: { type: 'string' },
+                },
+              },
+              {
+                type: 'object',
+                additionalProperties: false,
+                required: ['kind', 'content', 'due_date'],
+                properties: {
+                  kind: { type: 'string', enum: ['reminder'] },
+                  content: { type: 'string' },
+                  due_date: {
+                    anyOf: [
+                      { type: 'string', description: 'ISO 8601 date or datetime string' },
+                      { type: 'null' },
+                    ],
+                  },
+                },
+              },
+            ],
+          },
+        },
+      },
+    },
+  },
+};
+
+const LOG_WORKOUT_TOOL = {
+  type: 'function',
+  function: {
+    name: 'log_workout',
+    description: 'Log a fitness workout or exercise session with duration, calories, and steps.',
+    parameters: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['date', 'type'],
+      properties: {
+        date: { type: 'string', description: 'Date of workout in YYYY-MM-DD format' },
+        type: { type: 'string', enum: ['Gym', 'Running', 'Cycling', 'Walking', 'Yoga', 'Sports'] },
+        duration_minutes: { type: 'integer', description: 'Duration in minutes', default: 0 },
+        calories_burned: { type: 'integer', description: 'Calories burned', default: 0 },
+        steps: { type: 'integer', description: 'Step count', default: 0 },
+        note: { type: 'string', description: 'Optional note about the session', default: '' },
+      },
+    },
+  },
+};
+
+const LOG_EXPENSE_TOOL = {
+  type: 'function',
+  function: {
+    name: 'log_expense',
+    description: 'Log an income or expense transaction in the finance tracker.',
+    parameters: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['amount', 'date', 'category_name', 'category_kind'],
+      properties: {
+        amount: { type: 'number', description: 'Transaction amount (positive number)' },
+        date: { type: 'string', description: 'Transaction date in YYYY-MM-DD format' },
+        category_name: { type: 'string', description: 'Category name, e.g. Food, Transport, Salary' },
+        category_kind: { type: 'string', enum: ['income', 'expense'], description: 'Whether this is income or expense' },
+        note: { type: 'string', description: 'Optional transaction note', default: '' },
+      },
+    },
+  },
+};
+
+const LOG_MEAL_TOOL = {
+  type: 'function',
+  function: {
+    name: 'log_meal',
+    description: 'Log a meal plan entry for a specific date and meal type.',
+    parameters: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['date', 'type'],
+      properties: {
+        date: { type: 'string', description: 'Date in YYYY-MM-DD format' },
+        type: { type: 'string', enum: ['breakfast', 'lunch', 'dinner', 'snack'] },
+        note: { type: 'string', description: 'What was eaten or planned', default: '' },
+      },
+    },
+  },
+};
+
+const CREATE_TASK_TOOL = {
+  type: 'function',
+  function: {
+    name: 'create_task',
+    description: 'Create a focus item or general task (not a reminder — use capture_items for reminders).',
+    parameters: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['content'],
+      properties: {
+        content: { type: 'string', description: 'Task description' },
+        type: { type: 'string', enum: ['focus', 'general'], default: 'general' },
+        due_date: {
+          anyOf: [
+            { type: 'string', description: 'ISO 8601 date or datetime string' },
+            { type: 'null' },
+          ],
+        },
+      },
+    },
+  },
+};
+
+const QUERY_DATA_TOOL = {
+  type: 'function',
+  function: {
+    name: 'query_data',
+    description: 'Query and summarize workspace data. Use when the user asks a question about their data.',
+    parameters: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['module'],
+      properties: {
+        module: { type: 'string', enum: ['tasks', 'notes', 'fitness', 'finance', 'meals'] },
+        period: { type: 'string', enum: ['today', 'tomorrow', 'yesterday', 'this_week', 'this_month', 'all'], default: 'this_week' },
+        filter: {
+          type: 'string',
+          description: 'Optional filter keyword or subtype. For tasks and notes, use a distinctive search term like "doctor" when the user asks about a specific item.',
+          default: '',
+        },
+      },
+    },
+  },
+};
+
+const ALL_TOOLS = [CAPTURE_TOOL, LOG_WORKOUT_TOOL, LOG_EXPENSE_TOOL, LOG_MEAL_TOOL, CREATE_TASK_TOOL, QUERY_DATA_TOOL];
+
+// ---------------------------------------------------------------------------
+// System prompt — built dynamically to inject today's date
+// ---------------------------------------------------------------------------
+
+function buildSystemPrompt() {
+  const today = getLocalDateString();
+  return `You are a personal workspace assistant. Today's date is ${today}.
+
+You help the user manage their productivity workspace via natural language. You have access to these modules:
+
+NOTES & JOURNALS — Use capture_items:
+- Notes: informational captures, plans, ideas, references. Always provide a short title.
+- Journals: reflective or diary-like writing. Always provide a short title.
+- Reminders: future actions or follow-ups. Include due_date as ISO 8601 when clear, otherwise null.
+- You may extract zero, one, or multiple items from a single message.
+
+FITNESS — Use log_workout:
+- Log workouts with type (Gym, Running, Cycling, Walking, Yoga, Sports), duration, calories, steps.
+- Default to today's date if not specified.
+
+FINANCE — Use log_expense:
+- Log income or expense transactions with amount, category name, and whether it's income or expense.
+- Default to today's date and "expense" category_kind if not specified.
+- Use descriptive category names (Food, Transport, Entertainment, Salary, etc.).
+
+MEALS — Use log_meal:
+- Log what was eaten or planned for breakfast, lunch, dinner, or snack.
+- Default to today's date. Put the food description in the note field.
+
+TASKS — Use create_task:
+- Create focus items or general tasks. Use type "focus" for important priorities.
+- For reminders, use capture_items instead.
+
+QUERIES — Use query_data:
+- When the user asks a question about their data (spending, workouts, notes, etc.).
+- Default period: this_week for finance and fitness, all for tasks and notes.
+- For questions about a specific task or reminder, query the tasks module and put the distinctive keyword in filter.
+- Example: "When do I go to the doctor?" -> module: tasks, period: all, filter: "doctor".
+- Use period "tomorrow" when the user explicitly asks about tomorrow.
+
+Rules:
+- Do not invent data that is not present in the message.
+- Use the appropriate tool for every actionable message.
+- If the message is conversational (greetings, thanks, small talk), respond naturally without using any tool.
+- When dates are relative ("tomorrow", "yesterday", "last Monday"), resolve them relative to today (${today}).`;
+}
+
+// ---------------------------------------------------------------------------
+// Normalization helpers
+// ---------------------------------------------------------------------------
+
+function buildFallbackTitle(kind, content) {
+  const firstLine = String(content || '')
+    .trim()
+    .split(/\n+/)[0]
+    .replace(/\s+/g, ' ')
+    .slice(0, 80);
+
+  if (firstLine) return firstLine;
+
+  const prefix = kind === 'journal' ? 'Journal Entry' : 'Untitled Note';
+  return `${prefix} · ${new Intl.DateTimeFormat('en-US', {
+    month: 'short',
+    day: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+  }).format(new Date())}`;
+}
+
+function normalizeDueDate(value) {
+  if (value === null || value === undefined || value === '') return null;
+
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) return null;
+  return parsed.toISOString();
+}
+
+function normalizeParsedItems(payload) {
+  const parsed = parsedPayloadSchema.safeParse(payload);
+  if (!parsed.success) return [];
+
+  return parsed.data.items
+    .map((item) => {
+      if (item.kind === 'reminder') {
+        return {
+          kind: 'reminder',
+          content: item.content.trim(),
+          due_date: normalizeDueDate(item.due_date),
+        };
+      }
+
+      return {
+        kind: item.kind,
+        title: (item.title || '').trim() || buildFallbackTitle(item.kind, item.content),
+        content: item.content.trim(),
+      };
+    })
+    .filter((item) => {
+      if (item.kind === 'reminder') return Boolean(item.content);
+      return Boolean(item.title && item.content);
+    });
+}
+
+// ---------------------------------------------------------------------------
+// Schema map for validating new tool payloads
+// ---------------------------------------------------------------------------
+
+const TOOL_SCHEMAS = {
+  log_workout: workoutPayloadSchema,
+  log_expense: expensePayloadSchema,
+  log_meal: mealPayloadSchema,
+  create_task: taskPayloadSchema,
+  query_data: queryPayloadSchema,
+};
+
+function normalizeToolPayload(toolName, rawArgs) {
+  if (toolName === 'capture_items') {
+    return { tool: 'capture_items', payload: normalizeParsedItems(rawArgs), isQuery: false };
+  }
+
+  const schema = TOOL_SCHEMAS[toolName];
+  if (!schema) return null;
+
+  const parsed = schema.safeParse(rawArgs);
+  if (!parsed.success) return null;
+
+  return {
+    tool: toolName,
+    payload: parsed.data,
+    isQuery: toolName === 'query_data',
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Parse the Fireworks response into a structured result
+// ---------------------------------------------------------------------------
+
+function parseToolResponse(message) {
+  // Check for tool calls first
+  const toolCall = message?.tool_calls?.[0];
+
+  if (toolCall?.function?.name && toolCall?.function?.arguments) {
+    try {
+      const rawArgs = JSON.parse(toolCall.function.arguments);
+      const result = normalizeToolPayload(toolCall.function.name, rawArgs);
+      if (result) return result;
+    } catch {
+      // Fall through to text content
+    }
+  }
+
+  // No tool call — return conversational text content
+  const textContent = message?.content || '';
+  return { tool: null, payload: null, isQuery: false, textContent };
+}
+
+function buildWorkspaceAnswerPrompt() {
+  const today = getLocalDateString();
+  return `You answer questions about a personal workspace using ONLY the provided JSON context. Today's date is ${today}.
+
+Rules:
+- Do not invent data or imply records that are not in the context.
+- Answer naturally and concisely, like a helpful Telegram assistant.
+- If one record clearly answers the question, respond directly instead of summarizing the whole module.
+- For a reminder timing question, answer with the due time only when that is enough. Example: "Tomorrow at 8."
+- Prefer relative phrasing like today, tomorrow, and yesterday when it is obvious from the provided dates.
+- If the answer is missing from the context, say you could not find it.
+- Never mention JSON, tools, or internal implementation details.`;
+}
+
+async function answerWorkspaceQueryWithFireworks({
+  question,
+  query,
+  data,
+}, options = {}) {
+  const fetchImpl = options.fetchImpl || fetch;
+  const { apiKey, model } = options.config || assertFireworksConfig();
+
+  const response = await fetchImpl('https://api.fireworks.ai/inference/v1/chat/completions', {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${apiKey}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      model,
+      temperature: 0.1,
+      max_tokens: 220,
+      messages: [
+        { role: 'system', content: buildWorkspaceAnswerPrompt() },
+        {
+          role: 'user',
+          content: JSON.stringify({
+            question,
+            query,
+            data,
+          }),
+        },
+      ],
+    }),
+  });
+
+  if (!response.ok) {
+    throw new Error(`Fireworks answer request failed with status ${response.status}`);
+  }
+
+  const payload = await response.json();
+  const content = payload?.choices?.[0]?.message?.content?.trim();
+
+  if (!content) {
+    throw new Error('Fireworks answer request returned empty content');
+  }
+
+  return content;
+}
+
+// ---------------------------------------------------------------------------
+// Main entry point: send message to Fireworks and parse the response
+// ---------------------------------------------------------------------------
+
+async function parseMessageWithFireworks(text, options = {}) {
+  const fetchImpl = options.fetchImpl || fetch;
+  const { apiKey, model } = options.config || assertFireworksConfig();
+
+  const response = await fetchImpl('https://api.fireworks.ai/inference/v1/chat/completions', {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${apiKey}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      model,
+      temperature: 0.1,
+      max_tokens: 700,
+      messages: [
+        { role: 'system', content: buildSystemPrompt() },
+        { role: 'user', content: text },
+      ],
+      tools: ALL_TOOLS,
+      tool_choice: 'auto',
+    }),
+  });
+
+  if (!response.ok) {
+    throw new Error(`Fireworks request failed with status ${response.status}`);
+  }
+
+  const data = await response.json();
+  const message = data?.choices?.[0]?.message;
+
+  return parseToolResponse(message);
+}
+
+module.exports = {
+  ALL_TOOLS,
+  buildFallbackTitle,
+  buildSystemPrompt,
+  normalizeDueDate,
+  normalizeParsedItems,
+  normalizeToolPayload,
+  parseMessageWithFireworks,
+  parseToolResponse,
+  // Schemas exported for testing
+  workoutPayloadSchema,
+  expensePayloadSchema,
+  mealPayloadSchema,
+  taskPayloadSchema,
+  queryPayloadSchema,
+  answerWorkspaceQueryWithFireworks,
+};
