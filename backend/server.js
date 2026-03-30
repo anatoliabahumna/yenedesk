@@ -3,6 +3,7 @@ const compression = require('compression');
 const cors = require('cors');
 const rateLimit = require('express-rate-limit');
 const app = express();
+const HOST = process.env.HOST || '127.0.0.1';
 const PORT = process.env.PORT || 3010;
 const TRUST_PROXY = process.env.TRUST_PROXY;
 
@@ -58,9 +59,30 @@ app.get('/api/health', (req, res) => {
 });
 
 if (require.main === module) {
-  app.listen(PORT, () => {
-    console.log(`Backend server running on http://localhost:${PORT}`);
+  const server = app.listen(PORT, HOST, () => {
+    console.log(`Backend server running on http://${HOST}:${PORT}`);
   });
+
+  function shutdown(signal, error) {
+    if (error) {
+      console.error(`[server] ${signal}`, error);
+    } else {
+      console.log(`[server] Received ${signal}, shutting down gracefully.`);
+    }
+
+    server.close(() => {
+      process.exit(error ? 1 : 0);
+    });
+
+    setTimeout(() => {
+      process.exit(1);
+    }, 10_000).unref();
+  }
+
+  process.on('SIGINT', () => shutdown('SIGINT'));
+  process.on('SIGTERM', () => shutdown('SIGTERM'));
+  process.on('uncaughtException', (error) => shutdown('uncaughtException', error));
+  process.on('unhandledRejection', (reason) => shutdown('unhandledRejection', reason));
 }
 
 module.exports = app;

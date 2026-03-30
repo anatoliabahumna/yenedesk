@@ -17,13 +17,13 @@ Use an Ubuntu droplet. A small shared CPU instance is enough for a personal app.
 
 Create DNS records:
 
-- `desk.example.com` -> VPS public IP
 - `bot.example.com` -> VPS public IP
 
 Recommended:
 
-- `desk.example.com` will be published through Cloudflare Tunnel and protected by Cloudflare Access.
+- `desk.example.com` should be published through Cloudflare Tunnel and protected by Cloudflare Access.
 - `bot.example.com` points directly to the VPS and stays public for Telegram webhook delivery.
+- Do not create a direct `A` record for `desk.example.com` when you are using the tunnel.
 
 ## 3. Install base packages
 
@@ -84,6 +84,7 @@ sudo chmod 640 /opt/yenedesk/backend/.env
 
 Recommended production values:
 
+- `HOST=127.0.0.1`
 - `FRONTEND_URL=https://desk.example.com`
 - `APP_BASE_URL=https://bot.example.com`
 - `DATABASE_PATH=/var/lib/yenedesk/database.db`
@@ -109,9 +110,13 @@ sudo chown -R yenedesk:www-data /var/www/yenedesk/frontend
 
 ```bash
 sudo cp /opt/yenedesk/deploy/digitalocean/yenedesk-backend.service /etc/systemd/system/yenedesk-backend.service
+sudo install -m 0755 /opt/yenedesk/deploy/digitalocean/yenedesk-watchdog.sh /usr/local/bin/yenedesk-watchdog.sh
+sudo cp /opt/yenedesk/deploy/digitalocean/yenedesk-watchdog.service /etc/systemd/system/yenedesk-watchdog.service
+sudo cp /opt/yenedesk/deploy/digitalocean/yenedesk-watchdog.timer /etc/systemd/system/yenedesk-watchdog.timer
 sudo systemctl daemon-reload
 sudo systemctl enable yenedesk-backend
 sudo systemctl start yenedesk-backend
+sudo systemctl enable --now yenedesk-watchdog.timer
 sudo systemctl status yenedesk-backend
 ```
 
@@ -185,6 +190,7 @@ Recommended rule:
 - application hostname: `desk.example.com`
 - identity provider: Google or One-Time PIN
 - allow policy: only your email
+- session duration: 1 week is a reasonable default for a personal app
 
 Do not protect `bot.example.com`, or Telegram webhook delivery will fail.
 
@@ -221,8 +227,22 @@ sudo cp -R /opt/yenedesk/frontend/dist /var/www/yenedesk/frontend/dist
 sudo chown -R yenedesk:www-data /var/www/yenedesk/frontend
 
 sudo systemctl restart yenedesk-backend
+sudo systemctl start yenedesk-watchdog.timer
 sudo systemctl reload nginx
 ```
+
+## GitHub auto-deploy
+
+This repo includes `.github/workflows/deploy-digitalocean.yml`.
+
+Pushes to `main` will update the live server automatically after these GitHub Actions secrets are set:
+
+- `DO_SSH_HOST`
+- `DO_SSH_PORT`
+- `DO_SSH_USER`
+- `DO_SSH_PRIVATE_KEY`
+
+Use a dedicated deploy key for the workflow. Do not reuse your personal SSH key.
 
 ## Notes specific to this repo
 

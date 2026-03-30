@@ -1,0 +1,8 @@
+[Unit]
+Description=Yene Desk uptime watchdog
+After=network-online.target yenedesk-backend.service nginx.service cloudflared.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/yenedesk-watchdog.sh

@@ -6,9 +6,17 @@ on:
       - main
   workflow_dispatch:
 
+permissions:
+  contents: read
+
+concurrency:
+  group: production-deploy
+  cancel-in-progress: true
+
 jobs:
   deploy:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
 
     steps:
       - name: Checkout
@@ -63,17 +71,26 @@ jobs:
       - name: Install and restart on VPS
         run: |
           ssh -p "${{ secrets.DO_SSH_PORT }}" "${{ secrets.DO_SSH_USER }}@${{ secrets.DO_SSH_HOST }}" <<'EOF'
-            set -e
+            set -euo pipefail
+            chown -R yenedesk:www-data /opt/yenedesk
+
+            install -m 0644 /opt/yenedesk/deploy/digitalocean/yenedesk-backend.service /etc/systemd/system/yenedesk-backend.service
+            install -m 0755 /opt/yenedesk/deploy/digitalocean/yenedesk-watchdog.sh /usr/local/bin/yenedesk-watchdog.sh
+            install -m 0644 /opt/yenedesk/deploy/digitalocean/yenedesk-watchdog.service /etc/systemd/system/yenedesk-watchdog.service
+            install -m 0644 /opt/yenedesk/deploy/digitalocean/yenedesk-watchdog.timer /etc/systemd/system/yenedesk-watchdog.timer
+            systemctl daemon-reload
+
             cd /opt/yenedesk/backend
-            npm ci
+            sudo -u yenedesk npm ci --omit=dev
 
             cd /opt/yenedesk/frontend
-            npm ci
-            npm run build
+            sudo -u yenedesk npm ci
+            sudo -u yenedesk npm run build
 
             rm -rf /var/www/yenedesk/frontend/dist
             mkdir -p /var/www/yenedesk/frontend
             cp -R /opt/yenedesk/frontend/dist /var/www/yenedesk/frontend/dist
+            chown -R yenedesk:www-data /var/www/yenedesk/frontend
 
             if systemctl list-unit-files | grep -q '^yenedesk-backend.service'; then
               systemctl restart yenedesk-backend
@@ -81,7 +98,23 @@ jobs:
               echo "yenedesk-backend.service not installed yet; skipping restart"
             fi
 
-            if systemctl list-unit-files | grep -q '^nginx.service'; then
-              systemctl reload nginx || true
+            if systemctl list-unit-files | grep -q '^yenedesk-watchdog.timer'; then
+              systemctl enable --now yenedesk-watchdog.timer
             fi
+
+            if systemctl list-unit-files | grep -q '^nginx.service'; then
+              nginx -t
+              systemctl reload nginx
+            fi
+
+            for _ in $(seq 1 20); do
+              if curl --fail --silent --show-error http://127.0.0.1:3010/api/health >/dev/null; then
+                break
+              fi
+              sleep 1
+            done
+
+            curl --fail --silent --show-error http://127.0.0.1:3010/api/health >/dev/null
+            curl --fail --silent --show-error http://127.0.0.1:8080 >/dev/null
+            curl --fail --silent --show-error -H "Host: bot.yenedesk.com" http://127.0.0.1/api/health >/dev/null
           EOF
