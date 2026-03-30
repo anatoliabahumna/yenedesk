@@ -50,3 +50,4 @@ coverage/
 *.pid
 *.seed
 *.pid.lock
+PRODUCTION_MAINTENANCE_NOTES.txt

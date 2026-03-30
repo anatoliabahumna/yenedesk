@@ -20,10 +20,10 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v6
         with:
           node-version: 22
 
@@ -43,14 +43,14 @@ jobs:
         working-directory: frontend
         run: npm run build
 
-      - name: Start SSH agent
-        uses: webfactory/ssh-agent@v0.9.0
-        with:
-          ssh-private-key: ${{ secrets.DO_SSH_PRIVATE_KEY }}
+      - name: Write deploy key
+        run: |
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "${{ secrets.DO_SSH_PRIVATE_KEY }}" > ~/.ssh/do_deploy_key
+          chmod 600 ~/.ssh/do_deploy_key
 
       - name: Add VPS host to known_hosts
         run: |
-          mkdir -p ~/.ssh
           ssh-keyscan -p "${{ secrets.DO_SSH_PORT }}" -H "${{ secrets.DO_SSH_HOST }}" >> ~/.ssh/known_hosts
 
       - name: Sync project files to VPS
@@ -65,12 +65,12 @@ jobs:
             --exclude "backend/database.db-shm" \
             --exclude "backend/database.db-wal" \
             --exclude "backend/.env" \
-            -e "ssh -p ${{ secrets.DO_SSH_PORT }}" \
+            -e "ssh -i ~/.ssh/do_deploy_key -p ${{ secrets.DO_SSH_PORT }}" \
             ./ "${{ secrets.DO_SSH_USER }}@${{ secrets.DO_SSH_HOST }}:/opt/yenedesk/"
 
       - name: Install and restart on VPS
         run: |
-          ssh -p "${{ secrets.DO_SSH_PORT }}" "${{ secrets.DO_SSH_USER }}@${{ secrets.DO_SSH_HOST }}" <<'EOF'
+          ssh -i ~/.ssh/do_deploy_key -p "${{ secrets.DO_SSH_PORT }}" "${{ secrets.DO_SSH_USER }}@${{ secrets.DO_SSH_HOST }}" <<'EOF'
             set -euo pipefail
             chown -R yenedesk:www-data /opt/yenedesk
 
