@@ -5,8 +5,9 @@ This repo deploys cleanly to a single Ubuntu VPS using:
 - `desk.example.com` for the web app
 - `bot.example.com` for the Telegram webhook
 - `nginx` for static hosting and reverse proxying
+- `cloudflared` for a private app tunnel to `desk.example.com`
 - `systemd` for the backend process
-- optional Cloudflare Access in front of `desk.example.com`
+- Cloudflare Access in front of `desk.example.com`
 
 ## 1. Create the VPS
 
@@ -19,8 +20,10 @@ Create DNS records:
 - `desk.example.com` -> VPS public IP
 - `bot.example.com` -> VPS public IP
 
-If you are using Cloudflare Access, keep `desk.example.com` proxied through Cloudflare.
-`bot.example.com` should stay reachable for Telegram webhook delivery.
+Recommended:
+
+- `desk.example.com` will be published through Cloudflare Tunnel and protected by Cloudflare Access.
+- `bot.example.com` points directly to the VPS and stays public for Telegram webhook delivery.
 
 ## 3. Install base packages
 
@@ -121,8 +124,8 @@ journalctl -u yenedesk-backend -f
 ## 9. Install Nginx site configs
 
 ```bash
-sudo cp /opt/yenedesk/deploy/digitalocean/nginx-desk.conf /etc/nginx/sites-available/yenedesk-desk
 sudo cp /opt/yenedesk/deploy/digitalocean/nginx-bot.conf /etc/nginx/sites-available/yenedesk-bot
+sudo cp /opt/yenedesk/deploy/digitalocean/nginx-desk-local.conf /etc/nginx/sites-available/yenedesk-desk-local
 ```
 
 Edit both files and replace placeholder hostnames with your real domains.
@@ -130,22 +133,50 @@ Edit both files and replace placeholder hostnames with your real domains.
 Enable them:
 
 ```bash
-sudo ln -s /etc/nginx/sites-available/yenedesk-desk /etc/nginx/sites-enabled/yenedesk-desk
 sudo ln -s /etc/nginx/sites-available/yenedesk-bot /etc/nginx/sites-enabled/yenedesk-bot
+sudo ln -s /etc/nginx/sites-available/yenedesk-desk-local /etc/nginx/sites-enabled/yenedesk-desk-local
 sudo rm -f /etc/nginx/sites-enabled/default
 sudo nginx -t
 sudo systemctl reload nginx
 ```
 
-## 10. Enable HTTPS
+The `desk` site is bound only to `127.0.0.1:8080` and is meant to be reached through Cloudflare Tunnel, not directly from the internet.
+
+## 10. Enable HTTPS for the public bot hostname only
 
 ```bash
-sudo certbot --nginx -d desk.example.com -d bot.example.com
+sudo certbot --nginx -d bot.example.com
 ```
 
-If `desk.example.com` is proxied through Cloudflare, you can still use origin certificates or standard Let's Encrypt. Standard Let's Encrypt is usually simplest.
+The `desk` hostname will use Cloudflare-managed TLS through the tunnel, so you do not need a public certificate on the VPS for that hostname.
 
-## 11. Put Cloudflare Access in front of the desk hostname
+## 11. Install Cloudflare Tunnel for the desk hostname
+
+On the VPS, install `cloudflared` and authenticate it with your Cloudflare account.
+
+References:
+
+- Cloudflare Tunnel overview: https://developers.cloudflare.com/tunnel/
+- Create a tunnel: https://developers.cloudflare.com/learning-paths/zero-trust-web-access/connect-private-applications/create-tunnel/
+- Run `cloudflared` as a service on Linux: https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/do-more-with-tunnels/local-management/as-a-service/linux/
+
+After you create a named tunnel in the Cloudflare Zero Trust dashboard, copy `deploy/digitalocean/cloudflared-config.yml` to `/etc/cloudflared/config.yml`, replacing:
+
+- `YOUR_TUNNEL_UUID`
+- `desk.example.com`
+
+Then install and start the service:
+
+```bash
+sudo cloudflared service install
+sudo systemctl enable cloudflared
+sudo systemctl start cloudflared
+sudo systemctl status cloudflared
+```
+
+In Cloudflare Zero Trust, attach the public hostname `desk.example.com` to that tunnel and route it to `http://localhost:8080`.
+
+## 12. Put Cloudflare Access in front of the desk hostname
 
 Protect only `desk.example.com`, not `bot.example.com`.
 
@@ -157,7 +188,7 @@ Recommended rule:
 
 Do not protect `bot.example.com`, or Telegram webhook delivery will fail.
 
-## 12. Final verification
+## 13. Final verification
 
 Check backend:
 
@@ -198,3 +229,6 @@ sudo systemctl reload nginx
 - The frontend already uses same-origin `/api` calls, so no API base URL patch is needed.
 - The backend SQLite file should live under `/var/lib/yenedesk/database.db`.
 - This app uses the backend for Fireworks, Telegram, and all persisted data, so a static-only deployment is not appropriate.
+- The recommended secure setup is:
+  - `desk.example.com` via Cloudflare Tunnel + Access
+  - `bot.example.com` directly on the VPS for Telegram webhook delivery
