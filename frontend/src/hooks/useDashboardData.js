@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { apiFetch } from '@/lib/api'
+import { apiJson } from '@/lib/api'
 
 const defaultWeather = {
   location: 'Warsaw, PL',
@@ -15,13 +15,7 @@ const defaultQuote = {
 }
 
 async function fetchJson(url, signal) {
-  const response = await apiFetch(url, { signal })
-
-  if (!response.ok) {
-    throw new Error(`Request failed: ${response.status}`)
-  }
-
-  return response.json()
+  return apiJson(url, { signal }, 'Failed to load dashboard data')
 }
 
 function getGoalPercent(vitalityData) {

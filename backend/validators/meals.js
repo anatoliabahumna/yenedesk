@@ -1,5 +1,7 @@
 const { z } = require('zod');
 
+const mealTypeSchema = z.enum(['breakfast', 'lunch', 'dinner', 'snack']);
+
 // Recipe schemas
 const createRecipeSchema = z.object({
   body: z.object({
@@ -32,6 +34,8 @@ const deleteRecipeSchema = z.object({
 const createPlanSchema = z.object({
   body: z.object({
     date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Date must be in YYYY-MM-DD format'),
+    type: mealTypeSchema.optional().default('dinner'),
+    recipe_id: z.number().int().positive().nullable().optional(),
     note: z.string().optional().default(''),
   }),
 });
@@ -42,9 +46,11 @@ const updatePlanSchema = z.object({
   }),
   body: z.object({
     date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Date must be in YYYY-MM-DD format').optional(),
+    type: mealTypeSchema.optional(),
+    recipe_id: z.number().int().positive().nullable().optional(),
     note: z.string().optional(),
-  }).refine((data) => data.date !== undefined || data.note !== undefined, {
-    message: 'At least one field (date or note) must be provided',
+  }).refine((data) => data.date !== undefined || data.type !== undefined || data.recipe_id !== undefined || data.note !== undefined, {
+    message: 'At least one field (date, type, recipe, or note) must be provided',
   }),
 });
 

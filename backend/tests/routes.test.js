@@ -1,0 +1,247 @@
+const { afterEach, describe, it } = require('node:test');
+const assert = require('node:assert/strict');
+const { createTestApp, getSavedSettingValue } = require('./helpers/test-app');
+
+const cleanups = [];
+
+afterEach(() => {
+  while (cleanups.length) {
+    cleanups.pop()();
+  }
+});
+
+function setupTestApp(options) {
+  const context = createTestApp(options);
+  cleanups.push(() => context.cleanup());
+  return context;
+}
+
+function assertValidationDetail(responseBody, field) {
+  assert.equal(responseBody.error, 'Validation failed');
+  assert.equal(Array.isArray(responseBody.details), true);
+  assert.equal(responseBody.details.some((detail) => detail.field === field), true);
+}
+
+describe('route validation', () => {
+  it('rejects invalid notes payloads with structured details', async () => {
+    const { request } = setupTestApp();
+    const response = await request.post('/api/notes', { body: { title: '' } });
+
+    assert.equal(response.status, 400);
+    assertValidationDetail(response.body, 'body.title');
+  });
+
+  it('rejects invalid task query params and limit bounds', async () => {
+    const { request } = setupTestApp();
+    const invalidCompleted = await request.get('/api/tasks?completed=maybe');
+    const invalidLimit = await request.get('/api/tasks?limit=101');
+
+    assert.equal(invalidCompleted.status, 400);
+    assertValidationDetail(invalidCompleted.body, 'query.completed');
+
+    assert.equal(invalidLimit.status, 400);
+    assertValidationDetail(invalidLimit.body, 'query.limit');
+  });
+
+  it('rejects invalid finance payloads', async () => {
+    const { request } = setupTestApp();
+    const response = await request.post('/api/finance/categories', {
+      body: { name: 'Salary', kind: 'bonus' },
+    });
+
+    assert.equal(response.status, 400);
+    assertValidationDetail(response.body, 'body.kind');
+  });
+
+  it('rejects invalid fitness payloads', async () => {
+    const { request } = setupTestApp();
+    const response = await request.post('/api/fitness/workouts', { body: { date: '03/30/2026' } });
+
+    assert.equal(response.status, 400);
+    assertValidationDetail(response.body, 'body.date');
+  });
+
+  it('rejects invalid meals payloads', async () => {
+    const { request } = setupTestApp();
+    const response = await request.post('/api/meal/plans', {
+      body: { date: '2026-03-30', type: 'brunch' },
+    });
+
+    assert.equal(response.status, 400);
+    assertValidationDetail(response.body, 'body.type');
+  });
+
+  it('rejects invalid pc payloads', async () => {
+    const { request } = setupTestApp();
+    const response = await request.post('/api/pc/builds', { body: { name: '' } });
+
+    assert.equal(response.status, 400);
+    assertValidationDetail(response.body, 'body.name');
+  });
+
+  it('rejects invalid integrations payloads', async () => {
+    const { request } = setupTestApp();
+    const response = await request.put('/api/integrations/config', {
+      body: {
+        telegram: {
+          appBaseUrl: 'ftp://desk.local',
+        },
+      },
+    });
+
+    assert.equal(response.status, 400);
+    assertValidationDetail(response.body, 'body.telegram.appBaseUrl');
+  });
+});
+
+describe('ids, conflicts, and safe errors', () => {
+  it('rejects invalid route params consistently', async () => {
+    const { request } = setupTestApp();
+    const response = await request.patch('/api/notes/not-a-number', {
+      body: { title: 'Updated' },
+    });
+
+    assert.equal(response.status, 400);
+    assertValidationDetail(response.body, 'params.id');
+  });
+
+  it('returns safe duplicate and foreign-key constraint errors', async () => {
+    const { request } = setupTestApp();
+
+    const firstBuild = await request.post('/api/pc/builds', {
+      body: { name: 'Workstation', note: '' },
+    });
+    const duplicateBuild = await request.post('/api/pc/builds', {
+      body: { name: 'Workstation', note: '' },
+    });
+    const missingCategory = await request.post('/api/finance/transactions', {
+      body: {
+        category_id: 999,
+        amount: 45,
+        date: '2026-03-30',
+        note: 'Missing category',
+      },
+    });
+
+    assert.equal(firstBuild.status, 201);
+    assert.equal(duplicateBuild.status, 409);
+    assert.deepEqual(duplicateBuild.body, { error: 'A record with that value already exists' });
+
+    assert.equal(missingCategory.status, 422);
+    assert.deepEqual(missingCategory.body, { error: 'Referenced record does not exist' });
+  });
+
+  it('returns not-found responses for missing records', async () => {
+    const { request } = setupTestApp();
+    const response = await request.put('/api/tasks/999/toggle');
+
+    assert.equal(response.status, 404);
+    assert.deepEqual(response.body, { error: 'Task not found' });
+  });
+
+  it('hides unexpected backend failures behind a generic 500 response', async () => {
+    const { request, db } = setupTestApp();
+    const originalPrepare = db.prepare.bind(db);
+
+    db.prepare = () => {
+      throw new Error('sensitive sqlite details');
+    };
+
+    const response = await request.get('/api/notes');
+
+    db.prepare = originalPrepare;
+
+    assert.equal(response.status, 500);
+    assert.deepEqual(response.body, { error: 'Internal server error' });
+  });
+});
+
+describe('integrations config safety', () => {
+  it('masks secret values from the config read response', async () => {
+    const { request, db } = setupTestApp();
+
+    db.prepare(
+      "INSERT INTO app_settings (key, value, updated_at) VALUES (?, ?, datetime('now'))",
+    ).run('FIREWORKS_API_KEY', 'fwk_secret_value');
+    db.prepare(
+      "INSERT INTO app_settings (key, value, updated_at) VALUES (?, ?, datetime('now'))",
+    ).run('FIREWORKS_MODEL', 'accounts/fireworks/routers/kimi-k2p5-turbo');
+    db.prepare(
+      "INSERT INTO app_settings (key, value, updated_at) VALUES (?, ?, datetime('now'))",
+    ).run('TELEGRAM_BOT_TOKEN', 'telegram-secret-token');
+    db.prepare(
+      "INSERT INTO app_settings (key, value, updated_at) VALUES (?, ?, datetime('now'))",
+    ).run('TELEGRAM_ALLOWED_USER_ID', '123456789');
+    db.prepare(
+      "INSERT INTO app_settings (key, value, updated_at) VALUES (?, ?, datetime('now'))",
+    ).run('TELEGRAM_WEBHOOK_SECRET', 'webhook-secret-token');
+    db.prepare(
+      "INSERT INTO app_settings (key, value, updated_at) VALUES (?, ?, datetime('now'))",
+    ).run('APP_BASE_URL', 'https://desk.example.com');
+
+    const response = await request.get('/api/integrations/config');
+
+    assert.equal(response.status, 200);
+    assert.equal(Object.prototype.hasOwnProperty.call(response.body.fireworks, 'apiKey'), false);
+    assert.equal(Object.prototype.hasOwnProperty.call(response.body.telegram, 'botToken'), false);
+    assert.equal(Object.prototype.hasOwnProperty.call(response.body.telegram, 'webhookSecret'), false);
+    assert.equal(response.body.fireworks.apiKeySet, true);
+    assert.equal(response.body.telegram.botTokenSet, true);
+    assert.equal(response.body.telegram.webhookSecretSet, true);
+    assert.equal(response.body.fireworks.model, 'accounts/fireworks/routers/kimi-k2p5-turbo');
+    assert.equal(response.body.telegram.allowedUserId, '123456789');
+    assert.equal(response.body.telegram.appBaseUrl, 'https://desk.example.com');
+  });
+
+  it('preserves untouched secrets and only clears them when explicitly requested', async () => {
+    const { request, db } = setupTestApp();
+
+    db.prepare(
+      "INSERT INTO app_settings (key, value, updated_at) VALUES (?, ?, datetime('now'))",
+    ).run('FIREWORKS_API_KEY', 'fwk_secret_value');
+    db.prepare(
+      "INSERT INTO app_settings (key, value, updated_at) VALUES (?, ?, datetime('now'))",
+    ).run('TELEGRAM_BOT_TOKEN', 'telegram-secret-token');
+    db.prepare(
+      "INSERT INTO app_settings (key, value, updated_at) VALUES (?, ?, datetime('now'))",
+    ).run('TELEGRAM_WEBHOOK_SECRET', 'webhook-secret-token');
+
+    const partialUpdate = await request.put('/api/integrations/config', {
+      body: {
+        telegram: {
+          allowedUserId: '222333444',
+        },
+      },
+    });
+
+    const blankSecretUpdate = await request.put('/api/integrations/config', {
+      body: {
+        fireworks: {
+          apiKey: '',
+        },
+      },
+    });
+
+    assert.equal(getSavedSettingValue(db, 'FIREWORKS_API_KEY'), 'fwk_secret_value');
+
+    const explicitClear = await request.put('/api/integrations/config', {
+      body: {
+        fireworks: {
+          clearApiKey: true,
+        },
+        telegram: {
+          clearWebhookSecret: true,
+        },
+      },
+    });
+
+    assert.equal(partialUpdate.status, 200);
+    assert.equal(blankSecretUpdate.status, 200);
+    assert.equal(explicitClear.status, 200);
+
+    assert.equal(getSavedSettingValue(db, 'TELEGRAM_BOT_TOKEN'), 'telegram-secret-token');
+    assert.equal(getSavedSettingValue(db, 'FIREWORKS_API_KEY'), null);
+    assert.equal(getSavedSettingValue(db, 'TELEGRAM_WEBHOOK_SECRET'), null);
+    assert.equal(getSavedSettingValue(db, 'TELEGRAM_ALLOWED_USER_ID'), '222333444');
+  });
+});

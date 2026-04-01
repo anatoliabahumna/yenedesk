@@ -2,6 +2,12 @@ const { z } = require('zod');
 
 const noteKindSchema = z.enum(['note', 'journal']);
 
+const getNotesSchema = z.object({
+  query: z.object({
+    kind: noteKindSchema.optional(),
+  }),
+});
+
 const createNoteSchema = z.object({
   body: z.object({
     title: z.string().trim().min(1, 'Title is required and cannot be empty'),
@@ -33,5 +39,6 @@ module.exports = {
   createNoteSchema,
   updateNoteSchema,
   deleteNoteSchema,
+  getNotesSchema,
   noteKindSchema,
 };

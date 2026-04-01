@@ -2,6 +2,7 @@ const express = require('express');
 const compression = require('compression');
 const cors = require('cors');
 const rateLimit = require('express-rate-limit');
+const { errorHandler } = require('./lib/http-errors');
 const app = express();
 const HOST = process.env.HOST || '127.0.0.1';
 const PORT = process.env.PORT || 3010;
@@ -57,6 +58,8 @@ app.use('/api/integrations', require('./routes/integrations'));
 app.get('/api/health', (req, res) => {
   res.json({ status: 'ok' });
 });
+
+app.use(errorHandler);
 
 if (require.main === module) {
   const server = app.listen(PORT, HOST, () => {

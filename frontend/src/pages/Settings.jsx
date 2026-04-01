@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   Bot,
   KeyRound,
@@ -20,11 +20,10 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { useTheme } from '@/components/use-theme'
 import { useToast } from '@/components/ui/use-toast'
-import { apiFetch } from '@/lib/api'
+import { apiJson, apiJsonRequest } from '@/lib/api'
 
 const EMPTY_CONFIG = {
   fireworks: {
-    apiKey: '',
     model: '',
     configured: false,
     apiKeySet: false,
@@ -32,9 +31,7 @@ const EMPTY_CONFIG = {
     sources: { apiKey: 'missing', model: 'missing' },
   },
   telegram: {
-    botToken: '',
     allowedUserId: '',
-    webhookSecret: '',
     appBaseUrl: '',
     configured: false,
     botTokenSet: false,
@@ -49,6 +46,44 @@ const EMPTY_CONFIG = {
       appBaseUrl: 'missing',
     },
   },
+}
+
+function buildDraft(config = EMPTY_CONFIG) {
+  return {
+    fireworks: {
+      apiKey: '',
+      model: config.fireworks.model || '',
+    },
+    telegram: {
+      botToken: '',
+      allowedUserId: config.telegram.allowedUserId || '',
+      webhookSecret: '',
+      appBaseUrl: config.telegram.appBaseUrl || '',
+    },
+    clear: {
+      fireworks: {
+        apiKey: false,
+      },
+      telegram: {
+        botToken: false,
+        webhookSecret: false,
+      },
+    },
+  }
+}
+
+const EMPTY_DRAFT = buildDraft()
+
+function getSourceLabel(source) {
+  if (source === 'saved') return 'Saved in workspace'
+  if (source === 'env') return 'Using environment value'
+  return 'Not set'
+}
+
+function hasSecretValue({ draftValue, isSet, clearFlag }) {
+  if (clearFlag) return false
+  if (String(draftValue || '').trim()) return true
+  return Boolean(isSet)
 }
 
 function StatusChip({ tone = 'muted', children }) {
@@ -74,15 +109,18 @@ function ConfigField({
   type = 'text',
   hint,
   source,
+  statusLabel,
+  action,
 }) {
-  const sourceLabel =
-    source === 'saved' ? 'Saved in workspace' : source === 'env' ? 'Using environment value' : 'Not set'
-
   return (
     <div className="space-y-2">
       <div className="flex items-center justify-between gap-3">
         <Label htmlFor={id}>{label}</Label>
-        <span className="text-xs text-muted-foreground">{sourceLabel}</span>
+        <div className="flex items-center gap-2">
+          {statusLabel ? <span className="text-xs text-muted-foreground">{statusLabel}</span> : null}
+          <span className="text-xs text-muted-foreground">{getSourceLabel(source)}</span>
+          {action}
+        </div>
       </div>
       <Input
         id={id}
@@ -90,7 +128,7 @@ function ConfigField({
         onChange={onChange}
         placeholder={placeholder}
         type={type}
-        autoComplete="off"
+        autoComplete={type === 'password' ? 'new-password' : 'off'}
       />
       {hint ? <p className="text-sm text-muted-foreground">{hint}</p> : null}
     </div>
@@ -121,6 +159,7 @@ export default function Settings() {
   const { theme, toggleTheme } = useTheme()
   const { toast } = useToast()
   const [config, setConfig] = useState(EMPTY_CONFIG)
+  const [draft, setDraft] = useState(EMPTY_DRAFT)
   const [isLoadingConfig, setIsLoadingConfig] = useState(true)
   const [configError, setConfigError] = useState('')
   const [webhookInfo, setWebhookInfo] = useState(null)
@@ -131,77 +170,140 @@ export default function Settings() {
   const [isSettingWebhook, setIsSettingWebhook] = useState(false)
   const [isDeletingWebhook, setIsDeletingWebhook] = useState(false)
 
-  const telegramReadyForWebhook = useMemo(
-    () =>
-      Boolean(
-        config.telegram.botToken &&
-          config.telegram.allowedUserId &&
-          config.telegram.webhookSecret &&
-          config.telegram.appBaseUrl,
-      ),
-    [config.telegram],
-  )
+  const applyConfig = useCallback((nextConfig) => {
+    setConfig(nextConfig)
+    setDraft(buildDraft(nextConfig))
+  }, [])
 
-  const fetchConfig = async ({ silent = false } = {}) => {
+  const updateDraftField = useCallback((section, field, value) => {
+    setDraft((current) => {
+      const nextDraft = {
+        ...current,
+        [section]: {
+          ...current[section],
+          [field]: value,
+        },
+      }
+
+      if (section === 'fireworks' && field === 'apiKey') {
+        nextDraft.clear = {
+          ...current.clear,
+          fireworks: {
+            ...current.clear.fireworks,
+            apiKey: false,
+          },
+          telegram: current.clear.telegram,
+        }
+      }
+
+      if (section === 'telegram' && (field === 'botToken' || field === 'webhookSecret')) {
+        nextDraft.clear = {
+          ...current.clear,
+          fireworks: current.clear.fireworks,
+          telegram: {
+            ...current.clear.telegram,
+            [field]: false,
+          },
+        }
+      }
+
+      return nextDraft
+    })
+  }, [])
+
+  const toggleSecretClear = useCallback((section, field) => {
+    setDraft((current) => ({
+      ...current,
+      [section]: {
+        ...current[section],
+        [field]: '',
+      },
+      clear: {
+        ...current.clear,
+        [section]: {
+          ...current.clear[section],
+          [field]: !current.clear[section][field],
+        },
+      },
+    }))
+  }, [])
+
+  const fetchConfig = useCallback(async ({ silent = false, signal } = {}) => {
     try {
       if (!silent) setIsLoadingConfig(true)
       setConfigError('')
 
-      const response = await apiFetch('/api/integrations/config')
-      if (!response.ok) throw new Error('Failed to load integration settings')
+      const data = await apiJson('/api/integrations/config', { signal }, 'Failed to load integration settings')
+      if (signal?.aborted) return null
 
-      const data = await response.json()
-      setConfig(data)
+      applyConfig(data)
       return data
     } catch (error) {
+      if (error.name === 'AbortError') return null
+
       setConfigError(error.message)
       if (!silent) toast.error('Failed to load settings', error.message)
       return null
     } finally {
-      if (!silent) setIsLoadingConfig(false)
+      if (!silent && !signal?.aborted) setIsLoadingConfig(false)
     }
-  }
+  }, [applyConfig, toast])
 
-  const loadWebhookInfo = async ({ silent = false } = {}) => {
+  const loadWebhookInfo = useCallback(async ({ silent = false, signal } = {}) => {
     try {
       setIsLoadingWebhookInfo(true)
       setWebhookError('')
 
-      const response = await apiFetch('/api/integrations/telegram/webhook')
-      const data = await response.json()
-
-      if (!response.ok) throw new Error(data.error || 'Failed to load webhook status')
+      const data = await apiJson('/api/integrations/telegram/webhook', { signal }, 'Failed to load webhook status')
+      if (signal?.aborted) return null
 
       setWebhookInfo(data.webhookInfo)
       return data
     } catch (error) {
+      if (error.name === 'AbortError') return null
+
       setWebhookInfo(null)
       setWebhookError(error.message)
       if (!silent) toast.error('Webhook status failed', error.message)
       return null
     } finally {
-      setIsLoadingWebhookInfo(false)
+      if (!signal?.aborted) setIsLoadingWebhookInfo(false)
     }
-  }
+  }, [toast])
 
   useEffect(() => {
-    let isMounted = true
+    const abortController = new AbortController()
 
     async function load() {
-      const data = await fetchConfig()
-      if (!isMounted) return
+      const data = await fetchConfig({ signal: abortController.signal })
+      if (!data?.telegram?.botTokenSet || abortController.signal.aborted) return
 
-      if (data?.telegram?.botToken) {
-        await loadWebhookInfo({ silent: true })
-      }
+      await loadWebhookInfo({ silent: true, signal: abortController.signal })
     }
 
     load()
 
-    return () => {
-      isMounted = false
-    }
-  }, [])
+    return () => abortController.abort()
+  }, [fetchConfig, loadWebhookInfo])
+
+  const telegramReadyForWebhook = useMemo(
+    () =>
+      Boolean(
+        hasSecretValue({
+          draftValue: draft.telegram.botToken,
+          isSet: config.telegram.botTokenSet,
+          clearFlag: draft.clear.telegram.botToken,
+        }) &&
+          draft.telegram.allowedUserId.trim() &&
+          hasSecretValue({
+            draftValue: draft.telegram.webhookSecret,
+            isSet: config.telegram.webhookSecretSet,
+            clearFlag: draft.clear.telegram.webhookSecret,
+          }) &&
+          draft.telegram.appBaseUrl.trim(),
+      ),
+    [config.telegram.botTokenSet, config.telegram.webhookSecretSet, draft],
+  )
 
   const persistConfig = async ({ section }) => {
     const setter = section === 'fireworks' ? setIsSavingFireworks : setIsSavingTelegram
@@ -209,31 +311,64 @@ export default function Settings() {
     try {
       setter(true)
 
-      const response = await apiFetch('/api/integrations/config', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          fireworks: {
-            apiKey: config.fireworks.apiKey,
-            model: config.fireworks.model,
-          },
-          telegram: {
-            botToken: config.telegram.botToken,
-            allowedUserId: config.telegram.allowedUserId,
-            webhookSecret: config.telegram.webhookSecret,
-            appBaseUrl: config.telegram.appBaseUrl,
-          },
-        }),
-      })
+      const payload =
+        section === 'fireworks'
+          ? {
+              fireworks: {
+                model: draft.fireworks.model,
+              },
+            }
+          : {
+              telegram: {
+                allowedUserId: draft.telegram.allowedUserId,
+                appBaseUrl: draft.telegram.appBaseUrl,
+              },
+            }
 
-      const data = await response.json()
-      if (!response.ok) throw new Error(data.error || 'Failed to save integration settings')
+      if (section === 'fireworks') {
+        if (draft.fireworks.apiKey.trim()) {
+          payload.fireworks.apiKey = draft.fireworks.apiKey.trim()
+        }
 
-      setConfig(data)
+        if (draft.clear.fireworks.apiKey) {
+          payload.fireworks.clearApiKey = true
+        }
+      }
+
+      if (section === 'telegram') {
+        if (draft.telegram.botToken.trim()) {
+          payload.telegram.botToken = draft.telegram.botToken.trim()
+        }
+
+        if (draft.clear.telegram.botToken) {
+          payload.telegram.clearBotToken = true
+        }
+
+        if (draft.telegram.webhookSecret.trim()) {
+          payload.telegram.webhookSecret = draft.telegram.webhookSecret.trim()
+        }
+
+        if (draft.clear.telegram.webhookSecret) {
+          payload.telegram.clearWebhookSecret = true
+        }
+      }
+
+      const data = await apiJsonRequest(
+        '/api/integrations/config',
+        { method: 'PUT', body: payload },
+        'Failed to save integration settings',
+      )
+
+      applyConfig(data)
       toast.success(section === 'fireworks' ? 'Fireworks settings saved' : 'Telegram settings saved')
 
-      if (section === 'telegram' && data.telegram.botToken) {
-        await loadWebhookInfo({ silent: true })
+      if (section === 'telegram') {
+        if (data.telegram.botTokenSet) {
+          await loadWebhookInfo({ silent: true })
+        } else {
+          setWebhookInfo(null)
+          setWebhookError('')
+        }
       }
     } catch (error) {
       toast.error('Save failed', error.message)
@@ -246,10 +381,7 @@ export default function Settings() {
     try {
       setBusy(true)
 
-      const response = await apiFetch(action, { method })
-      const data = await response.json()
-      if (!response.ok) throw new Error(data.error || 'Webhook action failed')
-
+      const data = await apiJson(action, { method }, 'Webhook action failed')
       setWebhookInfo(data.webhookInfo)
       setWebhookError('')
       toast.success(successTitle)
@@ -261,6 +393,21 @@ export default function Settings() {
   }
 
   const remoteWebhookState = webhookInfo?.url ? 'Webhook active' : 'Webhook not set'
+  const fireworksApiKeyStatus = draft.clear.fireworks.apiKey
+    ? 'Will clear on save'
+    : config.fireworks.apiKeySet
+      ? 'Saved value present'
+      : 'No saved value'
+  const telegramBotTokenStatus = draft.clear.telegram.botToken
+    ? 'Will clear on save'
+    : config.telegram.botTokenSet
+      ? 'Saved value present'
+      : 'No saved value'
+  const telegramWebhookSecretStatus = draft.clear.telegram.webhookSecret
+    ? 'Will clear on save'
+    : config.telegram.webhookSecretSet
+      ? 'Saved value present'
+      : 'No saved value'
 
   return (
     <div className="space-y-6">
@@ -315,7 +462,7 @@ export default function Settings() {
         <SectionCard title="Keyboard" description="Shortcuts that work across the new shell.">
           <div className="space-y-4 text-sm text-muted-foreground">
             <div className="flex items-center justify-between rounded-xl border border-border bg-background px-4 py-3">
-              <span>Open Command Palette</span>
+              <span>Open Navigation Palette</span>
               <kbd className="rounded-md border border-border bg-muted px-2 py-1 font-mono text-xs text-foreground">⌘ K</kbd>
             </div>
             <div className="flex items-center justify-between rounded-xl border border-border bg-background px-4 py-3">
@@ -345,33 +492,32 @@ export default function Settings() {
               <ConfigField
                 id="fireworks-api-key"
                 label="API Key"
-                value={config.fireworks.apiKey}
-                onChange={(event) =>
-                  setConfig((current) => ({
-                    ...current,
-                    fireworks: {
-                      ...current.fireworks,
-                      apiKey: event.target.value,
-                    },
-                  }))}
+                value={draft.fireworks.apiKey}
+                onChange={(event) => updateDraftField('fireworks', 'apiKey', event.target.value)}
                 placeholder="fwk_..."
                 type="password"
-                hint="Stored in the local workspace database. Saved values override environment values when present."
+                hint="Saved secrets are never returned to the browser. Leave this empty to keep the current saved value."
                 source={config.fireworks.sources?.apiKey}
+                statusLabel={fireworksApiKeyStatus}
+                action={
+                  config.fireworks.sources?.apiKey === 'saved' ? (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => toggleSecretClear('fireworks', 'apiKey')}
+                    >
+                      {draft.clear.fireworks.apiKey ? 'Undo Clear' : 'Clear Saved'}
+                    </Button>
+                  ) : null
+                }
               />
 
               <ConfigField
                 id="fireworks-model"
                 label="Model"
-                value={config.fireworks.model}
-                onChange={(event) =>
-                  setConfig((current) => ({
-                    ...current,
-                    fireworks: {
-                      ...current.fireworks,
-                      model: event.target.value,
-                    },
-                  }))}
+                value={draft.fireworks.model}
+                onChange={(event) => updateDraftField('fireworks', 'model', event.target.value)}
                 placeholder="accounts/fireworks/routers/kimi-k2p5-turbo"
                 hint="Use the exact Fireworks router or model identifier. Requests are sent to the Fireworks inference base URL."
                 source={config.fireworks.sources?.model}
@@ -407,32 +553,32 @@ export default function Settings() {
                 <ConfigField
                   id="telegram-bot-token"
                   label="Bot Token"
-                  value={config.telegram.botToken}
-                  onChange={(event) =>
-                    setConfig((current) => ({
-                      ...current,
-                      telegram: {
-                        ...current.telegram,
-                        botToken: event.target.value,
-                      },
-                    }))}
+                  value={draft.telegram.botToken}
+                  onChange={(event) => updateDraftField('telegram', 'botToken', event.target.value)}
                   placeholder="123456:ABC..."
                   type="password"
+                  hint="Saved secrets are never returned to the browser. Leave this empty to keep the current saved token."
                   source={config.telegram.sources?.botToken}
+                  statusLabel={telegramBotTokenStatus}
+                  action={
+                    config.telegram.sources?.botToken === 'saved' ? (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => toggleSecretClear('telegram', 'botToken')}
+                      >
+                        {draft.clear.telegram.botToken ? 'Undo Clear' : 'Clear Saved'}
+                      </Button>
+                    ) : null
+                  }
                 />
 
                 <ConfigField
                   id="telegram-user-id"
                   label="Allowed User ID"
-                  value={config.telegram.allowedUserId}
-                  onChange={(event) =>
-                    setConfig((current) => ({
-                      ...current,
-                      telegram: {
-                        ...current.telegram,
-                        allowedUserId: event.target.value,
-                      },
-                    }))}
+                  value={draft.telegram.allowedUserId}
+                  onChange={(event) => updateDraftField('telegram', 'allowedUserId', event.target.value)}
                   placeholder="123456789"
                   hint="Only this Telegram user can submit messages to the workspace."
                   source={config.telegram.sources?.allowedUserId}
@@ -441,32 +587,32 @@ export default function Settings() {
                 <ConfigField
                   id="telegram-webhook-secret"
                   label="Webhook Secret"
-                  value={config.telegram.webhookSecret}
-                  onChange={(event) =>
-                    setConfig((current) => ({
-                      ...current,
-                      telegram: {
-                        ...current.telegram,
-                        webhookSecret: event.target.value,
-                      },
-                    }))}
+                  value={draft.telegram.webhookSecret}
+                  onChange={(event) => updateDraftField('telegram', 'webhookSecret', event.target.value)}
                   placeholder="choose-a-secret-token"
                   type="password"
+                  hint="Saved secrets are never returned to the browser. Leave this empty to keep the current saved secret."
                   source={config.telegram.sources?.webhookSecret}
+                  statusLabel={telegramWebhookSecretStatus}
+                  action={
+                    config.telegram.sources?.webhookSecret === 'saved' ? (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => toggleSecretClear('telegram', 'webhookSecret')}
+                      >
+                        {draft.clear.telegram.webhookSecret ? 'Undo Clear' : 'Clear Saved'}
+                      </Button>
+                    ) : null
+                  }
                 />
 
                 <ConfigField
                   id="telegram-app-base-url"
                   label="App Base URL"
-                  value={config.telegram.appBaseUrl}
-                  onChange={(event) =>
-                    setConfig((current) => ({
-                      ...current,
-                      telegram: {
-                        ...current.telegram,
-                        appBaseUrl: event.target.value,
-                      },
-                    }))}
+                  value={draft.telegram.appBaseUrl}
+                  onChange={(event) => updateDraftField('telegram', 'appBaseUrl', event.target.value)}
                   placeholder="https://your-app.example.com"
                   hint="Used to compute the webhook URL for deployed environments."
                   source={config.telegram.sources?.appBaseUrl}
@@ -512,7 +658,7 @@ export default function Settings() {
                 <Button
                   variant="outline"
                   onClick={() => loadWebhookInfo()}
-                  disabled={isLoadingWebhookInfo || !config.telegram.botToken}
+                  disabled={isLoadingWebhookInfo || !config.telegram.botTokenSet}
                 >
                   {isLoadingWebhookInfo ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <RefreshCcw className="h-4 w-4" aria-hidden="true" />}
                   Check Webhook
@@ -540,7 +686,7 @@ export default function Settings() {
                       successTitle: 'Webhook deleted',
                       setBusy: setIsDeletingWebhook,
                     })}
-                  disabled={!config.telegram.botToken || isDeletingWebhook}
+                  disabled={!config.telegram.botTokenSet || isDeletingWebhook}
                 >
                   {isDeletingWebhook ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Unplug className="h-4 w-4" aria-hidden="true" />}
                   Delete Webhook

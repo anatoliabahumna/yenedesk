@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Edit, Loader2, Plus, Search, StickyNote, Trash2, X } from 'lucide-react'
 import { SegmentedControl } from '@/components/app/SegmentedControl'
 import { Button } from '@/components/ui/button'
@@ -8,33 +8,37 @@ import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { useToast } from '@/components/ui/use-toast'
 import { PageHeader } from '@/components/app/PageHeader'
+import { DiscardChangesDialog } from '@/components/app/DiscardChangesDialog'
+import { useFormDialogState } from '@/hooks/useFormDialogState'
 import { formatDateTime } from '@/lib/formatters'
-import { apiFetch } from '@/lib/api'
+import { apiJson, apiJsonRequest, apiRequest } from '@/lib/api'
 
 export default function Notes() {
   const [notes, setNotes] = useState([])
   const [isLoading, setIsLoading] = useState(true)
   const [searchQuery, setSearchQuery] = useState('')
   const [kindFilter, setKindFilter] = useState('all')
-  const [isDialogOpen, setIsDialogOpen] = useState(false)
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false)
   const [currentNote, setCurrentNote] = useState(null)
   const [noteToDelete, setNoteToDelete] = useState(null)
-  const [formData, setFormData] = useState({ title: '', content: '' })
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [isDeleting, setIsDeleting] = useState(false)
-  const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false)
-  const [showUnsavedWarning, setShowUnsavedWarning] = useState(false)
   const [formErrors, setFormErrors] = useState({})
-  const originalFormData = useRef({ title: '', content: '' })
   const { toast } = useToast()
+  const noteDialog = useFormDialogState(
+    () => ({ title: '', content: '' }),
+    {
+      onReset: () => {
+        setCurrentNote(null)
+        setFormErrors({})
+      },
+    },
+  )
 
   const fetchNotes = useCallback(async () => {
     try {
       setIsLoading(true)
-      const response = await apiFetch('/api/notes')
-      if (!response.ok) throw new Error('Failed to fetch notes')
-      const data = await response.json()
+      const data = await apiJson('/api/notes', {}, 'Failed to fetch notes')
       setNotes(data)
     } catch (error) {
       toast.error('Failed to load notes', error.message)
@@ -46,12 +50,6 @@ export default function Notes() {
   useEffect(() => {
     fetchNotes()
   }, [fetchNotes])
-
-  useEffect(() => {
-    setHasUnsavedChanges(
-      formData.title !== originalFormData.current.title || formData.content !== originalFormData.current.content,
-    )
-  }, [formData])
 
   const filteredNotes = useMemo(() => {
     const query = searchQuery.trim().toLowerCase()
@@ -86,8 +84,8 @@ export default function Notes() {
 
   const validateForm = () => {
     const errors = {}
-    if (!formData.title.trim()) errors.title = 'Title is required'
-    if (formData.title.length > 100) errors.title = 'Title must be under 100 characters'
+    if (!noteDialog.form.title.trim()) errors.title = 'Title is required'
+    if (noteDialog.form.title.length > 100) errors.title = 'Title must be under 100 characters'
     setFormErrors(errors)
     return Object.keys(errors).length === 0
   }
@@ -101,20 +99,17 @@ export default function Notes() {
     try {
       const url = currentNote ? `/api/notes/${currentNote.id}` : '/api/notes'
       const method = currentNote ? 'PATCH' : 'POST'
-      const response = await apiFetch(url, {
-        method,
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(formData),
-      })
-
-      if (!response.ok) throw new Error(currentNote ? 'Failed to update note' : 'Failed to create note')
+      await apiJsonRequest(
+        url,
+        {
+          method,
+          body: noteDialog.form,
+        },
+        currentNote ? 'Failed to update note' : 'Failed to create note',
+      )
 
       await fetchNotes()
-      setIsDialogOpen(false)
-      setFormData({ title: '', content: '' })
-      setCurrentNote(null)
-      setHasUnsavedChanges(false)
-      setFormErrors({})
+      noteDialog.closeImmediately()
       toast.success(currentNote ? 'Note updated' : 'Note created')
     } catch (error) {
       toast.error('Failed to save note', error.message)
@@ -127,8 +122,7 @@ export default function Notes() {
     setIsDeleting(true)
 
     try {
-      const response = await apiFetch(`/api/notes/${noteToDelete.id}`, { method: 'DELETE' })
-      if (!response.ok) throw new Error('Failed to delete note')
+      await apiRequest(`/api/notes/${noteToDelete.id}`, { method: 'DELETE' }, 'Failed to delete note')
 
       setIsDeleteDialogOpen(false)
       setNoteToDelete(null)
@@ -143,36 +137,12 @@ export default function Notes() {
 
   const openNewDialog = () => {
     setCurrentNote(null)
-    setFormData({ title: '', content: '' })
-    originalFormData.current = { title: '', content: '' }
-    setHasUnsavedChanges(false)
-    setFormErrors({})
-    setIsDialogOpen(true)
+    noteDialog.openNew()
   }
 
   const handleEdit = (note) => {
     setCurrentNote(note)
-    setFormData({ title: note.title, content: note.content })
-    originalFormData.current = { title: note.title, content: note.content }
-    setFormErrors({})
-    setHasUnsavedChanges(false)
-    setIsDialogOpen(true)
-  }
-
-  const handleDialogClose = (open) => {
-    if (!open && hasUnsavedChanges) {
-      setShowUnsavedWarning(true)
-      return
-    }
-
-    setIsDialogOpen(open)
-
-    if (!open) {
-      setFormData({ title: '', content: '' })
-      setCurrentNote(null)
-      setFormErrors({})
-      setHasUnsavedChanges(false)
-    }
+    noteDialog.openWithForm({ title: note.title, content: note.content || '' })
   }
 
   if (isLoading && !notes.length) {
@@ -297,7 +267,7 @@ export default function Notes() {
         </div>
       )}
 
-      <Dialog open={isDialogOpen} onOpenChange={handleDialogClose}>
+      <Dialog open={noteDialog.isOpen} onOpenChange={noteDialog.handleOpenChange}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle>{currentNote ? 'Edit Note' : 'New Note'}</DialogTitle>
@@ -309,9 +279,9 @@ export default function Notes() {
               <Input
                 id="title"
                 name="title"
-                value={formData.title}
+                value={noteDialog.form.title}
                 onChange={(event) => {
-                  setFormData({ ...formData, title: event.target.value })
+                  noteDialog.setForm({ ...noteDialog.form, title: event.target.value })
                   if (formErrors.title) setFormErrors({ ...formErrors, title: '' })
                 }}
                 className={formErrors.title ? 'border-destructive' : ''}
@@ -325,8 +295,8 @@ export default function Notes() {
               <Textarea
                 id="content"
                 name="content"
-                value={formData.content}
-                onChange={(event) => setFormData({ ...formData, content: event.target.value })}
+                value={noteDialog.form.content}
+                onChange={(event) => noteDialog.setForm({ ...noteDialog.form, content: event.target.value })}
                 rows={8}
                 className="resize-none"
                 disabled={isSubmitting}
@@ -334,7 +304,7 @@ export default function Notes() {
               />
             </div>
             <DialogFooter>
-              <Button type="button" variant="outline" onClick={() => handleDialogClose(false)} disabled={isSubmitting}>
+              <Button type="button" variant="outline" onClick={() => noteDialog.handleOpenChange(false)} disabled={isSubmitting}>
                 Cancel
               </Button>
               <Button type="submit" disabled={isSubmitting}>
@@ -346,29 +316,12 @@ export default function Notes() {
         </DialogContent>
       </Dialog>
 
-      <Dialog open={showUnsavedWarning} onOpenChange={setShowUnsavedWarning}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Discard Changes</DialogTitle>
-            <DialogDescription>You have unsaved edits in this note.</DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setShowUnsavedWarning(false)}>
-              Keep Editing
-            </Button>
-            <Button
-              variant="destructive"
-              onClick={() => {
-                setShowUnsavedWarning(false)
-                setIsDialogOpen(false)
-                setHasUnsavedChanges(false)
-              }}
-            >
-              Discard Changes
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <DiscardChangesDialog
+        isOpen={noteDialog.showDiscardDialog}
+        onOpenChange={noteDialog.setShowDiscardDialog}
+        onDiscard={noteDialog.closeImmediately}
+        description="You have unsaved edits in this note."
+      />
 
       <Dialog open={isDeleteDialogOpen} onOpenChange={setIsDeleteDialogOpen}>
         <DialogContent>
