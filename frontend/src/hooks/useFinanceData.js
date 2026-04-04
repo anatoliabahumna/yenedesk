@@ -1,5 +1,14 @@
 import { useCallback, useEffect, useState } from 'react'
-import { apiFetch } from '@/lib/api'
+import { apiJson, apiJsonRequest, apiRequest } from '@/lib/api'
+
+function normalizeTransactionPayload(form) {
+  return {
+    category_id: Number(form.category_id),
+    amount: Number(form.amount),
+    date: form.date,
+    note: form.note || '',
+  }
+}
 
 export function useFinanceData(toast) {
   const [categories, setCategories] = useState([])
@@ -9,18 +18,9 @@ export function useFinanceData(toast) {
   const fetchData = useCallback(async (signal) => {
     try {
       setIsLoading(true)
-      const [categoriesResponse, transactionsResponse] = await Promise.all([
-        apiFetch('/api/finance/categories', { signal }),
-        apiFetch('/api/finance/transactions', { signal }),
-      ])
-
-      if (!categoriesResponse.ok || !transactionsResponse.ok) {
-        throw new Error('Failed to load finance data')
-      }
-
       const [categoriesData, transactionsData] = await Promise.all([
-        categoriesResponse.json(),
-        transactionsResponse.json(),
+        apiJson('/api/finance/categories', { signal }, 'Failed to load finance categories'),
+        apiJson('/api/finance/transactions', { signal }, 'Failed to load finance transactions'),
       ])
 
       setCategories(categoriesData)
@@ -41,24 +41,20 @@ export function useFinanceData(toast) {
   const saveCategory = async (form, currentCategory) => {
     const url = currentCategory ? `/api/finance/categories/${currentCategory.id}` : '/api/finance/categories'
     const method = currentCategory ? 'PATCH' : 'POST'
-    const response = await apiFetch(url, {
-      method,
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(form),
-    })
-    if (!response.ok) throw new Error('Failed to save category')
+
+    await apiJsonRequest(url, { method, body: form }, currentCategory ? 'Failed to save category' : 'Failed to create category')
     await fetchData()
   }
 
   const saveTransaction = async (form, currentTransaction) => {
     const url = currentTransaction ? `/api/finance/transactions/${currentTransaction.id}` : '/api/finance/transactions'
     const method = currentTransaction ? 'PATCH' : 'POST'
-    const response = await apiFetch(url, {
-      method,
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(form),
-    })
-    if (!response.ok) throw new Error('Failed to save transaction')
+
+    await apiJsonRequest(
+      url,
+      { method, body: normalizeTransactionPayload(form) },
+      currentTransaction ? 'Failed to save transaction' : 'Failed to create transaction',
+    )
     await fetchData()
   }
 
@@ -66,14 +62,18 @@ export function useFinanceData(toast) {
     const url = type === 'category'
       ? `/api/finance/categories/${item.id}`
       : `/api/finance/transactions/${item.id}`
-    const response = await apiFetch(url, { method: 'DELETE' })
 
-    if (response.status === 409 && type === 'category') {
-      toast.warning('Cannot delete category', 'Delete or move its transactions first.')
-      return
+    try {
+      await apiRequest(url, { method: 'DELETE' }, 'Failed to delete item')
+    } catch (error) {
+      if (error.status === 409 && type === 'category') {
+        toast.warning('Cannot delete category', 'Delete or move its transactions first.')
+        return
+      }
+
+      throw error
     }
 
-    if (!response.ok) throw new Error('Failed to delete item')
     toast.success(type === 'category' ? 'Category deleted' : 'Transaction deleted')
     await fetchData()
   }
