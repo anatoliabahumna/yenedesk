@@ -28,7 +28,7 @@ import {
 } from '@/lib/formatters'
 import { useDashboardData } from '@/hooks/useDashboardData'
 import { useToast } from '@/components/ui/use-toast'
-import { apiFetch } from '@/lib/api'
+import { apiJsonRequest } from '@/lib/api'
 
 function SummaryMetric({ label, value, note }) {
   return (
@@ -132,9 +132,7 @@ export default function Home() {
 
   const handleCompleteTask = async (id) => {
     try {
-      const response = await apiFetch(`/api/tasks/${id}/toggle`, { method: 'PUT' })
-      if (!response.ok) throw new Error('Unable to update task')
-
+      await apiJsonRequest(`/api/tasks/${id}/toggle`, { method: 'PUT' }, 'Unable to update task')
       await refresh()
     } catch (taskError) {
       toast.error('Task update failed', taskError.message)
@@ -149,17 +147,18 @@ export default function Home() {
     setIsSubmittingTask(true)
 
     try {
-      const response = await apiFetch('/api/tasks', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          content: newTaskContent,
-          type: taskType,
-          due_date: null,
-        }),
-      })
-
-      if (!response.ok) throw new Error('Unable to create task')
+      await apiJsonRequest(
+        '/api/tasks',
+        {
+          method: 'POST',
+          body: {
+            content: newTaskContent,
+            type: taskType,
+            due_date: null,
+          },
+        },
+        'Unable to create task',
+      )
 
       setIsTaskDialogOpen(false)
       setNewTaskContent('')
@@ -180,16 +179,17 @@ export default function Home() {
     setIsSavingNote(true)
 
     try {
-      const response = await apiFetch('/api/notes', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          title: `Quick Thought · ${formatDateTime(new Date())}`,
-          content: quickThought,
-        }),
-      })
-
-      if (!response.ok) throw new Error('Unable to save note')
+      await apiJsonRequest(
+        '/api/notes',
+        {
+          method: 'POST',
+          body: {
+            title: `Quick Thought · ${formatDateTime(new Date())}`,
+            content: quickThought,
+          },
+        },
+        'Unable to save note',
+      )
 
       setQuickThought('')
       toast.success('Quick note saved')

@@ -23,6 +23,7 @@
     "zod": "^4.1.12"
   },
   "devDependencies": {
+    "light-my-request": "^6.6.0",
     "nodemon": "^3.0.2"
   }
 }

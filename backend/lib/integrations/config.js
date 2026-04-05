@@ -92,14 +92,11 @@ function getIntegrationConfigForUi() {
 
   return {
     fireworks: {
-      apiKey: fireworks.apiKey,
       model: fireworks.model,
       ...status.fireworks,
     },
     telegram: {
-      botToken: telegram.botToken,
       allowedUserId: telegram.allowedUserId,
-      webhookSecret: telegram.webhookSecret,
       appBaseUrl: telegram.appBaseUrl,
       ...status.telegram,
     },
@@ -110,7 +107,10 @@ function assertFireworksConfig() {
   const config = getFireworksConfig();
 
   if (!config.apiKey || !config.model) {
-    throw new Error('Fireworks integration is not configured. Set FIREWORKS_API_KEY and FIREWORKS_MODEL.');
+    const error = new Error('Fireworks integration is not configured. Set FIREWORKS_API_KEY and FIREWORKS_MODEL.');
+    error.status = 400;
+    error.expose = true;
+    throw error;
   }
 
   return config;
@@ -126,7 +126,10 @@ function assertTelegramConfig({ requireAppBaseUrl = false } = {}) {
   if (requireAppBaseUrl && !config.appBaseUrl) missing.push('APP_BASE_URL');
 
   if (missing.length) {
-    throw new Error(`Telegram integration is not configured. Missing: ${missing.join(', ')}`);
+    const error = new Error(`Telegram integration is not configured. Missing: ${missing.join(', ')}`);
+    error.status = 400;
+    error.expose = true;
+    throw error;
   }
 
   return config;

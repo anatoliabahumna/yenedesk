@@ -1,11 +1,18 @@
 const { assertTelegramConfig, getTelegramConfig, getTelegramWebhookUrl } = require('./config');
 
+function createTelegramApiError(message, status = 502) {
+  const error = new Error(message);
+  error.status = status;
+  error.expose = true;
+  return error;
+}
+
 async function telegramRequest(method, payload = {}, options = {}) {
   const fetchImpl = options.fetchImpl || fetch;
   const token = options.token || getTelegramConfig().botToken;
 
   if (!token) {
-    throw new Error('Telegram bot token is not configured.');
+    throw createTelegramApiError('Telegram bot token is not configured.', 400);
   }
 
   const response = await fetchImpl(`https://api.telegram.org/bot${token}/${method}`, {
@@ -17,12 +24,12 @@ async function telegramRequest(method, payload = {}, options = {}) {
   });
 
   if (!response.ok) {
-    throw new Error(`Telegram API ${method} failed with status ${response.status}`);
+    throw createTelegramApiError('Telegram API request failed.');
   }
 
   const data = await response.json();
   if (!data.ok) {
-    throw new Error(data.description || `Telegram API ${method} returned ok=false`);
+    throw createTelegramApiError('Telegram API request failed.');
   }
 
   return data.result;

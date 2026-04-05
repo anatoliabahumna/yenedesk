@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Activity, Dumbbell, Edit, Flame, Loader2, Plus, Timer, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -7,9 +7,11 @@ import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { Select } from '@/components/ui/select'
 import { useToast } from '@/components/ui/use-toast'
+import { DiscardChangesDialog } from '@/components/app/DiscardChangesDialog'
 import { PageHeader } from '@/components/app/PageHeader'
+import { useFormDialogState } from '@/hooks/useFormDialogState'
 import { formatNumber, formatShortDate } from '@/lib/formatters'
-import { apiFetch } from '@/lib/api'
+import { apiJson, apiJsonRequest, apiRequest } from '@/lib/api'
 import { getLocalDateString } from '@/lib/dates'
 
 const getActivityBadgeClass = (type) => {
@@ -24,14 +26,8 @@ const getActivityBadgeClass = (type) => {
   }
 }
 
-export default function Fitness() {
-  const [workouts, setWorkouts] = useState([])
-  const [isLoading, setIsLoading] = useState(true)
-  const [isDialogOpen, setIsDialogOpen] = useState(false)
-  const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false)
-  const [currentWorkout, setCurrentWorkout] = useState(null)
-  const [workoutToDelete, setWorkoutToDelete] = useState(null)
-  const initialFormState = {
+function createInitialWorkoutForm() {
+  return {
     date: getLocalDateString(),
     type: 'Gym',
     duration_minutes: '',
@@ -39,22 +35,41 @@ export default function Fitness() {
     steps: '',
     note: '',
   }
-  const [formData, setFormData] = useState(initialFormState)
+}
+
+function normalizeWorkoutPayload(form) {
+  return {
+    date: form.date,
+    type: form.type,
+    duration_minutes: form.duration_minutes === '' ? 0 : Number(form.duration_minutes),
+    calories_burned: form.calories_burned === '' ? 0 : Number(form.calories_burned),
+    steps: form.steps === '' ? 0 : Number(form.steps),
+    note: form.note || '',
+  }
+}
+
+export default function Fitness() {
+  const [workouts, setWorkouts] = useState([])
+  const [isLoading, setIsLoading] = useState(true)
+  const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false)
+  const [currentWorkout, setCurrentWorkout] = useState(null)
+  const [workoutToDelete, setWorkoutToDelete] = useState(null)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [isDeleting, setIsDeleting] = useState(false)
-  const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false)
-  const [showUnsavedWarning, setShowUnsavedWarning] = useState(false)
   const [formErrors, setFormErrors] = useState({})
   const [highlightedWorkoutId, setHighlightedWorkoutId] = useState(null)
-  const originalFormData = useRef(initialFormState)
   const { toast } = useToast()
+  const workoutDialog = useFormDialogState(createInitialWorkoutForm, {
+    onReset: () => {
+      setCurrentWorkout(null)
+      setFormErrors({})
+    },
+  })
 
   const fetchWorkouts = useCallback(async () => {
     try {
       setIsLoading(true)
-      const response = await apiFetch('/api/fitness/workouts')
-      if (!response.ok) throw new Error('Failed to fetch workouts')
-      const data = await response.json()
+      const data = await apiJson('/api/fitness/workouts', {}, 'Failed to fetch workouts')
       setWorkouts(data)
     } catch (error) {
       toast.error('Failed to load workouts', error.message)
@@ -67,24 +82,15 @@ export default function Fitness() {
     fetchWorkouts()
   }, [fetchWorkouts])
 
-  useEffect(() => {
-    const hasChanges =
-      formData.date !== originalFormData.current.date ||
-      formData.type !== originalFormData.current.type ||
-      formData.duration_minutes !== originalFormData.current.duration_minutes ||
-      formData.calories_burned !== originalFormData.current.calories_burned ||
-      formData.steps !== originalFormData.current.steps ||
-      formData.note !== originalFormData.current.note
-
-    setHasUnsavedChanges(hasChanges)
-  }, [formData])
-
   const validateForm = () => {
+    const payload = normalizeWorkoutPayload(workoutDialog.form)
     const errors = {}
-    if (!formData.date) errors.date = 'Date is required'
-    if (formData.duration_minutes && formData.duration_minutes < 0) errors.duration = 'Duration cannot be negative'
-    if (formData.calories_burned && formData.calories_burned < 0) errors.calories = 'Calories cannot be negative'
-    if (formData.steps && formData.steps < 0) errors.steps = 'Steps cannot be negative'
+
+    if (!payload.date) errors.date = 'Date is required'
+    if (!Number.isFinite(payload.duration_minutes) || payload.duration_minutes < 0) errors.duration = 'Duration cannot be negative'
+    if (!Number.isFinite(payload.calories_burned) || payload.calories_burned < 0) errors.calories = 'Calories cannot be negative'
+    if (!Number.isFinite(payload.steps) || payload.steps < 0) errors.steps = 'Steps cannot be negative'
+
     setFormErrors(errors)
     return Object.keys(errors).length === 0
   }
@@ -98,22 +104,16 @@ export default function Fitness() {
     try {
       const url = currentWorkout ? `/api/fitness/workouts/${currentWorkout.id}` : '/api/fitness/workouts'
       const method = currentWorkout ? 'PATCH' : 'POST'
-      const response = await apiFetch(url, {
-        method,
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(formData),
-      })
+      const savedWorkout = await apiJsonRequest(
+        url,
+        {
+          method,
+          body: normalizeWorkoutPayload(workoutDialog.form),
+        },
+        currentWorkout ? 'Failed to update workout' : 'Failed to create workout',
+      )
 
-      if (!response.ok) {
-        throw new Error(currentWorkout ? 'Failed to update workout' : 'Failed to create workout')
-      }
-
-      const savedWorkout = await response.json()
-      setIsDialogOpen(false)
-      setFormData(initialFormState)
-      setCurrentWorkout(null)
-      setHasUnsavedChanges(false)
-      setFormErrors({})
+      workoutDialog.closeImmediately()
       toast.success(currentWorkout ? 'Workout updated' : 'Workout logged')
       await fetchWorkouts()
 
@@ -132,9 +132,7 @@ export default function Fitness() {
     setIsDeleting(true)
 
     try {
-      const response = await apiFetch(`/api/fitness/workouts/${workoutToDelete.id}`, { method: 'DELETE' })
-      if (!response.ok) throw new Error('Failed to delete workout')
-
+      await apiRequest(`/api/fitness/workouts/${workoutToDelete.id}`, { method: 'DELETE' }, 'Failed to delete workout')
       setIsDeleteDialogOpen(false)
       setWorkoutToDelete(null)
       toast.success('Workout deleted')
@@ -148,44 +146,19 @@ export default function Fitness() {
 
   const openNewDialog = () => {
     setCurrentWorkout(null)
-    setFormData(initialFormState)
-    originalFormData.current = initialFormState
-    setHasUnsavedChanges(false)
-    setFormErrors({})
-    setIsDialogOpen(true)
+    workoutDialog.openNew()
   }
 
   const handleEdit = (workout) => {
-    const nextForm = {
+    setCurrentWorkout(workout)
+    workoutDialog.openWithForm({
       date: workout.date,
       type: workout.type || 'Gym',
       duration_minutes: workout.duration_minutes || '',
       calories_burned: workout.calories_burned || '',
       steps: workout.steps || '',
       note: workout.note || '',
-    }
-    setCurrentWorkout(workout)
-    setFormData(nextForm)
-    originalFormData.current = nextForm
-    setFormErrors({})
-    setHasUnsavedChanges(false)
-    setIsDialogOpen(true)
-  }
-
-  const handleDialogClose = (open) => {
-    if (!open && hasUnsavedChanges) {
-      setShowUnsavedWarning(true)
-      return
-    }
-
-    setIsDialogOpen(open)
-
-    if (!open) {
-      setFormData(initialFormState)
-      setCurrentWorkout(null)
-      setFormErrors({})
-      setHasUnsavedChanges(false)
-    }
+    })
   }
 
   if (isLoading) {
@@ -292,7 +265,7 @@ export default function Fitness() {
         </div>
       )}
 
-      <Dialog open={isDialogOpen} onOpenChange={handleDialogClose}>
+      <Dialog open={workoutDialog.isOpen} onOpenChange={workoutDialog.handleOpenChange}>
         <DialogContent className="sm:max-w-[560px]">
           <DialogHeader>
             <DialogTitle>{currentWorkout ? 'Edit Activity' : 'Log Activity'}</DialogTitle>
@@ -306,15 +279,15 @@ export default function Fitness() {
                   id="date"
                   name="date"
                   type="date"
-                  value={formData.date}
-                  onChange={(event) => setFormData({ ...formData, date: event.target.value })}
+                  value={workoutDialog.form.date}
+                  onChange={(event) => workoutDialog.setForm({ ...workoutDialog.form, date: event.target.value })}
                   className={formErrors.date ? 'border-destructive ring-destructive' : ''}
                 />
                 {formErrors.date ? <p className="text-sm text-destructive">{formErrors.date}</p> : null}
               </div>
               <div className="space-y-2">
                 <Label htmlFor="type">Activity Type</Label>
-                <Select id="type" name="type" value={formData.type} onChange={(event) => setFormData({ ...formData, type: event.target.value })}>
+                <Select id="type" name="type" value={workoutDialog.form.type} onChange={(event) => workoutDialog.setForm({ ...workoutDialog.form, type: event.target.value })}>
                   <option value="Gym">Gym</option>
                   <option value="Running">Running</option>
                   <option value="Cycling">Cycling</option>
@@ -336,9 +309,11 @@ export default function Fitness() {
                   name="duration_minutes"
                   type="number"
                   placeholder="0"
-                  value={formData.duration_minutes}
-                  onChange={(event) => setFormData({ ...formData, duration_minutes: event.target.value })}
+                  value={workoutDialog.form.duration_minutes}
+                  onChange={(event) => workoutDialog.setForm({ ...workoutDialog.form, duration_minutes: event.target.value })}
+                  className={formErrors.duration ? 'border-destructive ring-destructive' : ''}
                 />
+                {formErrors.duration ? <p className="text-sm text-destructive">{formErrors.duration}</p> : null}
               </div>
               <div className="space-y-2">
                 <Label htmlFor="calories" className="flex items-center gap-1">
@@ -349,9 +324,11 @@ export default function Fitness() {
                   name="calories_burned"
                   type="number"
                   placeholder="0"
-                  value={formData.calories_burned}
-                  onChange={(event) => setFormData({ ...formData, calories_burned: event.target.value })}
+                  value={workoutDialog.form.calories_burned}
+                  onChange={(event) => workoutDialog.setForm({ ...workoutDialog.form, calories_burned: event.target.value })}
+                  className={formErrors.calories ? 'border-destructive ring-destructive' : ''}
                 />
+                {formErrors.calories ? <p className="text-sm text-destructive">{formErrors.calories}</p> : null}
               </div>
               <div className="space-y-2">
                 <Label htmlFor="steps" className="flex items-center gap-1">
@@ -362,9 +339,11 @@ export default function Fitness() {
                   name="steps"
                   type="number"
                   placeholder="0"
-                  value={formData.steps}
-                  onChange={(event) => setFormData({ ...formData, steps: event.target.value })}
+                  value={workoutDialog.form.steps}
+                  onChange={(event) => workoutDialog.setForm({ ...workoutDialog.form, steps: event.target.value })}
+                  className={formErrors.steps ? 'border-destructive ring-destructive' : ''}
                 />
+                {formErrors.steps ? <p className="text-sm text-destructive">{formErrors.steps}</p> : null}
               </div>
             </div>
 
@@ -373,15 +352,15 @@ export default function Fitness() {
               <Textarea
                 id="note"
                 name="note"
-                value={formData.note}
-                onChange={(event) => setFormData({ ...formData, note: event.target.value })}
+                value={workoutDialog.form.note}
+                onChange={(event) => workoutDialog.setForm({ ...workoutDialog.form, note: event.target.value })}
                 placeholder="How did the session go…"
                 rows={3}
               />
             </div>
 
             <DialogFooter>
-              <Button type="button" variant="outline" onClick={() => handleDialogClose(false)}>
+              <Button type="button" variant="outline" onClick={() => workoutDialog.handleOpenChange(false)}>
                 Cancel
               </Button>
               <Button type="submit" disabled={isSubmitting}>
@@ -393,32 +372,12 @@ export default function Fitness() {
         </DialogContent>
       </Dialog>
 
-      <Dialog open={showUnsavedWarning} onOpenChange={setShowUnsavedWarning}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Discard Changes</DialogTitle>
-            <DialogDescription>You have unsaved edits in this activity.</DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setShowUnsavedWarning(false)}>
-              Keep Editing
-            </Button>
-            <Button
-              variant="destructive"
-              onClick={() => {
-                setShowUnsavedWarning(false)
-                setIsDialogOpen(false)
-                setFormData(initialFormState)
-                setCurrentWorkout(null)
-                setFormErrors({})
-                setHasUnsavedChanges(false)
-              }}
-            >
-              Discard Changes
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <DiscardChangesDialog
+        isOpen={workoutDialog.showDiscardDialog}
+        onOpenChange={workoutDialog.setShowDiscardDialog}
+        onDiscard={workoutDialog.closeImmediately}
+        description="You have unsaved edits in this activity."
+      />
 
       <Dialog open={isDeleteDialogOpen} onOpenChange={setIsDeleteDialogOpen}>
         <DialogContent>

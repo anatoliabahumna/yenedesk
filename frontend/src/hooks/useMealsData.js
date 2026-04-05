@@ -1,5 +1,14 @@
 import { useCallback, useEffect, useState } from 'react'
-import { apiFetch } from '@/lib/api'
+import { apiJson, apiJsonRequest, apiRequest } from '@/lib/api'
+
+function normalizePlanPayload(form) {
+  return {
+    date: form.date,
+    type: form.type,
+    recipe_id: form.recipe_id ? Number(form.recipe_id) : null,
+    note: form.note || '',
+  }
+}
 
 export function useMealsData(toast) {
   const [recipes, setRecipes] = useState([])
@@ -9,16 +18,11 @@ export function useMealsData(toast) {
   const fetchData = useCallback(async (signal) => {
     try {
       setIsLoading(true)
-      const [recipesResponse, plansResponse] = await Promise.all([
-        apiFetch('/api/meal/recipes', { signal }),
-        apiFetch('/api/meal/plans', { signal }),
+      const [recipesData, plansData] = await Promise.all([
+        apiJson('/api/meal/recipes', { signal }, 'Failed to load recipes'),
+        apiJson('/api/meal/plans', { signal }, 'Failed to load meal plans'),
       ])
 
-      if (!recipesResponse.ok || !plansResponse.ok) {
-        throw new Error('Failed to fetch meal data')
-      }
-
-      const [recipesData, plansData] = await Promise.all([recipesResponse.json(), plansResponse.json()])
       setRecipes(recipesData)
       setMealPlans(plansData)
     } catch (error) {
@@ -35,52 +39,47 @@ export function useMealsData(toast) {
   }, [fetchData])
 
   const saveRecipe = async (form, currentRecipe) => {
-    const response = currentRecipe
-      ? await apiFetch(`/api/meal/recipes/${currentRecipe.id}`, {
-          method: 'PATCH',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(form),
-        })
-      : await apiFetch('/api/meal/recipes', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(form),
-        })
+    const saved = currentRecipe
+      ? await apiJsonRequest(
+          `/api/meal/recipes/${currentRecipe.id}`,
+          { method: 'PATCH', body: form },
+          'Failed to update recipe',
+        )
+      : await apiJsonRequest(
+          '/api/meal/recipes',
+          { method: 'POST', body: form },
+          'Failed to create recipe',
+        )
 
-    if (!response.ok) throw new Error(currentRecipe ? 'Failed to update recipe' : 'Failed to create recipe')
-    const saved = await response.json()
     await fetchData()
     return saved
   }
 
   const savePlan = async (form, currentPlan) => {
-    const response = currentPlan
-      ? await apiFetch(`/api/meal/plans/${currentPlan.id}`, {
-          method: 'PATCH',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(form),
-        })
-      : await apiFetch('/api/meal/plans', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(form),
-        })
+    const payload = normalizePlanPayload(form)
+    const saved = currentPlan
+      ? await apiJsonRequest(
+          `/api/meal/plans/${currentPlan.id}`,
+          { method: 'PATCH', body: payload },
+          'Failed to update meal plan',
+        )
+      : await apiJsonRequest(
+          '/api/meal/plans',
+          { method: 'POST', body: payload },
+          'Failed to create meal plan',
+        )
 
-    if (!response.ok) throw new Error(currentPlan ? 'Failed to update meal plan' : 'Failed to create meal plan')
-    const saved = await response.json()
     await fetchData()
     return saved
   }
 
   const deleteRecipe = async (item) => {
-    const response = await apiFetch(`/api/meal/recipes/${item.id}`, { method: 'DELETE' })
-    if (!response.ok) throw new Error('Failed to delete recipe')
+    await apiRequest(`/api/meal/recipes/${item.id}`, { method: 'DELETE' }, 'Failed to delete recipe')
     await fetchData()
   }
 
   const deletePlan = async (item) => {
-    const response = await apiFetch(`/api/meal/plans/${item.id}`, { method: 'DELETE' })
-    if (!response.ok) throw new Error('Failed to delete meal plan')
+    await apiRequest(`/api/meal/plans/${item.id}`, { method: 'DELETE' }, 'Failed to delete meal plan')
     await fetchData()
   }
 
