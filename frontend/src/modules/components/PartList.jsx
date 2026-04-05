@@ -113,22 +113,26 @@ export function PartList({ parts, onAdd, onEdit, onDelete, onQuickAdd, onExport,
           />
         </div>
 
-        {budgetAmount > 0 ? (
-          <div className="space-y-2">
-            <div className="flex items-center justify-between text-sm">
-              <span className="text-muted-foreground">Budget usage</span>
-              <span className="font-medium text-foreground">
-                {formatCurrency(totalCost)} / {formatCurrency(budgetAmount)} ({budgetProgress}%)
-              </span>
-            </div>
-            <div className="overflow-hidden rounded-full bg-border/80">
-              <div
-                className={`h-2 rounded-full transition-[width] ${totalCost > budgetAmount ? 'bg-destructive' : 'bg-primary'}`}
-                style={{ width: `${Math.max(6, budgetProgress)}%` }}
-              />
-            </div>
-          </div>
-        ) : null}
+        <div className="space-y-2">
+          {budgetAmount > 0 ? (
+            <>
+              <div className="flex items-center justify-between text-sm">
+                <span className="text-muted-foreground">Budget</span>
+                <span className="font-medium text-foreground">
+                  {formatCurrency(totalCost)} / {formatCurrency(budgetAmount)} ({budgetProgress}%)
+                </span>
+              </div>
+              <div className="overflow-hidden rounded-full bg-border/60">
+                <div
+                  className={`h-2.5 rounded-full transition-[width] ${totalCost > budgetAmount ? 'bg-destructive' : 'bg-primary'}`}
+                  style={{ width: `${Math.max(4, budgetProgress)}%` }}
+                />
+              </div>
+            </>
+          ) : (
+            <p className="text-xs text-muted-foreground">Set a budget target above to track spending.</p>
+          )}
+        </div>
 
         <div className="flex flex-wrap items-center gap-2">
           <Button onClick={onAdd}>

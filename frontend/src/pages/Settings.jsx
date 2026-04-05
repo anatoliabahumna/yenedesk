@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   Bot,
+  CloudSun,
   KeyRound,
   Link2,
   Loader2,
+  MapPin,
   MonitorCog,
   Moon,
   RefreshCcw,
@@ -169,6 +171,17 @@ export default function Settings() {
   const [isLoadingWebhookInfo, setIsLoadingWebhookInfo] = useState(false)
   const [isSettingWebhook, setIsSettingWebhook] = useState(false)
   const [isDeletingWebhook, setIsDeletingWebhook] = useState(false)
+  const [weatherLocation, setWeatherLocation] = useState({
+    location: '',
+    latitude: '',
+    longitude: '',
+    timezone: '',
+  })
+  const [isLoadingWeather, setIsLoadingWeather] = useState(true)
+  const [isSavingWeather, setIsSavingWeather] = useState(false)
+  const [weatherSearch, setWeatherSearch] = useState('')
+  const [isSearchingCity, setIsSearchingCity] = useState(false)
+  const [cityResults, setCityResults] = useState([])
 
   const applyConfig = useCallback((nextConfig) => {
     setConfig(nextConfig)
@@ -271,11 +284,39 @@ export default function Settings() {
     }
   }, [toast])
 
+  const fetchWeatherLocation = useCallback(async ({ signal } = {}) => {
+    try {
+      setIsLoadingWeather(true)
+
+      const data = await apiJson('/api/dashboard/weather-location', { signal }, 'Failed to load weather location')
+      if (signal?.aborted) return null
+
+      setWeatherLocation({
+        location: data.location || '',
+        latitude: String(data.latitude ?? ''),
+        longitude: String(data.longitude ?? ''),
+        timezone: data.timezone || '',
+      })
+
+      return data
+    } catch (error) {
+      if (error.name === 'AbortError') return null
+
+      toast.error('Weather location failed', error.message)
+      return null
+    } finally {
+      if (!signal?.aborted) setIsLoadingWeather(false)
+    }
+  }, [toast])
+
   useEffect(() => {
     const abortController = new AbortController()
 
     async function load() {
-      const data = await fetchConfig({ signal: abortController.signal })
+      const [data] = await Promise.all([
+        fetchConfig({ signal: abortController.signal }),
+        fetchWeatherLocation({ signal: abortController.signal }),
+      ])
       if (!data?.telegram?.botTokenSet || abortController.signal.aborted) return
 
       await loadWebhookInfo({ silent: true, signal: abortController.signal })
@@ -284,7 +325,7 @@ export default function Settings() {
     load()
 
     return () => abortController.abort()
-  }, [fetchConfig, loadWebhookInfo])
+  }, [fetchConfig, fetchWeatherLocation, loadWebhookInfo])
 
   const telegramReadyForWebhook = useMemo(
     () =>
@@ -303,6 +344,19 @@ export default function Settings() {
           draft.telegram.appBaseUrl.trim(),
       ),
     [config.telegram.botTokenSet, config.telegram.webhookSecretSet, draft],
+  )
+
+  const telegramHasPendingChanges = useMemo(
+    () =>
+      Boolean(
+        draft.clear.telegram.botToken ||
+          draft.clear.telegram.webhookSecret ||
+          draft.telegram.botToken.trim() ||
+          draft.telegram.webhookSecret.trim() ||
+          draft.telegram.allowedUserId.trim() !== (config.telegram.allowedUserId || '') ||
+          draft.telegram.appBaseUrl.trim() !== (config.telegram.appBaseUrl || ''),
+      ),
+    [config.telegram.allowedUserId, config.telegram.appBaseUrl, draft],
   )
 
   const persistConfig = async ({ section }) => {
@@ -359,7 +413,16 @@ export default function Settings() {
         'Failed to save integration settings',
       )
 
-      applyConfig(data)
+      setConfig(data)
+      const nextDraft = buildDraft(data)
+      setDraft((current) => ({
+        fireworks: section === 'fireworks' ? nextDraft.fireworks : current.fireworks,
+        telegram: section === 'telegram' ? nextDraft.telegram : current.telegram,
+        clear: {
+          fireworks: section === 'fireworks' ? nextDraft.clear.fireworks : current.clear.fireworks,
+          telegram: section === 'telegram' ? nextDraft.clear.telegram : current.clear.telegram,
+        },
+      }))
       toast.success(section === 'fireworks' ? 'Fireworks settings saved' : 'Telegram settings saved')
 
       if (section === 'telegram') {
@@ -370,8 +433,11 @@ export default function Settings() {
           setWebhookError('')
         }
       }
+
+      return data
     } catch (error) {
       toast.error('Save failed', error.message)
+      return null
     } finally {
       setter(false)
     }
@@ -390,6 +456,83 @@ export default function Settings() {
     } finally {
       setBusy(false)
     }
+  }
+
+  const saveWeatherLocation = async () => {
+    const latitude = Number.parseFloat(weatherLocation.latitude)
+    const longitude = Number.parseFloat(weatherLocation.longitude)
+
+    if (!Number.isFinite(latitude) || !Number.isFinite(longitude) || !weatherLocation.location.trim()) {
+      toast.error('Invalid location', 'City name, latitude, and longitude are required.')
+      return
+    }
+
+    try {
+      setIsSavingWeather(true)
+
+      const data = await apiJsonRequest(
+        '/api/dashboard/weather-location',
+        {
+          method: 'PUT',
+          body: {
+            latitude,
+            longitude,
+            location: weatherLocation.location.trim(),
+            timezone: weatherLocation.timezone.trim() || 'UTC',
+          },
+        },
+        'Failed to save weather location',
+      )
+
+      setWeatherLocation({
+        location: data.location,
+        latitude: String(data.latitude),
+        longitude: String(data.longitude),
+        timezone: data.timezone,
+      })
+      setCityResults([])
+      toast.success('Weather location saved')
+    } catch (error) {
+      toast.error('Save failed', error.message)
+    } finally {
+      setIsSavingWeather(false)
+    }
+  }
+
+  const searchCity = async () => {
+    const query = weatherSearch.trim()
+    if (!query) return
+
+    try {
+      setIsSearchingCity(true)
+      setCityResults([])
+
+      const response = await fetch(
+        `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(query)}&count=5&language=en&format=json`,
+      )
+      const data = await response.json()
+      const results = Array.isArray(data?.results) ? data.results : []
+
+      setCityResults(results)
+      if (!results.length) {
+        toast.error('No results', `No cities found for "${query}".`)
+      }
+    } catch {
+      toast.error('Search failed', 'Could not reach the geocoding service.')
+    } finally {
+      setIsSearchingCity(false)
+    }
+  }
+
+  const selectCity = (city) => {
+    setWeatherLocation({
+      location: [city.name, city.admin1, city.country_code?.toUpperCase()].filter(Boolean).join(', '),
+      latitude: String(city.latitude ?? ''),
+      longitude: String(city.longitude ?? ''),
+      timezone: city.timezone || 'UTC',
+    })
+    setCityResults([])
+    setWeatherSearch('')
   }
 
   const remoteWebhookState = webhookInfo?.url ? 'Webhook active' : 'Webhook not set'
@@ -472,6 +615,116 @@ export default function Settings() {
           </div>
         </SectionCard>
       </div>
+
+      <SectionCard
+        title="Weather Location"
+        description="Set the city and coordinates used for dashboard weather."
+        action={
+          weatherLocation.location ? (
+            <StatusChip tone="success">
+              <MapPin className="mr-1 h-3 w-3" aria-hidden="true" />
+              {weatherLocation.location}
+            </StatusChip>
+          ) : (
+            <StatusChip tone="warning">Not set</StatusChip>
+          )
+        }
+      >
+        {isLoadingWeather ? (
+          <div className="flex items-center gap-2 py-4 text-sm text-muted-foreground">
+            <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+            Loading weather location…
+          </div>
+        ) : (
+          <div className="space-y-5">
+            <div className="space-y-2">
+              <Label htmlFor="weather-search">Search City</Label>
+              <div className="flex flex-col gap-2 sm:flex-row">
+                <Input
+                  id="weather-search"
+                  value={weatherSearch}
+                  onChange={(event) => setWeatherSearch(event.target.value)}
+                  placeholder="e.g. Berlin, Paris, Amsterdam"
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter') {
+                      event.preventDefault()
+                      searchCity()
+                    }
+                  }}
+                />
+                <Button type="button" variant="outline" onClick={searchCity} disabled={isSearchingCity || !weatherSearch.trim()}>
+                  {isSearchingCity ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <CloudSun className="h-4 w-4" aria-hidden="true" />}
+                  Search
+                </Button>
+              </div>
+            </div>
+
+            {cityResults.length ? (
+              <div className="rounded-xl border border-border bg-background">
+                {cityResults.map((city) => (
+                  <button
+                    key={`${city.id}-${city.latitude}-${city.longitude}`}
+                    type="button"
+                    onClick={() => selectCity(city)}
+                    className="flex w-full items-center gap-3 px-4 py-3 text-left text-sm transition-colors hover:bg-accent/50 first:rounded-t-xl last:rounded-b-xl"
+                  >
+                    <MapPin className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+                    <span className="flex-1">
+                      <span className="font-medium text-foreground">{city.name}</span>
+                      {city.admin1 ? <span className="text-muted-foreground">, {city.admin1}</span> : null}
+                      {city.country ? <span className="text-muted-foreground"> — {city.country}</span> : null}
+                    </span>
+                    <span className="text-xs text-muted-foreground">
+                      {city.latitude?.toFixed?.(2)}, {city.longitude?.toFixed?.(2)}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            ) : null}
+
+            <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+              <ConfigField
+                id="weather-city"
+                label="City Name"
+                value={weatherLocation.location}
+                onChange={(event) => setWeatherLocation((current) => ({ ...current, location: event.target.value }))}
+                placeholder="Warsaw, PL"
+              />
+              <ConfigField
+                id="weather-timezone"
+                label="Timezone"
+                value={weatherLocation.timezone}
+                onChange={(event) => setWeatherLocation((current) => ({ ...current, timezone: event.target.value }))}
+                placeholder="Europe/Warsaw"
+              />
+              <ConfigField
+                id="weather-latitude"
+                label="Latitude"
+                value={weatherLocation.latitude}
+                onChange={(event) => setWeatherLocation((current) => ({ ...current, latitude: event.target.value }))}
+                placeholder="52.2297"
+              />
+              <ConfigField
+                id="weather-longitude"
+                label="Longitude"
+                value={weatherLocation.longitude}
+                onChange={(event) => setWeatherLocation((current) => ({ ...current, longitude: event.target.value }))}
+                placeholder="21.0122"
+              />
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
+              <p className="text-sm text-muted-foreground">
+                The dashboard weather card will refresh against this location on the next fetch.
+              </p>
+              <Button onClick={saveWeatherLocation} disabled={isSavingWeather}>
+                {isSavingWeather ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Save className="h-4 w-4" aria-hidden="true" />}
+                Save Location
+              </Button>
+            </div>
+          </div>
+        )}
+      </SectionCard>
 
       {configError ? (
         <div className="rounded-xl border border-destructive/20 bg-destructive/5 px-4 py-3 text-sm text-destructive">
@@ -665,13 +918,20 @@ export default function Settings() {
                 </Button>
                 <Button
                   variant="outline"
-                  onClick={() =>
-                    handleWebhookAction({
+                  onClick={async () => {
+                    const saved = telegramHasPendingChanges
+                      ? await persistConfig({ section: 'telegram' })
+                      : config
+
+                    if (!saved?.telegram?.botTokenSet) return
+
+                    await handleWebhookAction({
                       action: '/api/integrations/telegram/webhook/set',
                       method: 'POST',
                       successTitle: 'Webhook configured',
                       setBusy: setIsSettingWebhook,
-                    })}
+                    })
+                  }}
                   disabled={!telegramReadyForWebhook || isSettingWebhook}
                 >
                   {isSettingWebhook ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <SendHorizontal className="h-4 w-4" aria-hidden="true" />}

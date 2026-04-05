@@ -1,22 +1,18 @@
 import { Edit, Plus, Trash2, UtensilsCrossed } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { EmptyState } from '@/components/app/EmptyState'
 
-export function RecipeList({ recipes, highlightedId, onNew, onEdit, onDelete }) {
+export function RecipeList({ recipes, mealPlans, highlightedId, onNew, onEdit, onDelete }) {
+  const usageCount = (recipeId) => (mealPlans || []).filter((p) => p.recipe_id === recipeId).length
+
   if (!recipes.length) {
     return (
-      <div className="surface-panel flex flex-col items-center justify-center gap-4 p-16 text-center">
-        <div className="rounded-full bg-primary/10 p-4 text-primary">
-          <UtensilsCrossed className="h-8 w-8" aria-hidden="true" />
-        </div>
-        <div className="space-y-2">
-          <p className="text-lg font-semibold text-foreground">No recipes yet</p>
-          <p className="text-sm text-muted-foreground">Create a concise recipe library for the meals you actually repeat.</p>
-        </div>
-        <Button onClick={onNew}>
-          <Plus className="h-4 w-4" aria-hidden="true" />
-          Create Recipe
-        </Button>
-      </div>
+      <EmptyState
+        icon={UtensilsCrossed}
+        title="No recipes yet"
+        description="Build a concise library of meals you actually repeat."
+        action={<Button onClick={onNew}><Plus className="h-4 w-4" aria-hidden="true" />Create Recipe</Button>}
+      />
     )
   }
 
@@ -29,36 +25,49 @@ export function RecipeList({ recipes, highlightedId, onNew, onEdit, onDelete }) 
         </Button>
       </div>
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-        {recipes.map((recipe) => (
-          <article key={recipe.id} className={`surface-panel flex flex-col p-5 ${highlightedId === recipe.id ? 'ring-1 ring-primary/30' : ''}`}>
-            <div className="flex items-start justify-between gap-3">
-              <div className="min-w-0">
-                <h2 className="truncate text-lg font-semibold text-foreground">{recipe.title}</h2>
-                <p className="mt-1 text-sm text-muted-foreground">
-                  {(recipe.ingredients || '').split('\n').filter(Boolean).length} ingredients
-                </p>
+        {recipes.map((recipe) => {
+          const ingredientCount = (recipe.ingredients || '').split('\n').filter(Boolean).length
+          const uses = usageCount(recipe.id)
+
+          return (
+            <article key={recipe.id} className={`surface-panel flex flex-col overflow-hidden ${highlightedId === recipe.id ? 'ring-1 ring-primary/30' : ''}`}>
+              <div className="flex items-start justify-between gap-2 px-5 pt-4 pb-0">
+                <div className="min-w-0">
+                  <h2 className="truncate text-base font-semibold text-foreground">{recipe.title}</h2>
+                  <div className="mt-1 flex items-center gap-2 text-xs text-muted-foreground">
+                    <span>{ingredientCount} ingredient{ingredientCount !== 1 ? 's' : ''}</span>
+                    {uses > 0 ? (
+                      <>
+                        <span aria-hidden="true">·</span>
+                        <span>Used in {uses} plan{uses !== 1 ? 's' : ''}</span>
+                      </>
+                    ) : null}
+                  </div>
+                </div>
+                <div className="flex items-center gap-0.5">
+                  <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => onEdit(recipe)} aria-label={`Edit ${recipe.title}`}>
+                    <Edit className="h-3.5 w-3.5" />
+                  </Button>
+                  <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => onDelete(recipe)} aria-label={`Delete ${recipe.title}`}>
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </Button>
+                </div>
               </div>
-              <div className="flex items-center gap-1">
-                <Button variant="ghost" size="icon" onClick={() => onEdit(recipe)} aria-label={`Edit recipe ${recipe.title}`}>
-                  <Edit className="h-4 w-4" />
-                </Button>
-                <Button variant="ghost" size="icon" onClick={() => onDelete(recipe)} aria-label={`Delete recipe ${recipe.title}`}>
-                  <Trash2 className="h-4 w-4" />
-                </Button>
+              <div className="mt-3 space-y-2 px-5 pb-4 text-sm text-muted-foreground">
+                <div>
+                  <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground/70">Ingredients</p>
+                  <p className="mt-0.5 line-clamp-3 whitespace-pre-wrap">{recipe.ingredients || 'None listed.'}</p>
+                </div>
+                {recipe.steps ? (
+                  <div>
+                    <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground/70">Steps</p>
+                    <p className="mt-0.5 line-clamp-3 whitespace-pre-wrap">{recipe.steps}</p>
+                  </div>
+                ) : null}
               </div>
-            </div>
-            <div className="mt-4 space-y-3 text-sm text-muted-foreground">
-              <div>
-                <p className="text-xs font-semibold uppercase tracking-[0.18em] text-muted-foreground">Ingredients</p>
-                <p className="mt-1 line-clamp-4 whitespace-pre-wrap">{recipe.ingredients || 'No ingredients recorded.'}</p>
-              </div>
-              <div>
-                <p className="text-xs font-semibold uppercase tracking-[0.18em] text-muted-foreground">Steps</p>
-                <p className="mt-1 line-clamp-5 whitespace-pre-wrap">{recipe.steps || 'No steps recorded yet.'}</p>
-              </div>
-            </div>
-          </article>
-        ))}
+            </article>
+          )
+        })}
       </div>
     </div>
   )

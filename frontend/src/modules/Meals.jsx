@@ -1,30 +1,22 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { BookOpen, Calendar } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { useToast } from '@/components/ui/use-toast'
 import { PageHeader } from '@/components/app/PageHeader'
 import { SegmentedControl } from '@/components/app/SegmentedControl'
 import { DeleteConfirmDialog } from '@/components/app/DeleteConfirmDialog'
-import { DiscardChangesDialog } from '@/components/app/DiscardChangesDialog'
 import { RecipeDialog } from './components/RecipeDialog'
 import { PlanDialog } from './components/PlanDialog'
 import { RecipeList } from './components/RecipeList'
 import { MealPlanList } from './components/MealPlanList'
 import { useMealsData } from '@/hooks/useMealsData'
-import { useFormDialogState } from '@/hooks/useFormDialogState'
 import { getLocalDateString } from '@/lib/dates'
 
 const VIEWS = [
   { id: 'plans', label: 'Meal Plans', icon: Calendar },
   { id: 'recipes', label: 'Recipes', icon: BookOpen },
 ]
-
-function createRecipeForm() {
-  return { title: '', ingredients: '', steps: '' }
-}
-
-function createPlanForm() {
-  return { date: getLocalDateString(), type: 'dinner', recipe_id: '', note: '' }
-}
 
 export default function Meals() {
   const { toast } = useToast()
@@ -33,41 +25,54 @@ export default function Meals() {
   const [view, setView] = useState('plans')
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [isDeleting, setIsDeleting] = useState(false)
+  const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false)
+  const [showUnsavedWarning, setShowUnsavedWarning] = useState(false)
   const [highlightedId, setHighlightedId] = useState(null)
+
+  const [isRecipeDialogOpen, setIsRecipeDialogOpen] = useState(false)
   const [currentRecipe, setCurrentRecipe] = useState(null)
+  const initialRecipeForm = { title: '', ingredients: '', steps: '' }
+  const [recipeForm, setRecipeForm] = useState(initialRecipeForm)
+  const originalRecipeForm = useRef(initialRecipeForm)
+
+  const [isPlanDialogOpen, setIsPlanDialogOpen] = useState(false)
   const [currentPlan, setCurrentPlan] = useState(null)
+  const initialPlanForm = { date: getLocalDateString(), type: 'dinner', recipe_id: '', note: '' }
+  const [planForm, setPlanForm] = useState(initialPlanForm)
+  const originalPlanForm = useRef(initialPlanForm)
+
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false)
   const [itemToDelete, setItemToDelete] = useState(null)
   const [deleteType, setDeleteType] = useState(null)
-  const [recipeErrors, setRecipeErrors] = useState({})
-  const [planErrors, setPlanErrors] = useState({})
+  const [formErrors, setFormErrors] = useState({})
 
-  const recipeDialog = useFormDialogState(createRecipeForm, {
-    onReset: () => {
-      setCurrentRecipe(null)
-      setRecipeErrors({})
-    },
-  })
+  useEffect(() => {
+    const recipeChanges =
+      recipeForm.title !== originalRecipeForm.current.title ||
+      recipeForm.ingredients !== originalRecipeForm.current.ingredients ||
+      recipeForm.steps !== originalRecipeForm.current.steps
 
-  const planDialog = useFormDialogState(createPlanForm, {
-    onReset: () => {
-      setCurrentPlan(null)
-      setPlanErrors({})
-    },
-  })
+    const planChanges =
+      planForm.date !== originalPlanForm.current.date ||
+      planForm.type !== originalPlanForm.current.type ||
+      planForm.recipe_id !== originalPlanForm.current.recipe_id ||
+      planForm.note !== originalPlanForm.current.note
+
+    setHasUnsavedChanges(recipeChanges || planChanges)
+  }, [recipeForm, planForm])
 
   const validateRecipeForm = () => {
     const errors = {}
-    if (!recipeDialog.form.title.trim()) errors.title = 'Recipe title is required'
-    if (recipeDialog.form.title.length > 100) errors.title = 'Title must be under 100 characters'
-    setRecipeErrors(errors)
+    if (!recipeForm.title.trim()) errors.title = 'Recipe title is required'
+    if (recipeForm.title.length > 100) errors.title = 'Title must be under 100 characters'
+    setFormErrors(errors)
     return Object.keys(errors).length === 0
   }
 
   const validatePlanForm = () => {
     const errors = {}
-    if (!planDialog.form.date) errors.date = 'Date is required'
-    setPlanErrors(errors)
+    if (!planForm.date) errors.date = 'Date is required'
+    setFormErrors(errors)
     return Object.keys(errors).length === 0
   }
 
@@ -77,8 +82,12 @@ export default function Meals() {
 
     setIsSubmitting(true)
     try {
-      const saved = await saveRecipe(recipeDialog.form, currentRecipe)
-      recipeDialog.closeImmediately()
+      const saved = await saveRecipe(recipeForm, currentRecipe)
+      setIsRecipeDialogOpen(false)
+      setRecipeForm(initialRecipeForm)
+      setCurrentRecipe(null)
+      setHasUnsavedChanges(false)
+      setFormErrors({})
       toast.success(currentRecipe ? 'Recipe updated' : 'Recipe created')
 
       if (!currentRecipe && saved.id) {
@@ -98,8 +107,12 @@ export default function Meals() {
 
     setIsSubmitting(true)
     try {
-      const saved = await savePlan(planDialog.form, currentPlan)
-      planDialog.closeImmediately()
+      const saved = await savePlan(planForm, currentPlan)
+      setIsPlanDialogOpen(false)
+      setPlanForm(initialPlanForm)
+      setCurrentPlan(null)
+      setHasUnsavedChanges(false)
+      setFormErrors({})
       toast.success(currentPlan ? 'Meal plan updated' : 'Meal plan created')
 
       if (!currentPlan && saved.id) {
@@ -134,22 +147,80 @@ export default function Meals() {
 
   const openNewRecipe = () => {
     setCurrentRecipe(null)
-    recipeDialog.openNew()
+    setRecipeForm(initialRecipeForm)
+    originalRecipeForm.current = initialRecipeForm
+    setFormErrors({})
+    setHasUnsavedChanges(false)
+    setIsRecipeDialogOpen(true)
   }
 
   const openEditRecipe = (recipe) => {
+    const nextForm = { title: recipe.title, ingredients: recipe.ingredients || '', steps: recipe.steps || '' }
     setCurrentRecipe(recipe)
-    recipeDialog.openWithForm({ title: recipe.title, ingredients: recipe.ingredients || '', steps: recipe.steps || '' })
+    setRecipeForm(nextForm)
+    originalRecipeForm.current = nextForm
+    setFormErrors({})
+    setHasUnsavedChanges(false)
+    setIsRecipeDialogOpen(true)
   }
 
   const openNewPlan = () => {
     setCurrentPlan(null)
-    planDialog.openNew()
+    setPlanForm(initialPlanForm)
+    originalPlanForm.current = initialPlanForm
+    setFormErrors({})
+    setHasUnsavedChanges(false)
+    setIsPlanDialogOpen(true)
   }
 
   const openEditPlan = (plan) => {
+    const nextForm = { date: plan.date, type: plan.type || 'dinner', recipe_id: plan.recipe_id || '', note: plan.note || '' }
     setCurrentPlan(plan)
-    planDialog.openWithForm({ date: plan.date, type: plan.type || 'dinner', recipe_id: plan.recipe_id || '', note: plan.note || '' })
+    setPlanForm(nextForm)
+    originalPlanForm.current = nextForm
+    setFormErrors({})
+    setHasUnsavedChanges(false)
+    setIsPlanDialogOpen(true)
+  }
+
+  const confirmCloseDialog = () => {
+    setShowUnsavedWarning(false)
+    setIsRecipeDialogOpen(false)
+    setIsPlanDialogOpen(false)
+    setRecipeForm(initialRecipeForm)
+    setPlanForm(initialPlanForm)
+    setCurrentRecipe(null)
+    setCurrentPlan(null)
+    setFormErrors({})
+    setHasUnsavedChanges(false)
+  }
+
+  const handleRecipeDialogClose = (open) => {
+    if (!open && hasUnsavedChanges) {
+      setShowUnsavedWarning(true)
+      return
+    }
+    setIsRecipeDialogOpen(open)
+    if (!open) {
+      setRecipeForm(initialRecipeForm)
+      setCurrentRecipe(null)
+      setFormErrors({})
+      setHasUnsavedChanges(false)
+    }
+  }
+
+  const handlePlanDialogClose = (open) => {
+    if (!open && hasUnsavedChanges) {
+      setShowUnsavedWarning(true)
+      return
+    }
+    setIsPlanDialogOpen(open)
+    if (!open) {
+      setPlanForm(initialPlanForm)
+      setCurrentPlan(null)
+      setFormErrors({})
+      setHasUnsavedChanges(false)
+    }
   }
 
   if (isLoading) {
@@ -176,7 +247,7 @@ export default function Meals() {
     <div className="space-y-6">
       <PageHeader
         title="Meals"
-        description="Plan upcoming meals and keep a concise cookbook of recipes you actually reuse."
+        description="Plan meals and maintain a reusable recipe library."
         actions={<SegmentedControl items={VIEWS} value={view} onChange={setView} />}
       />
 
@@ -196,6 +267,7 @@ export default function Meals() {
       ) : (
         <RecipeList
           recipes={recipes}
+          mealPlans={mealPlans}
           highlightedId={highlightedId}
           onNew={openNewRecipe}
           onEdit={openEditRecipe}
@@ -208,47 +280,52 @@ export default function Meals() {
       )}
 
       <RecipeDialog
-        isOpen={recipeDialog.isOpen}
-        onOpenChange={recipeDialog.handleOpenChange}
+        isOpen={isRecipeDialogOpen}
+        onOpenChange={handleRecipeDialogClose}
         currentRecipe={currentRecipe}
-        form={recipeDialog.form}
-        setForm={recipeDialog.setForm}
-        formErrors={recipeErrors}
+        form={recipeForm}
+        setForm={setRecipeForm}
+        formErrors={formErrors}
         isSubmitting={isSubmitting}
         onSubmit={handleRecipeSubmit}
       />
 
       <PlanDialog
-        isOpen={planDialog.isOpen}
-        onOpenChange={planDialog.handleOpenChange}
+        isOpen={isPlanDialogOpen}
+        onOpenChange={handlePlanDialogClose}
         currentPlan={currentPlan}
-        form={planDialog.form}
-        setForm={planDialog.setForm}
-        formErrors={planErrors}
+        form={planForm}
+        setForm={setPlanForm}
+        formErrors={formErrors}
         isSubmitting={isSubmitting}
         onSubmit={handlePlanSubmit}
         recipes={recipes}
       />
 
-      <DiscardChangesDialog
-        isOpen={recipeDialog.showDiscardDialog}
-        onOpenChange={recipeDialog.setShowDiscardDialog}
-        onDiscard={recipeDialog.closeImmediately}
-        description="You have unsaved edits in the current recipe form."
-      />
-
-      <DiscardChangesDialog
-        isOpen={planDialog.showDiscardDialog}
-        onOpenChange={planDialog.setShowDiscardDialog}
-        onDiscard={planDialog.closeImmediately}
-        description="You have unsaved edits in the current meal form."
-      />
+      <Dialog open={showUnsavedWarning} onOpenChange={setShowUnsavedWarning}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Discard Changes</DialogTitle>
+            <DialogDescription>You have unsaved edits in the current meal form.</DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setShowUnsavedWarning(false)}>
+              Keep Editing
+            </Button>
+            <Button variant="destructive" onClick={confirmCloseDialog}>
+              Discard Changes
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <DeleteConfirmDialog
         isOpen={isDeleteDialogOpen}
         onClose={setIsDeleteDialogOpen}
         onConfirm={handleDelete}
         isDeleting={isDeleting}
+        title={deleteType === 'recipe' ? 'Delete Recipe' : 'Delete Meal Plan'}
+        description="This item will be removed permanently."
       />
     </div>
   )

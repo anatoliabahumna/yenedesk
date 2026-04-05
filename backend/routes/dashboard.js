@@ -1,16 +1,45 @@
 const express = require('express');
+const { getSavedSetting, saveSettings } = require('../lib/settings-store');
 
 const router = express.Router();
 
-const WARSAW = {
+const DEFAULT_LOCATION = {
   latitude: 52.2297,
   longitude: 21.0122,
   location: 'Warsaw, PL',
   timezone: 'Europe/Warsaw',
 };
 
+function getWeatherLocation() {
+  const saved = getSavedSetting('WEATHER_LOCATION');
+  if (!saved) return DEFAULT_LOCATION;
+
+  try {
+    const parsed = JSON.parse(saved);
+    if (
+      Number.isFinite(parsed?.latitude) &&
+      Number.isFinite(parsed?.longitude) &&
+      typeof parsed?.location === 'string' &&
+      parsed.location.trim()
+    ) {
+      return {
+        latitude: parsed.latitude,
+        longitude: parsed.longitude,
+        location: parsed.location.trim(),
+        timezone: typeof parsed?.timezone === 'string' && parsed.timezone.trim()
+          ? parsed.timezone.trim()
+          : DEFAULT_LOCATION.timezone,
+      };
+    }
+  } catch {
+    // Fall back to the default weather location when saved settings are malformed.
+  }
+
+  return DEFAULT_LOCATION;
+}
+
 const DEFAULT_WEATHER = {
-  location: WARSAW.location,
+  location: DEFAULT_LOCATION.location,
   temp: '—',
   condition: 'Unavailable',
 };
@@ -56,13 +85,15 @@ async function fetchJson(url) {
   return response.json();
 }
 
-async function getWarsawWeather() {
+async function getWeather() {
   if (cache.weather.value && cache.weather.expiresAt > Date.now()) {
     return cache.weather.value;
   }
 
+  const location = getWeatherLocation();
+
   const weatherData = await fetchJson(
-    `https://api.open-meteo.com/v1/forecast?latitude=${WARSAW.latitude}&longitude=${WARSAW.longitude}&current=temperature_2m,weather_code&timezone=${encodeURIComponent(WARSAW.timezone)}`,
+    `https://api.open-meteo.com/v1/forecast?latitude=${location.latitude}&longitude=${location.longitude}&current=temperature_2m,weather_code&timezone=${encodeURIComponent(location.timezone)}`,
   );
 
   if (typeof weatherData?.current?.temperature_2m !== 'number') {
@@ -70,7 +101,7 @@ async function getWarsawWeather() {
   }
 
   const weather = {
-    location: WARSAW.location,
+    location: location.location,
     temp: `${Math.round(weatherData.current.temperature_2m)}°C`,
     condition: getWeatherLabel(weatherData.current.weather_code),
   };
@@ -112,7 +143,7 @@ async function getQuoteOfTheDay() {
 
 router.get('/context', async (_req, res) => {
   const [weatherResult, quoteResult] = await Promise.allSettled([
-    getWarsawWeather(),
+    getWeather(),
     getQuoteOfTheDay(),
   ]);
 
@@ -135,6 +166,42 @@ router.get('/context', async (_req, res) => {
         ? quoteResult.value
         : cache.quote.value || DEFAULT_QUOTE,
   });
+});
+
+router.get('/weather-location', (_req, res) => {
+  res.json(getWeatherLocation());
+});
+
+router.put('/weather-location', (req, res) => {
+  const latitude = Number(req.body?.latitude);
+  const longitude = Number(req.body?.longitude);
+  const location = typeof req.body?.location === 'string' ? req.body.location.trim() : '';
+  const timezone = typeof req.body?.timezone === 'string' && req.body.timezone.trim()
+    ? req.body.timezone.trim()
+    : 'UTC';
+
+  if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) {
+    return res.status(400).json({ error: 'latitude and longitude are required numbers' });
+  }
+
+  if (!location) {
+    return res.status(400).json({ error: 'location name is required' });
+  }
+
+  const nextLocation = {
+    latitude,
+    longitude,
+    location,
+    timezone,
+  };
+
+  saveSettings({ WEATHER_LOCATION: JSON.stringify(nextLocation) });
+  cache.weather = {
+    expiresAt: 0,
+    value: null,
+  };
+
+  return res.json(nextLocation);
 });
 
 module.exports = router;

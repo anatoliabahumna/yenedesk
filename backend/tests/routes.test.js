@@ -31,6 +31,20 @@ describe('route validation', () => {
     assertValidationDetail(response.body, 'body.title');
   });
 
+  it('supports pinning notes through validated payloads', async () => {
+    const { request } = setupTestApp();
+    const created = await request.post('/api/notes', {
+      body: { title: 'Pinned candidate', content: 'Keep this visible' },
+    });
+    const updated = await request.patch(`/api/notes/${created.body.id}`, {
+      body: { is_pinned: 1 },
+    });
+
+    assert.equal(created.status, 201);
+    assert.equal(updated.status, 200);
+    assert.equal(updated.body.is_pinned, 1);
+  });
+
   it('rejects invalid task query params and limit bounds', async () => {
     const { request } = setupTestApp();
     const invalidCompleted = await request.get('/api/tasks?completed=maybe');
@@ -153,6 +167,29 @@ describe('ids, conflicts, and safe errors', () => {
 
     assert.equal(response.status, 500);
     assert.deepEqual(response.body, { error: 'Internal server error' });
+  });
+});
+
+describe('dashboard configuration', () => {
+  it('persists the dashboard weather location', async () => {
+    const { request } = setupTestApp();
+
+    const update = await request.put('/api/dashboard/weather-location', {
+      body: {
+        latitude: 50.0647,
+        longitude: 19.945,
+        location: 'Krakow, PL',
+        timezone: 'Europe/Warsaw',
+      },
+    });
+    const response = await request.get('/api/dashboard/weather-location');
+
+    assert.equal(update.status, 200);
+    assert.equal(update.body.location, 'Krakow, PL');
+    assert.equal(response.status, 200);
+    assert.equal(response.body.location, 'Krakow, PL');
+    assert.equal(response.body.latitude, 50.0647);
+    assert.equal(response.body.longitude, 19.945);
   });
 });
 

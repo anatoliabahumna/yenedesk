@@ -12,6 +12,11 @@
   },
   "dependencies": {
     "@radix-ui/react-dialog": "^1.1.15",
+    "@tiptap/extension-placeholder": "^3.22.2",
+    "@tiptap/extension-underline": "^3.22.2",
+    "@tiptap/pm": "^3.22.2",
+    "@tiptap/react": "^3.22.2",
+    "@tiptap/starter-kit": "^3.22.2",
     "autoprefixer": "^10.4.21",
     "clsx": "^2.1.1",
     "cmdk": "^1.1.1",

@@ -13,20 +13,14 @@ export function Sidebar({ isOpen, setIsOpen, isMobile }) {
   const MotionAside = motion.aside
 
   useEffect(() => {
-    if (isMobile && isOpen) {
-      setIsOpen(false)
-    }
+    if (isMobile && isOpen) setIsOpen(false)
   }, [isMobile, isOpen, location.pathname, setIsOpen])
 
   useEffect(() => {
     if (!isMobile || !isOpen) return undefined
-
     const handleEscape = (event) => {
-      if (event.key === 'Escape') {
-        setIsOpen(false)
-      }
+      if (event.key === 'Escape') setIsOpen(false)
     }
-
     window.addEventListener('keydown', handleEscape)
     return () => window.removeEventListener('keydown', handleEscape)
   }, [isMobile, isOpen, setIsOpen])
@@ -35,26 +29,26 @@ export function Sidebar({ isOpen, setIsOpen, isMobile }) {
     <div className="flex h-full flex-col">
       <div
         className={cn(
-          'flex h-16 items-center border-b border-border/70 px-4',
+          'flex min-h-14 items-center px-4',
+          isMobile && 'border-b border-border/70',
           collapsed && !isMobile ? 'justify-center' : 'justify-between',
         )}
       >
         {!collapsed || isMobile ? (
           <div className="space-y-0.5">
-            <span className="block font-display text-xl font-semibold text-foreground">Yene Desk</span>
-            <span className="block text-xs uppercase tracking-[0.18em] text-muted-foreground">Personal Workspace</span>
+            <span className="block font-display text-lg font-semibold text-foreground">Yene Desk</span>
           </div>
         ) : (
-          <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-primary/10 text-primary">
-            <Sparkles className="h-5 w-5" aria-hidden="true" />
+          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary/10 text-primary">
+            <Sparkles className="h-4 w-4" aria-hidden="true" />
           </div>
         )}
         {!isMobile ? (
           <Button
             variant="ghost"
             size="icon"
-            onClick={() => setCollapsed((currentState) => !currentState)}
-            className="hidden md:flex"
+            className="hidden h-8 w-8 md:flex"
+            onClick={() => setCollapsed((c) => !c)}
             aria-label={collapsed ? 'Expand navigation' : 'Collapse navigation'}
           >
             {collapsed ? <PanelLeftOpen className="h-4 w-4" /> : <PanelLeftClose className="h-4 w-4" />}
@@ -62,7 +56,7 @@ export function Sidebar({ isOpen, setIsOpen, isMobile }) {
         ) : null}
       </div>
 
-      <nav className="flex-1 space-y-1 overflow-y-auto px-3 py-4" aria-label="Primary">
+      <nav className="flex-1 space-y-0.5 overflow-y-auto px-2 py-3" aria-label="Primary">
         {appRoutes.map((item) => {
           const Icon = item.icon
           const isActive = location.pathname === item.path
@@ -72,29 +66,27 @@ export function Sidebar({ isOpen, setIsOpen, isMobile }) {
               <Link
                 to={item.path}
                 aria-current={isActive ? 'page' : undefined}
+                title={collapsed && !isMobile ? item.title : undefined}
                 className={cn(
-                  'group relative flex items-center gap-3 overflow-hidden rounded-2xl px-3 py-3 text-sm font-medium transition-[background-color,color,box-shadow]',
+                  'group relative flex items-center gap-3 overflow-hidden rounded-xl px-3 py-2.5 text-sm font-medium transition-[background-color,color,box-shadow]',
                   isActive ? 'bg-primary/10 text-foreground shadow-sm' : 'text-muted-foreground hover:bg-accent/70 hover:text-foreground',
                   collapsed && !isMobile ? 'justify-center px-2' : '',
                 )}
               >
                 <Icon
                   className={cn(
-                    'h-5 w-5 shrink-0',
+                    'h-[18px] w-[18px] shrink-0',
                     isActive ? 'text-primary' : 'text-muted-foreground group-hover:text-foreground',
                   )}
                   aria-hidden="true"
                 />
                 {!collapsed || isMobile ? (
-                  <div className="min-w-0">
-                    <span className="block truncate">{item.title}</span>
-                    <span className="block truncate text-xs font-normal text-muted-foreground">{item.description}</span>
-                  </div>
+                  <span className="truncate">{item.title}</span>
                 ) : null}
                 {isActive ? (
                   <MotionDiv
                     layoutId="activeTab"
-                    className="absolute inset-0 rounded-2xl border border-primary/20 bg-primary/5"
+                    className="absolute inset-0 rounded-xl border border-primary/20 bg-primary/5"
                     initial={false}
                     transition={{ type: 'spring', stiffness: 500, damping: 30 }}
                   />
@@ -105,15 +97,14 @@ export function Sidebar({ isOpen, setIsOpen, isMobile }) {
         })}
       </nav>
 
-      <div className="border-t border-border/70 p-4">
-        <div className={cn('flex items-center gap-3', collapsed && !isMobile ? 'justify-center' : '')}>
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-primary/10 text-primary">
-            <ChevronLeft className="h-4 w-4 -rotate-45" aria-hidden="true" />
+      <div className={cn('border-t border-border/70 p-3', collapsed && !isMobile ? 'flex justify-center' : '')}>
+        <div className={cn('flex items-center gap-2.5', collapsed && !isMobile ? '' : '')}>
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-muted/50 text-muted-foreground">
+            <ChevronLeft className="h-3.5 w-3.5 -rotate-45" aria-hidden="true" />
           </div>
           {!collapsed || isMobile ? (
             <div className="flex-1 overflow-hidden">
-              <p className="truncate text-sm font-medium text-foreground">Local Workspace</p>
-              <p className="truncate text-xs text-muted-foreground">Stored on this device</p>
+              <p className="truncate text-xs font-medium text-muted-foreground">Local workspace</p>
             </div>
           ) : null}
         </div>
@@ -150,7 +141,7 @@ export function Sidebar({ isOpen, setIsOpen, isMobile }) {
 
   return (
     <MotionAside
-      animate={{ width: collapsed ? 80 : 304 }}
+      animate={{ width: collapsed ? 72 : 260 }}
       className="sticky top-0 z-30 hidden h-screen border-r border-border/70 bg-background/75 backdrop-blur-xl md:block"
     >
       <SidebarContent />

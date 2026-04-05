@@ -137,6 +137,117 @@
   }
 }
 
+.rich-editor-content .tiptap {
+  min-height: 12rem;
+  max-height: 24rem;
+  overflow-y: auto;
+  padding: 0.75rem 0.875rem;
+  font-size: 0.875rem;
+  line-height: 1.625;
+  color: hsl(var(--foreground));
+  outline: none;
+}
+
+.rich-editor-content.flex-1 {
+  overflow: hidden;
+}
+
+.rich-editor-content.flex-1 .tiptap {
+  overflow-y: auto;
+}
+
+.rich-editor-content .tiptap p.is-editor-empty:first-child::before {
+  content: attr(data-placeholder);
+  float: left;
+  height: 0;
+  pointer-events: none;
+  color: hsl(var(--muted-foreground) / 0.6);
+}
+
+.rich-editor-content .tiptap h1 {
+  font-size: 1.375rem;
+  font-weight: 700;
+  line-height: 1.3;
+  margin-top: 1rem;
+  margin-bottom: 0.25rem;
+}
+
+.rich-editor-content .tiptap h2 {
+  font-size: 1.125rem;
+  font-weight: 600;
+  line-height: 1.35;
+  margin-top: 0.75rem;
+  margin-bottom: 0.25rem;
+}
+
+.rich-editor-content .tiptap p {
+  margin-bottom: 0.35rem;
+}
+
+.rich-editor-content .tiptap ul {
+  list-style: disc;
+  padding-left: 1.25rem;
+  margin-bottom: 0.35rem;
+}
+
+.rich-editor-content .tiptap ol {
+  list-style: decimal;
+  padding-left: 1.25rem;
+  margin-bottom: 0.35rem;
+}
+
+.rich-editor-content .tiptap li {
+  margin-bottom: 0.15rem;
+}
+
+.rich-editor-content .tiptap blockquote {
+  border-left: 3px solid hsl(var(--border));
+  padding-left: 0.75rem;
+  margin-left: 0;
+  margin-bottom: 0.35rem;
+  color: hsl(var(--muted-foreground));
+  font-style: italic;
+}
+
+.rich-editor-content .tiptap pre {
+  background: hsl(var(--muted));
+  border-radius: 0.375rem;
+  padding: 0.5rem 0.75rem;
+  margin-bottom: 0.35rem;
+  overflow-x: auto;
+}
+
+.rich-editor-content .tiptap pre code {
+  font-family: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, monospace;
+  font-size: 0.8125rem;
+  color: hsl(var(--foreground));
+  background: none;
+  padding: 0;
+}
+
+.rich-editor-content .tiptap code {
+  background: hsl(var(--muted));
+  border-radius: 0.25rem;
+  padding: 0.125rem 0.3rem;
+  font-family: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, monospace;
+  font-size: 0.8125rem;
+}
+
+.rich-editor-content .tiptap hr {
+  border: none;
+  border-top: 1px solid hsl(var(--border));
+  margin: 0.75rem 0;
+}
+
+.rich-editor-content .tiptap strong {
+  font-weight: 600;
+}
+
+.rich-editor-content .tiptap u {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
 ::-webkit-scrollbar {
   width: 0.75rem;
   height: 0.75rem;

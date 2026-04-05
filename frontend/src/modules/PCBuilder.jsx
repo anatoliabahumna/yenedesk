@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Plus, Settings, Trash2 } from 'lucide-react'
+import { Cpu, Edit, Plus, Settings, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Select } from '@/components/ui/select'
 import { useToast } from '@/components/ui/use-toast'
@@ -10,11 +10,10 @@ import { BuildDialog } from './components/BuildDialog'
 import { PartDialog } from './components/PartDialog'
 import { OrderDialog } from './components/OrderDialog'
 import { DeleteConfirmDialog } from '@/components/app/DeleteConfirmDialog'
-import { DiscardChangesDialog } from '@/components/app/DiscardChangesDialog'
 import { PageHeader } from '@/components/app/PageHeader'
 import { SegmentedControl } from '@/components/app/SegmentedControl'
+import { EmptyState } from '@/components/app/EmptyState'
 import { usePCBuilderData } from '@/hooks/usePCBuilderData'
-import { useFormDialogState } from '@/hooks/useFormDialogState'
 import { getLocalDateString } from '@/lib/dates'
 
 const TABS = [
@@ -24,27 +23,6 @@ const TABS = [
 ]
 
 const ORDER_STATUS_SEQUENCE = ['ordered', 'shipped', 'delivered', 'returned', 'cancelled']
-
-function createBuildForm() {
-  return { name: '', note: '' }
-}
-
-function createPartForm() {
-  return { category: '', part_name: '', store: '', price: '', url: '', note: '' }
-}
-
-function createOrderForm() {
-  return {
-    item: '',
-    date: getLocalDateString(),
-    store: '',
-    price: '',
-    status: 'ordered',
-    courier: '',
-    tracking_number: '',
-    note: '',
-  }
-}
 
 function formatImportSummary({ importedCount, invalidRows, failedRows }) {
   const issues = [...invalidRows, ...failedRows]
@@ -64,51 +42,41 @@ export default function PCBuilder() {
 
   const [activeTab, setActiveTab] = useState('plan')
   const [isSubmitting, setIsSubmitting] = useState(false)
-  const [budget, setBudget] = useState('')
+  const [budget, setBudget] = useState(() => window.localStorage.getItem(`pcBudget_${currentBuildId}`) || '')
+
+  const [isBuildDialogOpen, setIsBuildDialogOpen] = useState(false)
   const [buildDialogMode, setBuildDialogMode] = useState('new')
-  const [buildToDelete, setBuildToDelete] = useState(null)
-  const [currentPart, setCurrentPart] = useState(null)
-  const [currentOrder, setCurrentOrder] = useState(null)
+  const [buildForm, setBuildForm] = useState({ name: '', note: '' })
   const [isBuildDeleteDialogOpen, setIsBuildDeleteDialogOpen] = useState(false)
+  const [buildToDelete, setBuildToDelete] = useState(null)
+
+  const [isPartDialogOpen, setIsPartDialogOpen] = useState(false)
+  const [currentPart, setCurrentPart] = useState(null)
+  const [partForm, setPartForm] = useState({ category: '', part_name: '', store: '', price: '', url: '', note: '' })
+
+  const [isOrderDialogOpen, setIsOrderDialogOpen] = useState(false)
+  const [currentOrder, setCurrentOrder] = useState(null)
+  const [orderForm, setOrderForm] = useState({
+    item: '', date: getLocalDateString(), store: '', price: '', status: 'ordered', courier: '', tracking_number: '', note: '',
+  })
+
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false)
   const [itemToDelete, setItemToDelete] = useState(null)
   const [deleteType, setDeleteType] = useState(null)
 
-  const buildDialog = useFormDialogState(createBuildForm, {
-    onReset: () => {
-      setBuildDialogMode('new')
-    },
-  })
-
-  const partDialog = useFormDialogState(createPartForm, {
-    onReset: () => {
-      setCurrentPart(null)
-    },
-  })
-
-  const orderDialog = useFormDialogState(createOrderForm, {
-    onReset: () => {
-      setCurrentOrder(null)
-    },
-  })
+  const currentBuild = builds.find((b) => b.id === currentBuildId)
 
   useEffect(() => {
-    if (!currentBuildId) {
-      setBudget('')
-      return
-    }
-
     setBudget(window.localStorage.getItem(`pcBudget_${currentBuildId}`) || '')
   }, [currentBuildId])
 
   const handleBuildSubmit = async (event) => {
     event.preventDefault()
-    if (!buildDialog.form.name.trim()) return toast.warning('Build name is required')
-
+    if (!buildForm.name.trim()) return toast.warning('Build name is required')
     try {
       setIsSubmitting(true)
-      await saveBuild(buildDialog.form, buildDialogMode)
-      buildDialog.closeImmediately()
+      await saveBuild(buildForm, buildDialogMode)
+      setIsBuildDialogOpen(false)
       toast.success(buildDialogMode === 'new' ? 'Build created' : 'Build updated')
     } catch (error) {
       toast.error('Failed to save build', error.message)
@@ -132,12 +100,13 @@ export default function PCBuilder() {
 
   const handlePartSubmit = async (event) => {
     event.preventDefault()
-    if (!partDialog.form.category || !partDialog.form.part_name) return toast.warning('Category and part name are required')
-
+    if (!partForm.category || !partForm.part_name) return toast.warning('Category and part name are required')
     try {
       setIsSubmitting(true)
-      await savePart(partDialog.form, currentPart)
-      partDialog.closeImmediately()
+      await savePart(partForm, currentPart)
+      setIsPartDialogOpen(false)
+      setPartForm({ category: '', part_name: '', store: '', price: '', url: '', note: '' })
+      setCurrentPart(null)
       toast.success(currentPart ? 'Part updated' : 'Part added')
     } catch (error) {
       toast.error('Failed to save part', error.message)
@@ -172,7 +141,6 @@ export default function PCBuilder() {
   const handleImport = async (event) => {
     const file = event.target.files?.[0]
     if (!file) return
-
     try {
       const text = await file.text()
       const json = JSON.parse(text)
@@ -210,12 +178,13 @@ export default function PCBuilder() {
 
   const handleOrderSubmit = async (event) => {
     event.preventDefault()
-    if (!orderDialog.form.item || !orderDialog.form.date || !orderDialog.form.store) return toast.warning('Item, date, and store are required')
-
+    if (!orderForm.item || !orderForm.date || !orderForm.store) return toast.warning('Item, date, and store are required')
     try {
       setIsSubmitting(true)
-      await saveOrder(orderDialog.form, currentOrder)
-      orderDialog.closeImmediately()
+      await saveOrder(orderForm, currentOrder)
+      setIsOrderDialogOpen(false)
+      setOrderForm({ item: '', date: getLocalDateString(), store: '', price: '', status: 'ordered', courier: '', tracking_number: '', note: '' })
+      setCurrentOrder(null)
       toast.success(currentOrder ? 'Order updated' : 'Order added')
     } catch (error) {
       toast.error('Failed to save order', error.message)
@@ -227,11 +196,10 @@ export default function PCBuilder() {
   const handleStatusChange = async (order) => {
     const currentIndex = Math.max(0, ORDER_STATUS_SEQUENCE.indexOf(order.status))
     const nextStatus = ORDER_STATUS_SEQUENCE[(currentIndex + 1) % ORDER_STATUS_SEQUENCE.length]
-
     try {
       await updateOrderStatus(order, nextStatus)
     } catch (error) {
-      toast.error('Failed to update order status', error.message)
+      toast.error('Failed to update status', error.message)
     }
   }
 
@@ -252,15 +220,13 @@ export default function PCBuilder() {
   if (isLoading && !builds.length) {
     return (
       <div className="space-y-6">
-        <div className="h-24 w-full animate-pulse rounded-xl bg-muted/50" />
+        <div className="h-20 w-full animate-pulse rounded-xl bg-muted/50" />
         <div className="h-10 w-72 animate-pulse rounded-md bg-muted/50" />
         <div className="surface-panel overflow-hidden">
-          <div className="h-12 w-full border-b border-border/50 bg-muted/20" />
           {[...Array(5)].map((_, i) => (
             <div key={i} className="flex h-14 items-center gap-4 border-b border-border/50 px-4 last:border-0">
               <div className="h-4 w-20 animate-pulse rounded bg-muted/60" />
               <div className="h-4 w-32 animate-pulse rounded bg-muted/60" />
-              <div className="h-4 w-20 animate-pulse rounded bg-muted/60" />
               <div className="h-4 w-16 animate-pulse rounded bg-muted/60" />
             </div>
           ))}
@@ -269,61 +235,65 @@ export default function PCBuilder() {
     )
   }
 
+  if (!builds.length) {
+    return (
+      <div className="space-y-5">
+        <PageHeader title="PC Builder" description="Plan, procure, and track PC builds." />
+        <EmptyState
+          icon={Cpu}
+          title="No builds yet"
+          description="Create your first build to start planning components."
+          action={
+            <Button onClick={() => { setBuildDialogMode('new'); setBuildForm({ name: '', note: '' }); setIsBuildDialogOpen(true) }}>
+              <Plus className="h-4 w-4" aria-hidden="true" />
+              New Build
+            </Button>
+          }
+        />
+        <BuildDialog isOpen={isBuildDialogOpen} onOpenChange={setIsBuildDialogOpen} mode={buildDialogMode} form={buildForm} setForm={setBuildForm} isSubmitting={isSubmitting} onSubmit={handleBuildSubmit} />
+      </div>
+    )
+  }
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <PageHeader
         title="PC Builder"
-        description="Plan components, log purchases, and track build readiness from the same workspace."
+        description="Plan, procure, and track PC builds."
         actions={
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center gap-2">
             <Select
               value={currentBuildId || ''}
-              onChange={(event) => setCurrentBuildId(Number(event.target.value))}
+              onChange={(e) => setCurrentBuildId(Number(e.target.value))}
               name="current_build"
-              className="min-w-[220px]"
+              className="min-w-[180px]"
             >
               {builds.map((build) => (
-                <option key={build.id} value={build.id}>
-                  {build.name}
-                </option>
+                <option key={build.id} value={build.id}>{build.name}</option>
               ))}
             </Select>
             <Button
               variant="outline"
               size="icon"
-              onClick={() => {
-                setBuildDialogMode('new')
-                buildDialog.openNew()
-              }}
-              aria-label="Create build"
+              className="h-9 w-9"
+              onClick={() => { setBuildDialogMode('new'); setBuildForm({ name: '', note: '' }); setIsBuildDialogOpen(true) }}
+              aria-label="New build"
             >
               <Plus className="h-4 w-4" />
             </Button>
             <Button
-              variant="outline"
+              variant="ghost"
               size="icon"
+              className="h-9 w-9"
               onClick={() => {
-                const build = builds.find((item) => item.id === currentBuildId)
-                if (!build) return
+                if (!currentBuild) return
                 setBuildDialogMode('rename')
-                buildDialog.openWithForm({ name: build.name, note: build.note || '' })
+                setBuildForm({ name: currentBuild.name, note: currentBuild.note || '' })
+                setIsBuildDialogOpen(true)
               }}
-              aria-label="Edit current build"
+              aria-label="Edit build"
             >
               <Settings className="h-4 w-4" />
-            </Button>
-            <Button
-              variant="destructive"
-              size="icon"
-              onClick={() => {
-                const build = builds.find((item) => item.id === currentBuildId)
-                if (!build) return
-                setBuildToDelete(build)
-                setIsBuildDeleteDialogOpen(true)
-              }}
-              aria-label="Delete current build"
-            >
-              <Trash2 className="h-4 w-4" />
             </Button>
           </div>
         }
@@ -336,19 +306,9 @@ export default function PCBuilder() {
           parts={parts}
           budget={budget}
           onBudgetChange={handleBudgetChange}
-          onAdd={() => {
-            setCurrentPart(null)
-            partDialog.openNew()
-          }}
-          onEdit={(part) => {
-            setCurrentPart(part)
-            partDialog.openWithForm({ ...part, price: part.price || '' })
-          }}
-          onDelete={(part) => {
-            setItemToDelete(part)
-            setDeleteType('part')
-            setIsDeleteDialogOpen(true)
-          }}
+          onAdd={() => { setPartForm({ category: '', part_name: '', store: '', price: '', url: '', note: '' }); setCurrentPart(null); setIsPartDialogOpen(true) }}
+          onEdit={(part) => { setPartForm({ ...part, price: part.price || '' }); setCurrentPart(part); setIsPartDialogOpen(true) }}
+          onDelete={(part) => { setItemToDelete(part); setDeleteType('part'); setIsDeleteDialogOpen(true) }}
           onQuickAdd={handleQuickAdd}
           onExport={handleExport}
           onImport={handleImport}
@@ -358,93 +318,21 @@ export default function PCBuilder() {
       {activeTab === 'procurement' ? (
         <OrderList
           orders={orders}
-          onAdd={() => {
-            setCurrentOrder(null)
-            orderDialog.openNew()
-          }}
-          onEdit={(order) => {
-            setCurrentOrder(order)
-            orderDialog.openWithForm({ ...order, price: order.price || '' })
-          }}
-          onDelete={(order) => {
-            setItemToDelete(order)
-            setDeleteType('order')
-            setIsDeleteDialogOpen(true)
-          }}
+          onAdd={() => { setOrderForm({ item: '', date: getLocalDateString(), store: '', price: '', status: 'ordered', courier: '', tracking_number: '', note: '' }); setCurrentOrder(null); setIsOrderDialogOpen(true) }}
+          onEdit={(order) => { setOrderForm({ ...order, price: order.price || '' }); setCurrentOrder(order); setIsOrderDialogOpen(true) }}
+          onDelete={(order) => { setItemToDelete(order); setDeleteType('order'); setIsDeleteDialogOpen(true) }}
           onStatusChange={handleStatusChange}
         />
       ) : null}
 
-      {activeTab === 'status' ? (
-        <BuildStatus parts={parts} orders={orders} />
-      ) : null}
+      {activeTab === 'status' ? <BuildStatus parts={parts} orders={orders} /> : null}
 
-      <BuildDialog
-        isOpen={buildDialog.isOpen}
-        onOpenChange={buildDialog.handleOpenChange}
-        mode={buildDialogMode}
-        form={buildDialog.form}
-        setForm={buildDialog.setForm}
-        isSubmitting={isSubmitting}
-        onSubmit={handleBuildSubmit}
-      />
+      <BuildDialog isOpen={isBuildDialogOpen} onOpenChange={setIsBuildDialogOpen} mode={buildDialogMode} form={buildForm} setForm={setBuildForm} isSubmitting={isSubmitting} onSubmit={handleBuildSubmit} />
+      <PartDialog isOpen={isPartDialogOpen} onOpenChange={setIsPartDialogOpen} currentPart={currentPart} form={partForm} setForm={setPartForm} isSubmitting={isSubmitting} onSubmit={handlePartSubmit} />
+      <OrderDialog isOpen={isOrderDialogOpen} onOpenChange={setIsOrderDialogOpen} currentOrder={currentOrder} form={orderForm} setForm={setOrderForm} isSubmitting={isSubmitting} onSubmit={handleOrderSubmit} />
 
-      <PartDialog
-        isOpen={partDialog.isOpen}
-        onOpenChange={partDialog.handleOpenChange}
-        currentPart={currentPart}
-        form={partDialog.form}
-        setForm={partDialog.setForm}
-        isSubmitting={isSubmitting}
-        onSubmit={handlePartSubmit}
-      />
-
-      <OrderDialog
-        isOpen={orderDialog.isOpen}
-        onOpenChange={orderDialog.handleOpenChange}
-        currentOrder={currentOrder}
-        form={orderDialog.form}
-        setForm={orderDialog.setForm}
-        isSubmitting={isSubmitting}
-        onSubmit={handleOrderSubmit}
-      />
-
-      <DiscardChangesDialog
-        isOpen={buildDialog.showDiscardDialog}
-        onOpenChange={buildDialog.setShowDiscardDialog}
-        onDiscard={buildDialog.closeImmediately}
-        description="You have unsaved edits in the current build form."
-      />
-
-      <DiscardChangesDialog
-        isOpen={partDialog.showDiscardDialog}
-        onOpenChange={partDialog.setShowDiscardDialog}
-        onDiscard={partDialog.closeImmediately}
-        description="You have unsaved edits in the current part form."
-      />
-
-      <DiscardChangesDialog
-        isOpen={orderDialog.showDiscardDialog}
-        onOpenChange={orderDialog.setShowDiscardDialog}
-        onDiscard={orderDialog.closeImmediately}
-        description="You have unsaved edits in the current purchase form."
-      />
-
-      <DeleteConfirmDialog
-        isOpen={isBuildDeleteDialogOpen}
-        onClose={setIsBuildDeleteDialogOpen}
-        onConfirm={handleBuildDelete}
-        isDeleting={isSubmitting}
-        title="Delete Build"
-        description="This build will be removed permanently."
-      />
-
-      <DeleteConfirmDialog
-        isOpen={isDeleteDialogOpen}
-        onClose={setIsDeleteDialogOpen}
-        onConfirm={handleDelete}
-        isDeleting={isSubmitting}
-      />
+      <DeleteConfirmDialog isOpen={isDeleteDialogOpen} onClose={setIsDeleteDialogOpen} onConfirm={handleDelete} isDeleting={isSubmitting} description="This item will be removed permanently." />
+      <DeleteConfirmDialog isOpen={isBuildDeleteDialogOpen} onClose={setIsBuildDeleteDialogOpen} onConfirm={handleBuildDelete} isDeleting={isSubmitting} title="Delete Build" description={buildToDelete ? `Delete "${buildToDelete.name}" permanently.` : 'Delete the selected build permanently.'} />
     </div>
   )
 }

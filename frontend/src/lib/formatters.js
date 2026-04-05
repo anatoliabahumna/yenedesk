@@ -75,3 +75,40 @@ export function formatMonthLabel(value) {
     month: 'short',
   }).format(d)
 }
+
+export function formatMonthYear(value) {
+  const d = coerceDate(value)
+  if (!d) return ''
+  return new Intl.DateTimeFormat(getLocale(), {
+    month: 'long',
+    year: 'numeric',
+  }).format(d)
+}
+
+export function formatRelativeDate(value) {
+  const d = coerceDate(value)
+  if (!d) return ''
+
+  const now = new Date()
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate())
+  const target = new Date(d.getFullYear(), d.getMonth(), d.getDate())
+  const diffDays = Math.round((today - target) / 86400000)
+
+  if (diffDays === 0) return 'Today'
+  if (diffDays === 1) return 'Yesterday'
+  if (diffDays === -1) return 'Tomorrow'
+  if (diffDays > 1 && diffDays <= 6) return `${diffDays} days ago`
+  if (diffDays < -1 && diffDays >= -6) return `In ${Math.abs(diffDays)} days`
+
+  return formatShortDate(value)
+}
+
+export function formatWeekLabel(value) {
+  const d = coerceDate(value)
+  if (!d) return ''
+  const start = new Date(d)
+  start.setDate(start.getDate() - start.getDay() + 1)
+  const end = new Date(start)
+  end.setDate(end.getDate() + 6)
+  return `${formatShortDate(start)} – ${formatShortDate(end)}`
+}
