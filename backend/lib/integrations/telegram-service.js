@@ -23,6 +23,87 @@ const {
 } = require('./telegram-api');
 const { assertTelegramConfig, getTelegramConfig } = require('./config');
 
+const RECENT_QUERY_WINDOW_MS = 15 * 60 * 1000;
+const recentQueryByChat = new Map();
+
+function getRecentQueryContext(chatId) {
+  const key = String(chatId || '');
+  const existing = recentQueryByChat.get(key);
+
+  if (!existing) return null;
+
+  if (Date.now() - existing.updatedAt > RECENT_QUERY_WINDOW_MS) {
+    recentQueryByChat.delete(key);
+    return null;
+  }
+
+  return existing;
+}
+
+function rememberQueryContext(chatId, context) {
+  recentQueryByChat.set(String(chatId || ''), {
+    ...context,
+    updatedAt: Date.now(),
+  });
+}
+
+function clearRecentQueryContext(chatId) {
+  recentQueryByChat.delete(String(chatId || ''));
+}
+
+function looksLikeFollowUpQuestion(text) {
+  const normalized = String(text || '').trim().toLowerCase();
+  if (!normalized) return false;
+
+  const explicitWorkspaceTopic = /\b(reminder|reminders|task|tasks|note|notes|journal|journals|workout|workouts|fitness|expense|expenses|spend|spent|finance|meal|meals)\b/i;
+  if (explicitWorkspaceTopic.test(normalized)) {
+    return false;
+  }
+
+  if (normalized.split(/\s+/).length <= 6) {
+    return /^(and\b|what about\b|how about\b|which\b|when\b|what time\b|is it\b|are they\b|do i\b|does it\b|them\b|that\b|those\b|it\b)/i.test(
+      normalized,
+    );
+  }
+
+  return /^(and\b|what about\b|how about\b)/i.test(normalized);
+}
+
+function mentionsReminder(text) {
+  return /\breminder(s)?\b/i.test(String(text || ''));
+}
+
+function mentionsExplicitPeriod(text) {
+  return /\b(today|tomorrow|yesterday|this week|this month|all time|all reminders|all of them)\b/i.test(
+    String(text || ''),
+  );
+}
+
+function normalizeQueryPayloadForMessage(text, payload) {
+  if (!payload || payload.module !== 'notes' && payload.module !== 'tasks') {
+    return payload;
+  }
+
+  if (!mentionsReminder(text)) {
+    return payload;
+  }
+
+  const normalized = {
+    ...payload,
+    module: 'tasks',
+  };
+
+  if (!String(normalized.filter || '').trim()) {
+    normalized.filter = 'reminder';
+  }
+
+  if (normalized.period === 'this_week' && !mentionsExplicitPeriod(text)) {
+    normalized.period = 'all';
+  }
+
+  return normalized;
+}
+
 function isAuthorizedUser(userId) {
   if (userId === undefined || userId === null) return false;
   const { allowedUserId } = assertTelegramConfig();
@@ -146,11 +227,46 @@ async function handleTelegramMessage(message, dependencies) {
   }
 
   try {
+    const recentQuery = getRecentQueryContext(message.chat.id);
+
+    if (recentQuery && looksLikeFollowUpQuestion(message.text)) {
+      let text;
+
+      try {
+        text = await dependencies.answerWorkspaceQuery({
+          question: message.text,
+          query: recentQuery.query,
+          data: recentQuery.data,
+          history: {
+            previousQuestion: recentQuery.question,
+            previousAnswer: recentQuery.answer,
+          },
+        });
+      } catch {
+        text = dependencies.formatNaturalQueryFallback(recentQuery.query, recentQuery.data);
+      }
+
+      rememberQueryContext(message.chat.id, {
+        question: message.text,
+        query: recentQuery.query,
+        data: recentQuery.data,
+        answer: text,
+      });
+
+      await dependencies.sendMessage({
+        chatId: message.chat.id,
+        text,
+      });
+
+      return { query: true, module: recentQuery.query.module, followUp: true };
+    }
+
     const parseResult = await dependencies.parseMessage(message.text);
 
     // Conversational message — no tool called
     if (parseResult.tool === null) {
       const reply = parseResult.textContent || 'I could not turn that into an action. Rephrase it more directly and try again.';
+      clearRecentQueryContext(message.chat.id);
       await dependencies.sendMessage({
         chatId: message.chat.id,
         text: reply,
@@ -160,29 +276,44 @@ async function handleTelegramMessage(message, dependencies) {
 
     // Query — respond immediately, no confirmation needed
     if (parseResult.isQuery) {
-      const data = dependencies.executeQuery(parseResult.payload);
+      const queryPayload = normalizeQueryPayloadForMessage(message.text, parseResult.payload);
+      const data = dependencies.executeQuery(queryPayload);
       let text;
 
       try {
         text = await dependencies.answerWorkspaceQuery({
           question: message.text,
-          query: parseResult.payload,
+          query: queryPayload,
           data,
+          history: recentQuery
+            ? {
+                previousQuestion: recentQuery.question,
+                previousAnswer: recentQuery.answer,
+              }
+            : null,
         });
       } catch {
         text = dependencies.formatNaturalQueryFallback(parseResult.payload, data);
       }
 
+      rememberQueryContext(message.chat.id, {
+        question: message.text,
+        query: queryPayload,
+        data,
+        answer: text,
+      });
+
       await dependencies.sendMessage({
         chatId: message.chat.id,
         text,
       });
-      return { query: true, module: parseResult.payload.module };
+      return { query: true, module: queryPayload.module };
     }
 
     // Write operation — confirm/cancel flow
     const actions = normalizeToDraftActions(parseResult);
     if (!actions.length) {
+      clearRecentQueryContext(message.chat.id);
       await dependencies.sendMessage({
         chatId: message.chat.id,
         text: 'I could not turn that into an action. Rephrase it more directly and try again.',
@@ -199,6 +330,8 @@ async function handleTelegramMessage(message, dependencies) {
       draftActions: actions,
     });
 
+    clearRecentQueryContext(message.chat.id);
+
     if (ingestion.preview_message_id) {
       return { ignored: true, reason: 'duplicate', ingestionId: ingestion.id };
     }
@@ -213,6 +346,7 @@ async function handleTelegramMessage(message, dependencies) {
 
     return { ingestionId: ingestion.id, status: 'pending' };
   } catch (error) {
+    clearRecentQueryContext(message.chat.id);
     createIngestion({
       provider: 'telegram',
       providerUserId: message.from.id,
@@ -353,8 +487,8 @@ async function handleTelegramCallback(callbackQuery, dependencies) {
 async function handleTelegramUpdate(update, overrides = {}) {
   const dependencies = {
     parseMessage: (text) => parseMessageWithFireworks(text, overrides),
-    answerWorkspaceQuery: ({ question, query, data }) =>
-      answerWorkspaceQueryWithFireworks({ question, query, data }, overrides),
+    answerWorkspaceQuery: ({ question, query, data, history }) =>
+      answerWorkspaceQueryWithFireworks({ question, query, data, history }, overrides),
     sendMessage: (payload) => sendTelegramMessage({ ...payload, options: overrides }),
     editMessageText: (payload) => editTelegramMessageText({ ...payload, options: overrides }),
     answerCallbackQuery: (payload) =>

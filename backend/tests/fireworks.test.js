@@ -333,6 +333,18 @@ test('normalizeToolPayload handles query_data and sets isQuery true', () => {
   assert.equal(result.payload.period, 'tomorrow');
 });
 
+test('normalizeToolPayload defaults task and note queries to all when period is omitted', () => {
+  const taskResult = normalizeToolPayload('query_data', {
+    module: 'tasks',
+  });
+  const noteResult = normalizeToolPayload('query_data', {
+    module: 'notes',
+  });
+
+  assert.equal(taskResult.payload.period, 'all');
+  assert.equal(noteResult.payload.period, 'all');
+});
+
 test('normalizeToolPayload returns null for unknown tools', () => {
   const result = normalizeToolPayload('unknown_tool', { foo: 'bar' });
   assert.equal(result, null);
@@ -566,7 +578,14 @@ test('answerWorkspaceQueryWithFireworks returns a natural answer from workspace 
             choices: [
               {
                 message: {
-                  content: 'Tomorrow at 8.',
+                  tool_calls: [
+                    {
+                      function: {
+                        name: 'answer_query',
+                        arguments: JSON.stringify({ reply: 'Tomorrow at 8.' }),
+                      },
+                    },
+                  ],
                 },
               },
             ],
@@ -580,4 +599,49 @@ test('answerWorkspaceQueryWithFireworks returns a natural answer from workspace 
   );
 
   assert.equal(result, 'Tomorrow at 8.');
+});
+
+test('answerWorkspaceQueryWithFireworks rejects prompt-like leaked content', async () => {
+  await assert.rejects(
+    answerWorkspaceQueryWithFireworks(
+      {
+        question: 'What are my reminders?',
+        query: {
+          module: 'tasks',
+          period: 'all',
+          filter: 'reminder',
+        },
+        data: {
+          total: 0,
+          completed: 0,
+          pending: 0,
+          items: [],
+        },
+      },
+      {
+        config: {
+          apiKey: 'test-key',
+          model: 'test-model',
+        },
+        fetchImpl: async () =>
+          new Response(
+            JSON.stringify({
+              choices: [
+                {
+                  message: {
+                    content:
+                      'The user is asking "What are my reminders" and the provided JSON context shows there are none.',
+                  },
+                },
+              ],
+            }),
+            {
+              status: 200,
+              headers: { 'Content-Type': 'application/json' },
+            },
+          ),
+      },
+    ),
+    /unsafe prompt text/,
+  );
 });
