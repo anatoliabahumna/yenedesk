@@ -476,7 +476,10 @@ test('query_data reminder question gets a natural answer from workspace context'
         },
       },
       {
-        textContent: 'Tomorrow at 8.',
+        toolCall: {
+          name: 'answer_query',
+          arguments: { reply: 'Tomorrow at 8.' },
+        },
       },
     ],
   });
@@ -497,6 +500,157 @@ test('query_data reminder question gets a natural answer from workspace context'
       context.db.prepare('SELECT COUNT(*) AS count FROM message_ingestions').get().count,
       0,
     );
+  } finally {
+    context.teardown();
+  }
+});
+
+test('reminder questions are normalized to task queries even if Fireworks routes them to notes', async () => {
+  const context = loadTelegramTestContext();
+
+  const tomorrow = new Date();
+  tomorrow.setDate(tomorrow.getDate() + 1);
+  tomorrow.setHours(8, 0, 0, 0);
+
+  context.db
+    .prepare("INSERT INTO tasks (content, type, due_date, is_completed) VALUES (?, ?, ?, ?)")
+    .run('Doctor appointment', 'reminder', tomorrow.toISOString(), 0);
+
+  const { calls, fetchImpl } = createFetchMock({
+    fireworksResponses: [
+      {
+        toolCall: {
+          name: 'query_data',
+          arguments: { module: 'notes', filter: '' },
+        },
+      },
+      {
+        toolCall: {
+          name: 'answer_query',
+          arguments: { reply: 'Tomorrow at 8.' },
+        },
+      },
+    ],
+  });
+
+  try {
+    const result = await context.handleTelegramUpdate(
+      makeMessage(2005, 'what are my reminders'),
+      { fetchImpl, ...overrides },
+    );
+
+    assert.equal(result.query, true);
+    assert.equal(result.module, 'tasks');
+
+    const fireworksCalls = calls.filter((c) => c.url.includes('api.fireworks.ai'));
+    assert.equal(fireworksCalls.length, 2);
+
+    const answerRequest = JSON.parse(fireworksCalls[1].options.body);
+    const answerContext = JSON.parse(answerRequest.messages[1].content);
+
+    assert.equal(answerContext.query.module, 'tasks');
+    assert.equal(answerContext.query.filter, 'reminder');
+    assert.equal(answerContext.query.period, 'all');
+    assert.equal(answerContext.data.total, 1);
+  } finally {
+    context.teardown();
+  }
+});
+
+test('query_data falls back safely when Fireworks leaks prompt-like answer text', async () => {
+  const context = loadTelegramTestContext();
+
+  const tomorrow = new Date();
+  tomorrow.setDate(tomorrow.getDate() + 1);
+  tomorrow.setHours(8, 0, 0, 0);
+
+  context.db
+    .prepare("INSERT INTO tasks (content, type, due_date, is_completed) VALUES (?, ?, ?, ?)")
+    .run('Doctor appointment', 'reminder', tomorrow.toISOString(), 0);
+
+  const { calls, fetchImpl } = createFetchMock({
+    fireworksResponses: [
+      {
+        toolCall: {
+          name: 'query_data',
+          arguments: { module: 'tasks', period: 'all', filter: 'doctor' },
+        },
+      },
+      {
+        textContent:
+          'The user is asking "when do i go to doctor" and the provided JSON context shows the reminder is tomorrow.',
+      },
+    ],
+  });
+
+  try {
+    await context.handleTelegramUpdate(
+      makeMessage(2006, 'when do i go to doctor'),
+      { fetchImpl, ...overrides },
+    );
+
+    const sendCalls = calls.filter((c) => c.url.includes('/sendMessage'));
+    assert.equal(sendCalls.length, 1);
+    assert.equal(JSON.parse(sendCalls[0].options.body).text, 'Tomorrow at 8:00 AM.');
+  } finally {
+    context.teardown();
+  }
+});
+
+test('follow-up question reuses recent query context', async () => {
+  const context = loadTelegramTestContext();
+
+  const tomorrow = new Date();
+  tomorrow.setDate(tomorrow.getDate() + 1);
+  tomorrow.setHours(8, 0, 0, 0);
+
+  context.db
+    .prepare("INSERT INTO tasks (content, type, due_date, is_completed) VALUES (?, ?, ?, ?)")
+    .run('Doctor appointment', 'reminder', tomorrow.toISOString(), 0);
+
+  const { calls, fetchImpl } = createFetchMock({
+    fireworksResponses: [
+      {
+        toolCall: {
+          name: 'query_data',
+          arguments: { module: 'tasks', period: 'all', filter: 'doctor' },
+        },
+      },
+      {
+        toolCall: {
+          name: 'answer_query',
+          arguments: { reply: 'Tomorrow at 8.' },
+        },
+      },
+      {
+        toolCall: {
+          name: 'answer_query',
+          arguments: { reply: 'Tomorrow.' },
+        },
+      },
+    ],
+  });
+
+  try {
+    await context.handleTelegramUpdate(
+      makeMessage(2007, 'when do i go to doctor'),
+      { fetchImpl, ...overrides },
+    );
+
+    const followUpResult = await context.handleTelegramUpdate(
+      makeMessage(2008, 'what about tomorrow?'),
+      { fetchImpl, ...overrides },
+    );
+
+    assert.equal(followUpResult.query, true);
+    assert.equal(followUpResult.followUp, true);
+
+    const sendCalls = calls.filter((c) => c.url.includes('/sendMessage'));
+    assert.equal(sendCalls.length, 2);
+    assert.equal(JSON.parse(sendCalls[1].options.body).text, 'Tomorrow.');
+
+    const fireworksCalls = calls.filter((c) => c.url.includes('api.fireworks.ai'));
+    assert.equal(fireworksCalls.length, 3);
   } finally {
     context.teardown();
   }

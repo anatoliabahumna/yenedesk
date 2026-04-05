@@ -63,6 +63,10 @@ const queryPayloadSchema = z.object({
   filter: z.string().trim().optional().default(''),
 });
 
+const answerQueryPayloadSchema = z.object({
+  reply: z.string().trim().min(1),
+});
+
 // ---------------------------------------------------------------------------
 // Tool definitions for Fireworks function calling
 // ---------------------------------------------------------------------------
@@ -211,7 +215,7 @@ const QUERY_DATA_TOOL = {
   type: 'function',
   function: {
     name: 'query_data',
-    description: 'Query and summarize workspace data. Use when the user asks a question about their data.',
+    description: 'Query and summarize workspace data. Use when the user asks a question about their data. Reminder questions belong to the tasks module because reminders are stored as tasks with type "reminder".',
     parameters: {
       type: 'object',
       additionalProperties: false,
@@ -223,6 +227,25 @@ const QUERY_DATA_TOOL = {
           type: 'string',
           description: 'Optional filter keyword or subtype. For tasks and notes, use a distinctive search term like "doctor" when the user asks about a specific item.',
           default: '',
+        },
+      },
+    },
+  },
+};
+
+const ANSWER_QUERY_TOOL = {
+  type: 'function',
+  function: {
+    name: 'answer_query',
+    description: 'Return the final user-facing reply for a workspace question.',
+    parameters: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['reply'],
+      properties: {
+        reply: {
+          type: 'string',
+          description: 'A concise natural-language answer safe to send directly to the user.',
         },
       },
     },
@@ -266,9 +289,12 @@ TASKS — Use create_task:
 
 QUERIES — Use query_data:
 - When the user asks a question about their data (spending, workouts, notes, etc.).
+- Reminder questions always use the tasks module because reminders are stored in tasks with type "reminder".
 - Default period: this_week for finance and fitness, all for tasks and notes.
 - For questions about a specific task or reminder, query the tasks module and put the distinctive keyword in filter.
 - Example: "When do I go to the doctor?" -> module: tasks, period: all, filter: "doctor".
+- Example: "What are my reminders?" -> module: tasks, period: all, filter: "reminder".
+- Example: "What reminders do I have tomorrow?" -> module: tasks, period: tomorrow, filter: "reminder".
 - Use period "tomorrow" when the user explicitly asks about tomorrow.
 
 Rules:
@@ -346,6 +372,10 @@ const TOOL_SCHEMAS = {
   query_data: queryPayloadSchema,
 };
 
+function defaultQueryPeriod(module) {
+  return ['tasks', 'notes'].includes(module) ? 'all' : 'this_week';
+}
+
 function normalizeToolPayload(toolName, rawArgs) {
   if (toolName === 'capture_items') {
     return { tool: 'capture_items', payload: normalizeParsedItems(rawArgs), isQuery: false };
@@ -354,7 +384,14 @@ function normalizeToolPayload(toolName, rawArgs) {
   const schema = TOOL_SCHEMAS[toolName];
   if (!schema) return null;
 
-  const parsed = schema.safeParse(rawArgs);
+  const normalizedArgs = toolName === 'query_data'
+    ? {
+        ...rawArgs,
+        period: rawArgs?.period || defaultQueryPeriod(rawArgs?.module),
+      }
+    : rawArgs;
+
+  const parsed = schema.safeParse(normalizedArgs);
   if (!parsed.success) return null;
 
   return {
@@ -394,17 +431,53 @@ function buildWorkspaceAnswerPrompt() {
 Rules:
 - Do not invent data or imply records that are not in the context.
 - Answer naturally and concisely, like a helpful Telegram assistant.
+- Resolve follow-up references like "it", "them", "that", and "what about tomorrow?" using the provided conversation context when available.
 - If one record clearly answers the question, respond directly instead of summarizing the whole module.
 - For a reminder timing question, answer with the due time only when that is enough. Example: "Tomorrow at 8."
 - Prefer relative phrasing like today, tomorrow, and yesterday when it is obvious from the provided dates.
 - If the answer is missing from the context, say you could not find it.
-- Never mention JSON, tools, or internal implementation details.`;
+- Never mention JSON, tools, internal rules, or internal implementation details.
+- Return only the final user-facing answer through the answer_query tool.`;
+}
+
+const PROMPT_LEAK_PATTERNS = [
+  /\bprovided JSON context\b/i,
+  /\baccording to the rules\b/i,
+  /\bthe user is asking\b/i,
+  /\bthis means\b/i,
+  /\bi should\b/i,
+  /\bi can confidently say\b/i,
+  /\bnever mention JSON\b/i,
+  /\binternal implementation details\b/i,
+];
+
+function looksLikePromptLeak(value) {
+  const text = String(value || '').trim();
+  if (!text) return false;
+  return PROMPT_LEAK_PATTERNS.some((pattern) => pattern.test(text));
+}
+
+function extractAnswerQueryReply(message) {
+  const toolCall = message?.tool_calls?.[0];
+
+  if (toolCall?.function?.name !== 'answer_query' || !toolCall?.function?.arguments) {
+    return '';
+  }
+
+  try {
+    const rawArgs = JSON.parse(toolCall.function.arguments);
+    const parsed = answerQueryPayloadSchema.safeParse(rawArgs);
+    return parsed.success ? parsed.data.reply : '';
+  } catch {
+    return '';
+  }
 }
 
 async function answerWorkspaceQueryWithFireworks({
   question,
   query,
   data,
+  history = null,
 }, options = {}) {
   const fetchImpl = options.fetchImpl || fetch;
   const { apiKey, model } = options.config || assertFireworksConfig();
@@ -427,9 +500,17 @@ async function answerWorkspaceQueryWithFireworks({
             question,
             query,
             data,
+            history,
           }),
         },
       ],
+      tools: [ANSWER_QUERY_TOOL],
+      tool_choice: {
+        type: 'function',
+        function: {
+          name: 'answer_query',
+        },
+      },
     }),
   });
 
@@ -438,10 +519,21 @@ async function answerWorkspaceQueryWithFireworks({
   }
 
   const payload = await response.json();
-  const content = payload?.choices?.[0]?.message?.content?.trim();
+  const message = payload?.choices?.[0]?.message;
+  const toolReply = extractAnswerQueryReply(message);
+
+  if (toolReply) {
+    return toolReply;
+  }
+
+  const content = message?.content?.trim();
 
   if (!content) {
     throw new Error('Fireworks answer request returned empty content');
+  }
+
+  if (looksLikePromptLeak(content)) {
+    throw new Error('Fireworks answer request returned unsafe prompt text');
   }
 
   return content;
@@ -500,4 +592,5 @@ module.exports = {
   taskPayloadSchema,
   queryPayloadSchema,
   answerWorkspaceQueryWithFireworks,
+  looksLikePromptLeak,
 };
