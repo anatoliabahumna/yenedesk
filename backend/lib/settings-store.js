@@ -1,5 +1,11 @@
 const db = require('../database');
 
+const NON_PERSISTABLE_SETTINGS = new Set([
+  'FIREWORKS_API_KEY',
+  'TELEGRAM_BOT_TOKEN',
+  'TELEGRAM_WEBHOOK_SECRET',
+]);
+
 function getSavedSetting(key) {
   const row = db.prepare('SELECT value FROM app_settings WHERE key = ?').get(key);
   return row ? String(row.value || '').trim() : '';
@@ -40,6 +46,10 @@ function saveSettings(values) {
 
   const transaction = db.transaction((entries) => {
     for (const [key, value] of Object.entries(entries)) {
+      if (NON_PERSISTABLE_SETTINGS.has(key)) {
+        throw new Error(`${key} must be provided via environment variables and cannot be persisted.`);
+      }
+
       const normalizedValue = String(value || '').trim();
 
       if (normalizedValue) {

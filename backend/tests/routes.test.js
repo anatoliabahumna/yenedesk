@@ -194,8 +194,14 @@ describe('dashboard configuration', () => {
 });
 
 describe('integrations config safety', () => {
-  it('masks secret values from the config read response', async () => {
-    const { request, db } = setupTestApp();
+  it('masks secret values from the config read response and ignores legacy saved secrets', async () => {
+    const { request, db } = setupTestApp({
+      env: {
+        FIREWORKS_API_KEY: 'env_fireworks_secret',
+        TELEGRAM_BOT_TOKEN: 'env_telegram_token',
+        TELEGRAM_WEBHOOK_SECRET: 'env_webhook_secret',
+      },
+    });
 
     db.prepare(
       "INSERT INTO app_settings (key, value, updated_at) VALUES (?, ?, datetime('now'))",
@@ -225,23 +231,22 @@ describe('integrations config safety', () => {
     assert.equal(response.body.fireworks.apiKeySet, true);
     assert.equal(response.body.telegram.botTokenSet, true);
     assert.equal(response.body.telegram.webhookSecretSet, true);
+    assert.equal(response.body.fireworks.sources.apiKey, 'env');
+    assert.equal(response.body.telegram.sources.botToken, 'env');
+    assert.equal(response.body.telegram.sources.webhookSecret, 'env');
     assert.equal(response.body.fireworks.model, 'accounts/fireworks/routers/kimi-k2p5-turbo');
     assert.equal(response.body.telegram.allowedUserId, '123456789');
     assert.equal(response.body.telegram.appBaseUrl, 'https://desk.example.com');
   });
 
-  it('preserves untouched secrets and only clears them when explicitly requested', async () => {
-    const { request, db } = setupTestApp();
-
-    db.prepare(
-      "INSERT INTO app_settings (key, value, updated_at) VALUES (?, ?, datetime('now'))",
-    ).run('FIREWORKS_API_KEY', 'fwk_secret_value');
-    db.prepare(
-      "INSERT INTO app_settings (key, value, updated_at) VALUES (?, ?, datetime('now'))",
-    ).run('TELEGRAM_BOT_TOKEN', 'telegram-secret-token');
-    db.prepare(
-      "INSERT INTO app_settings (key, value, updated_at) VALUES (?, ?, datetime('now'))",
-    ).run('TELEGRAM_WEBHOOK_SECRET', 'webhook-secret-token');
+  it('persists non-secret settings and rejects secret mutations through the API', async () => {
+    const { request, db } = setupTestApp({
+      env: {
+        FIREWORKS_API_KEY: 'env_fireworks_secret',
+        TELEGRAM_BOT_TOKEN: 'env_telegram_token',
+        TELEGRAM_WEBHOOK_SECRET: 'env_webhook_secret',
+      },
+    });
 
     const partialUpdate = await request.put('/api/integrations/config', {
       body: {
@@ -251,32 +256,18 @@ describe('integrations config safety', () => {
       },
     });
 
-    const blankSecretUpdate = await request.put('/api/integrations/config', {
+    const forbiddenSecretUpdate = await request.put('/api/integrations/config', {
       body: {
         fireworks: {
-          apiKey: '',
-        },
-      },
-    });
-
-    assert.equal(getSavedSettingValue(db, 'FIREWORKS_API_KEY'), 'fwk_secret_value');
-
-    const explicitClear = await request.put('/api/integrations/config', {
-      body: {
-        fireworks: {
-          clearApiKey: true,
-        },
-        telegram: {
-          clearWebhookSecret: true,
+          apiKey: 'should-not-save',
         },
       },
     });
 
     assert.equal(partialUpdate.status, 200);
-    assert.equal(blankSecretUpdate.status, 200);
-    assert.equal(explicitClear.status, 200);
+    assert.equal(forbiddenSecretUpdate.status, 400);
 
-    assert.equal(getSavedSettingValue(db, 'TELEGRAM_BOT_TOKEN'), 'telegram-secret-token');
+    assert.equal(getSavedSettingValue(db, 'TELEGRAM_BOT_TOKEN'), null);
     assert.equal(getSavedSettingValue(db, 'FIREWORKS_API_KEY'), null);
     assert.equal(getSavedSettingValue(db, 'TELEGRAM_WEBHOOK_SECRET'), null);
     assert.equal(getSavedSettingValue(db, 'TELEGRAM_ALLOWED_USER_ID'), '222333444');

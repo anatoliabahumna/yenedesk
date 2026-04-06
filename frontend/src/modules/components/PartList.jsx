@@ -5,6 +5,15 @@ import { Input } from '@/components/ui/input'
 import { Select } from '@/components/ui/select'
 import { formatCurrency } from '@/lib/formatters'
 
+function getSafeExternalUrl(value) {
+  try {
+    const url = new URL(String(value || ''))
+    return url.protocol === 'http:' || url.protocol === 'https:' ? url.toString() : ''
+  } catch {
+    return ''
+  }
+}
+
 export function PartList({ parts, onAdd, onEdit, onDelete, onQuickAdd, onExport, onImport, budget, onBudgetChange }) {
   const [search, setSearch] = useState('')
   const [categoryFilter, setCategoryFilter] = useState('')
@@ -71,7 +80,7 @@ export function PartList({ parts, onAdd, onEdit, onDelete, onQuickAdd, onExport,
   }
 
   const copyLinks = async () => {
-    const links = parts.map((part) => part.url).filter(Boolean).join('\n')
+    const links = parts.map((part) => getSafeExternalUrl(part.url)).filter(Boolean).join('\n')
     if (!links) return
     await navigator.clipboard.writeText(links)
   }
@@ -233,11 +242,11 @@ export function PartList({ parts, onAdd, onEdit, onDelete, onQuickAdd, onExport,
                         <td className="px-4 py-3">
                           <div className="min-w-0">
                             <p className="truncate font-medium text-foreground">{part.part_name}</p>
-                            {part.url ? (
+                            {getSafeExternalUrl(part.url) ? (
                               <a
-                                href={part.url}
+                                href={getSafeExternalUrl(part.url)}
                                 target="_blank"
-                                rel="noreferrer"
+                                rel="noopener noreferrer"
                                 className="text-xs text-primary underline-offset-4 hover:underline"
                               >
                                 Open product link

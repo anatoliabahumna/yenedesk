@@ -83,9 +83,7 @@ describe('Settings', () => {
     })
   })
 
-  it('requires an explicit clear action for saved secrets', async () => {
-    let lastRequestBody = null
-
+  it('shows secret fields as server-managed and never submits them', async () => {
     global.fetch = vi.fn(async (url, options = {}) => {
       if (url === '/api/integrations/config' && (!options.method || options.method === 'GET')) {
         return mockJsonResponse(createConfigResponse())
@@ -95,15 +93,6 @@ describe('Settings', () => {
         return mockJsonResponse({ webhookInfo: { url: 'https://api.telegram.org/bot' } })
       }
 
-      if (url === '/api/integrations/config' && options.method === 'PUT') {
-        lastRequestBody = JSON.parse(options.body)
-        return mockJsonResponse(createConfigResponse({
-          fireworks: {
-            apiKeySet: false,
-          },
-        }))
-      }
-
       throw new Error(`Unhandled request: ${options.method || 'GET'} ${url}`)
     })
 
@@ -111,15 +100,9 @@ describe('Settings', () => {
 
     await screen.findByText('Fireworks AI')
 
-    fireEvent.click(screen.getAllByRole('button', { name: 'Clear Saved' })[0])
-    fireEvent.click(screen.getByRole('button', { name: 'Save Fireworks' }))
-
-    await waitFor(() => expect(lastRequestBody).not.toBeNull())
-    expect(lastRequestBody).toEqual({
-      fireworks: {
-        model: 'accounts/fireworks/routers/kimi-k2p5-turbo',
-        clearApiKey: true,
-      },
-    })
+    expect(screen.getByLabelText('API Key')).toBeDisabled()
+    expect(screen.getByLabelText('Bot Token')).toBeDisabled()
+    expect(screen.getByLabelText('Webhook Secret')).toBeDisabled()
+    expect(screen.getAllByText(/Managed server-side only/i)).toHaveLength(3)
   })
 })

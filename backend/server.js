@@ -7,6 +7,7 @@ const app = express();
 const HOST = process.env.HOST || '127.0.0.1';
 const PORT = process.env.PORT || 3010;
 const TRUST_PROXY = process.env.TRUST_PROXY;
+const IS_PRODUCTION = process.env.NODE_ENV === 'production';
 
 // Initialize database
 require('./database');
@@ -18,11 +19,11 @@ if (TRUST_PROXY) {
 
 // CORS configuration - allow frontend origin
 const corsOptions = {
-  origin: process.env.NODE_ENV === 'production'
-    ? process.env.FRONTEND_URL || 'http://localhost:5173'
+  origin: IS_PRODUCTION
+    ? false
     : ['http://localhost:5173', 'http://127.0.0.1:5173'],
   optionsSuccessStatus: 200,
-  credentials: true
+  credentials: false,
 };
 
 // Rate limiting - prevent abuse
@@ -37,8 +38,16 @@ const limiter = rateLimit({
 // Middleware
 app.use(cors(corsOptions));
 app.use(limiter);
+app.use((req, res, next) => {
+  res.set('X-Content-Type-Options', 'nosniff');
+  res.set('X-Frame-Options', 'DENY');
+  res.set('Referrer-Policy', 'same-origin');
+  next();
+});
 app.use(compression());
 app.use(express.json({ limit: '10mb' })); // Request size limit
+
+app.use('/api/auth', require('./routes/auth'));
 
 // Auth
 const { authMiddleware } = require('./lib/auth');

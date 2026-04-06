@@ -1,5 +1,19 @@
 const { z } = require('zod');
 
+const httpUrlSchema = z
+  .string()
+  .trim()
+  .refine((value) => {
+    if (!value) return true;
+
+    try {
+      const url = new URL(value);
+      return url.protocol === 'http:' || url.protocol === 'https:';
+    } catch {
+      return false;
+    }
+  }, 'URL must be a valid http or https URL');
+
 // Build schemas
 const createBuildSchema = z.object({
   body: z.object({
@@ -40,7 +54,7 @@ const createPartSchema = z.object({
     part_name: z.string().trim().min(1, 'Part name is required and cannot be empty'),
     store: z.string().optional().default(''),
     price: z.number().min(0, 'Price must be non-negative').optional().default(0),
-    url: z.string().optional().default(''),
+    url: httpUrlSchema.optional().default(''),
     note: z.string().optional().default(''),
   }),
 });
@@ -55,7 +69,7 @@ const updatePartSchema = z.object({
     part_name: z.string().trim().min(1).optional(),
     store: z.string().optional(),
     price: z.number().min(0, 'Price must be non-negative').optional(),
-    url: z.string().optional(),
+    url: httpUrlSchema.optional(),
     note: z.string().optional(),
   }).refine((data) => Object.keys(data).length > 0, {
     message: 'At least one field must be provided',

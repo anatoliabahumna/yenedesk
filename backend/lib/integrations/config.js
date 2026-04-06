@@ -17,7 +17,10 @@ function getResolvedSetting(name) {
 }
 
 function getFireworksConfig() {
-  const apiKey = getResolvedSetting('FIREWORKS_API_KEY');
+  const apiKey = {
+    value: getEnv('FIREWORKS_API_KEY'),
+    source: hasEnv('FIREWORKS_API_KEY') ? 'env' : 'missing',
+  };
   const model = getResolvedSetting('FIREWORKS_MODEL');
 
   return {
@@ -31,9 +34,15 @@ function getFireworksConfig() {
 }
 
 function getTelegramConfig() {
-  const botToken = getResolvedSetting('TELEGRAM_BOT_TOKEN');
+  const botToken = {
+    value: getEnv('TELEGRAM_BOT_TOKEN'),
+    source: hasEnv('TELEGRAM_BOT_TOKEN') ? 'env' : 'missing',
+  };
   const allowedUserId = getResolvedSetting('TELEGRAM_ALLOWED_USER_ID');
-  const webhookSecret = getResolvedSetting('TELEGRAM_WEBHOOK_SECRET');
+  const webhookSecret = {
+    value: getEnv('TELEGRAM_WEBHOOK_SECRET'),
+    source: hasEnv('TELEGRAM_WEBHOOK_SECRET') ? 'env' : 'missing',
+  };
   const appBaseUrl = getResolvedSetting('APP_BASE_URL');
 
   return {

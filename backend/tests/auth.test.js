@@ -54,7 +54,7 @@ describe('authMiddleware', () => {
     authMiddleware(req, res, next);
     assert.equal(wasNextCalled(), false);
     assert.equal(getStatus(), 401);
-    assert.deepEqual(getBody(), { error: 'Unauthorized' });
+    assert.deepEqual(getBody(), { error: 'Authentication required' });
   });
 
   it('rejects requests with wrong API key', () => {

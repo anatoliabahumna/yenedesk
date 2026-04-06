@@ -44,7 +44,7 @@ This repo is set up for a single Ubuntu VPS on DigitalOcean with:
 - `bot.example.com` for the Telegram webhook
 - `nginx` in front of the backend
 - `systemd` for the backend process
-- optional Cloudflare Access on `desk.example.com`
+- optional Cloudflare Access as an extra perimeter layer
 
 See the full guide in `deploy/digitalocean/README.md`.
 
@@ -73,4 +73,6 @@ The workflow:
 
 - Do not commit `backend/.env`.
 - Do not store the SQLite database inside the repo on the server.
-- If Cloudflare Access protects the app, leave `API_KEY` unset in production.
+- Set `ADMIN_PASSWORD` and `SESSION_SECRET` in production for browser access.
+- `API_KEY` is optional and should only be used for non-browser automation.
+- Fireworks and Telegram secrets are managed through environment variables, not the app UI or SQLite.

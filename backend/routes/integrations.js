@@ -29,16 +29,24 @@ router.get('/config', (_req, res) => {
 
 router.put('/config', validate(updateIntegrationConfigSchema), (req, res) => {
   const { fireworks = {}, telegram = {} } = req.body;
+
+  if (
+    fireworks.apiKey !== undefined ||
+    fireworks.clearApiKey ||
+    telegram.botToken !== undefined ||
+    telegram.clearBotToken ||
+    telegram.webhookSecret !== undefined ||
+    telegram.clearWebhookSecret
+  ) {
+    return res.status(400).json({
+      error: 'Secrets can only be configured through backend environment variables.',
+    });
+  }
+
   const updates = {};
 
   if (fireworks.model !== undefined) {
     updates.FIREWORKS_MODEL = fireworks.model;
-  }
-
-  if (fireworks.clearApiKey) {
-    updates.FIREWORKS_API_KEY = '';
-  } else if (fireworks.apiKey !== undefined && fireworks.apiKey.length > 0) {
-    updates.FIREWORKS_API_KEY = fireworks.apiKey;
   }
 
   if (telegram.allowedUserId !== undefined) {
@@ -47,18 +55,6 @@ router.put('/config', validate(updateIntegrationConfigSchema), (req, res) => {
 
   if (telegram.appBaseUrl !== undefined) {
     updates.APP_BASE_URL = normalizeBaseUrl(telegram.appBaseUrl);
-  }
-
-  if (telegram.clearBotToken) {
-    updates.TELEGRAM_BOT_TOKEN = '';
-  } else if (telegram.botToken !== undefined && telegram.botToken.length > 0) {
-    updates.TELEGRAM_BOT_TOKEN = telegram.botToken;
-  }
-
-  if (telegram.clearWebhookSecret) {
-    updates.TELEGRAM_WEBHOOK_SECRET = '';
-  } else if (telegram.webhookSecret !== undefined && telegram.webhookSecret.length > 0) {
-    updates.TELEGRAM_WEBHOOK_SECRET = telegram.webhookSecret;
   }
 
   if (Object.keys(updates).length > 0) {

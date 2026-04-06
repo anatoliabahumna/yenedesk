@@ -1,19 +1,25 @@
 import { Outlet, useLocation } from 'react-router-dom'
-import { Menu, Moon, Search, Sun } from 'lucide-react'
+import { LogOut, Menu, Moon, Search, Sun } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
+import { useNavigate } from 'react-router-dom'
 import { Sidebar } from './Sidebar'
 import { CommandPalette } from './CommandPalette'
 import { Button } from './ui/button'
 import { useTheme } from './use-theme'
+import { useToast } from './ui/use-toast'
+import { useAuth } from './AuthProvider'
 
 export default function Layout() {
   const location = useLocation()
+  const navigate = useNavigate()
   const MotionDiv = motion.div
   const [isSidebarOpen, setSidebarOpen] = useState(false)
   const [isCommandOpen, setCommandOpen] = useState(false)
   const [isMobile, setIsMobile] = useState(false)
   const { theme, toggleTheme } = useTheme()
+  const { toast } = useToast()
+  const { logout } = useAuth()
   const prefersReducedMotion = useReducedMotion()
 
   useEffect(() => {
@@ -71,6 +77,22 @@ export default function Layout() {
               </Button>
               <Button variant="ghost" size="icon" className="h-9 w-9" onClick={toggleTheme} aria-label="Toggle theme">
                 {theme === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+              </Button>
+              <Button
+                variant="ghost"
+                size="icon"
+                className="h-9 w-9"
+                onClick={async () => {
+                  try {
+                    await logout()
+                    navigate('/login', { replace: true })
+                  } catch (error) {
+                    toast.error('Sign out failed', error.message)
+                  }
+                }}
+                aria-label="Sign out"
+              >
+                <LogOut className="h-4 w-4" />
               </Button>
             </div>
           </div>

@@ -7,7 +7,7 @@ This repo deploys cleanly to a single Ubuntu VPS using:
 - `nginx` for static hosting and reverse proxying
 - `cloudflared` for a private app tunnel to `desk.example.com`
 - `systemd` for the backend process
-- Cloudflare Access in front of `desk.example.com`
+- optional Cloudflare Access in front of `desk.example.com` as an extra perimeter layer
 
 ## 1. Create the VPS
 
@@ -82,13 +82,16 @@ sudo chown yenedesk:www-data /opt/yenedesk/backend/.env
 sudo chmod 640 /opt/yenedesk/backend/.env
 ```
 
-Recommended production values:
+Required production values:
 
 - `HOST=127.0.0.1`
+- `ADMIN_PASSWORD=<strong unique password>`
+- `SESSION_SECRET=<long random secret>`
 - `FRONTEND_URL=https://desk.example.com`
 - `APP_BASE_URL=https://bot.example.com`
 - `DATABASE_PATH=/var/lib/yenedesk/database.db`
-- leave `API_KEY` unset if Cloudflare Access protects `desk.example.com`
+- `API_KEY` only if you need separate non-browser automation access
+- keep `FIREWORKS_API_KEY`, `TELEGRAM_BOT_TOKEN`, and `TELEGRAM_WEBHOOK_SECRET` in the environment only
 
 ## 7. Install dependencies and build
 
@@ -181,7 +184,7 @@ sudo systemctl status cloudflared
 
 In Cloudflare Zero Trust, attach the public hostname `desk.example.com` to that tunnel and route it to `http://localhost:8080`.
 
-## 12. Put Cloudflare Access in front of the desk hostname
+## 12. Optional: put Cloudflare Access in front of the desk hostname
 
 Protect only `desk.example.com`, not `bot.example.com`.
 
@@ -193,6 +196,8 @@ Recommended rule:
 - session duration: 1 week is a reasonable default for a personal app
 
 Do not protect `bot.example.com`, or Telegram webhook delivery will fail.
+
+Cloudflare Access is now defense in depth only. The app still requires its own admin session login and should not rely on Access headers as the sole authentication control.
 
 ## 13. Final verification
 

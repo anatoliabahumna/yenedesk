@@ -23,12 +23,10 @@ import { useToast } from '@/components/ui/use-toast'
 import { PageHeader } from '@/components/app/PageHeader'
 import { formatDateTime } from '@/lib/formatters'
 import { apiFetch } from '@/lib/api'
+import { sanitizeRichHtml, stripRichText } from '@/lib/sanitize'
 
 function stripHtml(html) {
-  if (!html) return ''
-  const tmp = document.createElement('div')
-  tmp.innerHTML = html
-  return tmp.textContent || ''
+  return stripRichText(html)
 }
 
 function wordCount(text) {
@@ -124,10 +122,14 @@ export default function Notes() {
     try {
       const url = currentNote ? `/api/notes/${currentNote.id}` : '/api/notes'
       const method = currentNote ? 'PATCH' : 'POST'
+      const payload = {
+        ...formData,
+        content: sanitizeRichHtml(formData.content),
+      }
       const response = await apiFetch(url, {
         method,
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(formData),
+        body: JSON.stringify(payload),
       })
       if (!response.ok) throw new Error(currentNote ? 'Failed to update note' : 'Failed to create note')
 
@@ -212,7 +214,8 @@ export default function Notes() {
 
   const renderNoteCard = (note) => {
     const isJournal = note.kind === 'journal'
-    const words = wordCount(note.content)
+    const safeContent = sanitizeRichHtml(note.content)
+    const words = wordCount(safeContent)
 
     return (
       <article
@@ -254,10 +257,10 @@ export default function Notes() {
             </Button>
           </div>
         </div>
-        {note.content && stripHtml(note.content).trim() ? (
+        {safeContent && stripHtml(safeContent).trim() ? (
           <div
             className="mt-2 flex-1 px-5 pb-4 line-clamp-6 text-sm leading-relaxed text-muted-foreground [&_blockquote]:border-l-2 [&_blockquote]:border-border [&_blockquote]:pl-2 [&_blockquote]:italic [&_code]:rounded [&_code]:bg-muted [&_code]:px-1 [&_code]:text-xs [&_h1]:text-sm [&_h1]:font-semibold [&_h2]:text-sm [&_h2]:font-medium [&_ol]:list-decimal [&_ol]:pl-4 [&_ul]:list-disc [&_ul]:pl-4"
-            dangerouslySetInnerHTML={{ __html: note.content }}
+            dangerouslySetInnerHTML={{ __html: safeContent }}
           />
         ) : (
           <p className="mt-2 flex-1 px-5 pb-4 text-sm leading-relaxed text-muted-foreground italic">

@@ -2,16 +2,12 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   Bot,
   CloudSun,
-  KeyRound,
-  Link2,
   Loader2,
   MapPin,
-  MonitorCog,
   Moon,
   RefreshCcw,
   Save,
   SendHorizontal,
-  Sparkles,
   Sun,
   Unplug,
 } from 'lucide-react'
@@ -53,23 +49,11 @@ const EMPTY_CONFIG = {
 function buildDraft(config = EMPTY_CONFIG) {
   return {
     fireworks: {
-      apiKey: '',
       model: config.fireworks.model || '',
     },
     telegram: {
-      botToken: '',
       allowedUserId: config.telegram.allowedUserId || '',
-      webhookSecret: '',
       appBaseUrl: config.telegram.appBaseUrl || '',
-    },
-    clear: {
-      fireworks: {
-        apiKey: false,
-      },
-      telegram: {
-        botToken: false,
-        webhookSecret: false,
-      },
     },
   }
 }
@@ -80,12 +64,6 @@ function getSourceLabel(source) {
   if (source === 'saved') return 'Saved in workspace'
   if (source === 'env') return 'Using environment value'
   return 'Not set'
-}
-
-function hasSecretValue({ draftValue, isSet, clearFlag }) {
-  if (clearFlag) return false
-  if (String(draftValue || '').trim()) return true
-  return Boolean(isSet)
 }
 
 function StatusChip({ tone = 'muted', children }) {
@@ -109,20 +87,19 @@ function ConfigField({
   onChange,
   placeholder,
   type = 'text',
+  disabled = false,
   hint,
   source,
   statusLabel,
   action,
 }) {
+  const meta = [statusLabel, source ? getSourceLabel(source) : null].filter(Boolean)
+
   return (
     <div className="space-y-2">
       <div className="flex items-center justify-between gap-3">
         <Label htmlFor={id}>{label}</Label>
-        <div className="flex items-center gap-2">
-          {statusLabel ? <span className="text-xs text-muted-foreground">{statusLabel}</span> : null}
-          <span className="text-xs text-muted-foreground">{getSourceLabel(source)}</span>
-          {action}
-        </div>
+        {action ? <div className="flex items-center gap-2">{action}</div> : null}
       </div>
       <Input
         id={id}
@@ -130,9 +107,15 @@ function ConfigField({
         onChange={onChange}
         placeholder={placeholder}
         type={type}
+        disabled={disabled}
         autoComplete={type === 'password' ? 'new-password' : 'off'}
       />
-      {hint ? <p className="text-sm text-muted-foreground">{hint}</p> : null}
+      {meta.length || hint ? (
+        <div className="space-y-1 text-xs text-muted-foreground">
+          {meta.length ? <p>{meta.join(' · ')}</p> : null}
+          {hint ? <p>{hint}</p> : null}
+        </div>
+      ) : null}
     </div>
   )
 }
@@ -189,54 +172,11 @@ export default function Settings() {
   }, [])
 
   const updateDraftField = useCallback((section, field, value) => {
-    setDraft((current) => {
-      const nextDraft = {
-        ...current,
-        [section]: {
-          ...current[section],
-          [field]: value,
-        },
-      }
-
-      if (section === 'fireworks' && field === 'apiKey') {
-        nextDraft.clear = {
-          ...current.clear,
-          fireworks: {
-            ...current.clear.fireworks,
-            apiKey: false,
-          },
-          telegram: current.clear.telegram,
-        }
-      }
-
-      if (section === 'telegram' && (field === 'botToken' || field === 'webhookSecret')) {
-        nextDraft.clear = {
-          ...current.clear,
-          fireworks: current.clear.fireworks,
-          telegram: {
-            ...current.clear.telegram,
-            [field]: false,
-          },
-        }
-      }
-
-      return nextDraft
-    })
-  }, [])
-
-  const toggleSecretClear = useCallback((section, field) => {
     setDraft((current) => ({
       ...current,
       [section]: {
         ...current[section],
-        [field]: '',
-      },
-      clear: {
-        ...current.clear,
-        [section]: {
-          ...current.clear[section],
-          [field]: !current.clear[section][field],
-        },
+        [field]: value,
       },
     }))
   }, [])
@@ -330,33 +270,21 @@ export default function Settings() {
   const telegramReadyForWebhook = useMemo(
     () =>
       Boolean(
-        hasSecretValue({
-          draftValue: draft.telegram.botToken,
-          isSet: config.telegram.botTokenSet,
-          clearFlag: draft.clear.telegram.botToken,
-        }) &&
+        config.telegram.botTokenSet &&
           draft.telegram.allowedUserId.trim() &&
-          hasSecretValue({
-            draftValue: draft.telegram.webhookSecret,
-            isSet: config.telegram.webhookSecretSet,
-            clearFlag: draft.clear.telegram.webhookSecret,
-          }) &&
+          config.telegram.webhookSecretSet &&
           draft.telegram.appBaseUrl.trim(),
       ),
-    [config.telegram.botTokenSet, config.telegram.webhookSecretSet, draft],
+    [config.telegram.botTokenSet, config.telegram.webhookSecretSet, draft.telegram.allowedUserId, draft.telegram.appBaseUrl],
   )
 
   const telegramHasPendingChanges = useMemo(
     () =>
       Boolean(
-        draft.clear.telegram.botToken ||
-          draft.clear.telegram.webhookSecret ||
-          draft.telegram.botToken.trim() ||
-          draft.telegram.webhookSecret.trim() ||
-          draft.telegram.allowedUserId.trim() !== (config.telegram.allowedUserId || '') ||
+        draft.telegram.allowedUserId.trim() !== (config.telegram.allowedUserId || '') ||
           draft.telegram.appBaseUrl.trim() !== (config.telegram.appBaseUrl || ''),
       ),
-    [config.telegram.allowedUserId, config.telegram.appBaseUrl, draft],
+    [config.telegram.allowedUserId, config.telegram.appBaseUrl, draft.telegram.allowedUserId, draft.telegram.appBaseUrl],
   )
 
   const persistConfig = async ({ section }) => {
@@ -379,34 +307,6 @@ export default function Settings() {
               },
             }
 
-      if (section === 'fireworks') {
-        if (draft.fireworks.apiKey.trim()) {
-          payload.fireworks.apiKey = draft.fireworks.apiKey.trim()
-        }
-
-        if (draft.clear.fireworks.apiKey) {
-          payload.fireworks.clearApiKey = true
-        }
-      }
-
-      if (section === 'telegram') {
-        if (draft.telegram.botToken.trim()) {
-          payload.telegram.botToken = draft.telegram.botToken.trim()
-        }
-
-        if (draft.clear.telegram.botToken) {
-          payload.telegram.clearBotToken = true
-        }
-
-        if (draft.telegram.webhookSecret.trim()) {
-          payload.telegram.webhookSecret = draft.telegram.webhookSecret.trim()
-        }
-
-        if (draft.clear.telegram.webhookSecret) {
-          payload.telegram.clearWebhookSecret = true
-        }
-      }
-
       const data = await apiJsonRequest(
         '/api/integrations/config',
         { method: 'PUT', body: payload },
@@ -418,10 +318,6 @@ export default function Settings() {
       setDraft((current) => ({
         fireworks: section === 'fireworks' ? nextDraft.fireworks : current.fireworks,
         telegram: section === 'telegram' ? nextDraft.telegram : current.telegram,
-        clear: {
-          fireworks: section === 'fireworks' ? nextDraft.clear.fireworks : current.clear.fireworks,
-          telegram: section === 'telegram' ? nextDraft.clear.telegram : current.clear.telegram,
-        },
       }))
       toast.success(section === 'fireworks' ? 'Fireworks settings saved' : 'Telegram settings saved')
 
@@ -536,27 +432,15 @@ export default function Settings() {
   }
 
   const remoteWebhookState = webhookInfo?.url ? 'Webhook active' : 'Webhook not set'
-  const fireworksApiKeyStatus = draft.clear.fireworks.apiKey
-    ? 'Will clear on save'
-    : config.fireworks.apiKeySet
-      ? 'Saved value present'
-      : 'No saved value'
-  const telegramBotTokenStatus = draft.clear.telegram.botToken
-    ? 'Will clear on save'
-    : config.telegram.botTokenSet
-      ? 'Saved value present'
-      : 'No saved value'
-  const telegramWebhookSecretStatus = draft.clear.telegram.webhookSecret
-    ? 'Will clear on save'
-    : config.telegram.webhookSecretSet
-      ? 'Saved value present'
-      : 'No saved value'
+  const fireworksApiKeyStatus = config.fireworks.apiKeySet ? 'Available via environment' : 'Missing environment value'
+  const telegramBotTokenStatus = config.telegram.botTokenSet ? 'Available via environment' : 'Missing environment value'
+  const telegramWebhookSecretStatus = config.telegram.webhookSecretSet ? 'Available via environment' : 'Missing environment value'
 
   return (
     <div className="space-y-6">
       <PageHeader
         title="Settings"
-        description="Adjust the workspace appearance and configure the integrations that power Telegram intake and AI parsing."
+        description="Theme, weather, Telegram, and AI configuration in one place."
         actions={
           <Button onClick={toggleTheme}>
             {theme === 'dark' ? <Sun className="h-4 w-4" aria-hidden="true" /> : <Moon className="h-4 w-4" aria-hidden="true" />}
@@ -565,60 +449,9 @@ export default function Settings() {
         }
       />
 
-      <div className="grid gap-6 lg:grid-cols-[1.3fr_0.9fr]">
-        <SectionCard
-          title="Appearance"
-          description="The interface supports both light and dark themes with shared tokens across the app shell."
-        >
-          <div className="grid gap-4 md:grid-cols-2">
-            <div className="rounded-xl border border-border bg-background p-5">
-              <div className="mb-3 flex items-center gap-3">
-                <div className="rounded-lg bg-primary/10 p-2 text-primary">
-                  <MonitorCog className="h-5 w-5" aria-hidden="true" />
-                </div>
-                <div>
-                  <h3 className="font-medium text-foreground">Current Theme</h3>
-                  <p className="text-sm text-muted-foreground">Stored locally for this workspace.</p>
-                </div>
-              </div>
-              <p className="text-sm leading-6 text-muted-foreground">
-                The active theme is <span className="font-medium text-foreground">{theme}</span>.
-              </p>
-            </div>
-            <div className="rounded-xl border border-border bg-background p-5">
-              <div className="mb-3 flex items-center gap-3">
-                <div className="rounded-lg bg-primary/10 p-2 text-primary">
-                  <Sparkles className="h-5 w-5" aria-hidden="true" />
-                </div>
-                <div>
-                  <h3 className="font-medium text-foreground">Design Direction</h3>
-                  <p className="text-sm text-muted-foreground">Editorial surfaces, solid inputs, and calmer feedback states.</p>
-                </div>
-              </div>
-              <p className="text-sm leading-6 text-muted-foreground">
-                Shared components inherit the same typography, spacing, focus, and motion behavior.
-              </p>
-            </div>
-          </div>
-        </SectionCard>
-
-        <SectionCard title="Keyboard" description="Shortcuts that work across the new shell.">
-          <div className="space-y-4 text-sm text-muted-foreground">
-            <div className="flex items-center justify-between rounded-xl border border-border bg-background px-4 py-3">
-              <span>Open Navigation Palette</span>
-              <kbd className="rounded-md border border-border bg-muted px-2 py-1 font-mono text-xs text-foreground">⌘ K</kbd>
-            </div>
-            <div className="flex items-center justify-between rounded-xl border border-border bg-background px-4 py-3">
-              <span>Dismiss dialog or drawer</span>
-              <kbd className="rounded-md border border-border bg-muted px-2 py-1 font-mono text-xs text-foreground">Esc</kbd>
-            </div>
-          </div>
-        </SectionCard>
-      </div>
-
       <SectionCard
-        title="Weather Location"
-        description="Set the city and coordinates used for dashboard weather."
+        title="Workspace"
+        description="Local appearance preferences and the weather location used on the dashboard."
         action={
           weatherLocation.location ? (
             <StatusChip tone="success">
@@ -626,104 +459,133 @@ export default function Settings() {
               {weatherLocation.location}
             </StatusChip>
           ) : (
-            <StatusChip tone="warning">Not set</StatusChip>
+            <StatusChip tone="warning">Weather not set</StatusChip>
           )
         }
       >
-        {isLoadingWeather ? (
-          <div className="flex items-center gap-2 py-4 text-sm text-muted-foreground">
-            <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-            Loading weather location…
+        <div className="grid gap-6 xl:grid-cols-[0.75fr_1.25fr]">
+          <div className="space-y-4">
+            <div className="rounded-xl border border-border bg-background px-4 py-4">
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <h3 className="font-medium text-foreground">Theme</h3>
+                  <p className="text-sm text-muted-foreground">Stored locally for this browser.</p>
+                </div>
+                <StatusChip>{theme === 'dark' ? 'Dark' : 'Light'}</StatusChip>
+              </div>
+              <p className="mt-3 text-sm text-muted-foreground">
+                Switch between light and dark without affecting any synced workspace data.
+              </p>
+            </div>
+
+            <div className="rounded-xl border border-border bg-background px-4 py-4">
+              <h3 className="font-medium text-foreground">Shortcuts</h3>
+              <div className="mt-3 space-y-2 text-sm text-muted-foreground">
+                <div className="flex items-center justify-between gap-3 rounded-lg bg-muted/40 px-3 py-2">
+                  <span>Open navigation palette</span>
+                  <kbd className="rounded-md border border-border bg-background px-2 py-1 font-mono text-xs text-foreground">⌘ K</kbd>
+                </div>
+                <div className="flex items-center justify-between gap-3 rounded-lg bg-muted/40 px-3 py-2">
+                  <span>Dismiss dialog or drawer</span>
+                  <kbd className="rounded-md border border-border bg-background px-2 py-1 font-mono text-xs text-foreground">Esc</kbd>
+                </div>
+              </div>
+            </div>
           </div>
-        ) : (
-          <div className="space-y-5">
-            <div className="space-y-2">
-              <Label htmlFor="weather-search">Search City</Label>
-              <div className="flex flex-col gap-2 sm:flex-row">
-                <Input
-                  id="weather-search"
-                  value={weatherSearch}
-                  onChange={(event) => setWeatherSearch(event.target.value)}
-                  placeholder="e.g. Berlin, Paris, Amsterdam"
-                  onKeyDown={(event) => {
-                    if (event.key === 'Enter') {
-                      event.preventDefault()
-                      searchCity()
-                    }
-                  }}
+
+          {isLoadingWeather ? (
+            <div className="flex items-center gap-2 py-4 text-sm text-muted-foreground">
+              <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+              Loading weather location…
+            </div>
+          ) : (
+            <div className="space-y-4">
+              <div className="space-y-2">
+                <Label htmlFor="weather-search">Find City</Label>
+                <div className="flex flex-col gap-2 sm:flex-row">
+                  <Input
+                    id="weather-search"
+                    value={weatherSearch}
+                    onChange={(event) => setWeatherSearch(event.target.value)}
+                    placeholder="Berlin, Paris, Amsterdam"
+                    onKeyDown={(event) => {
+                      if (event.key === 'Enter') {
+                        event.preventDefault()
+                        searchCity()
+                      }
+                    }}
+                  />
+                  <Button type="button" variant="outline" onClick={searchCity} disabled={isSearchingCity || !weatherSearch.trim()}>
+                    {isSearchingCity ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <CloudSun className="h-4 w-4" aria-hidden="true" />}
+                    Search
+                  </Button>
+                </div>
+              </div>
+
+              {cityResults.length ? (
+                <div className="rounded-xl border border-border bg-background">
+                  {cityResults.map((city) => (
+                    <button
+                      key={`${city.id}-${city.latitude}-${city.longitude}`}
+                      type="button"
+                      onClick={() => selectCity(city)}
+                      className="flex w-full items-center gap-3 px-4 py-3 text-left text-sm transition-colors hover:bg-accent/50 first:rounded-t-xl last:rounded-b-xl"
+                    >
+                      <MapPin className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+                      <span className="flex-1">
+                        <span className="font-medium text-foreground">{city.name}</span>
+                        {city.admin1 ? <span className="text-muted-foreground">, {city.admin1}</span> : null}
+                        {city.country ? <span className="text-muted-foreground"> — {city.country}</span> : null}
+                      </span>
+                      <span className="text-xs text-muted-foreground">
+                        {city.latitude?.toFixed?.(2)}, {city.longitude?.toFixed?.(2)}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              ) : null}
+
+              <div className="grid gap-4 md:grid-cols-2">
+                <ConfigField
+                  id="weather-city"
+                  label="City Name"
+                  value={weatherLocation.location}
+                  onChange={(event) => setWeatherLocation((current) => ({ ...current, location: event.target.value }))}
+                  placeholder="Warsaw, PL"
                 />
-                <Button type="button" variant="outline" onClick={searchCity} disabled={isSearchingCity || !weatherSearch.trim()}>
-                  {isSearchingCity ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <CloudSun className="h-4 w-4" aria-hidden="true" />}
-                  Search
+                <ConfigField
+                  id="weather-timezone"
+                  label="Timezone"
+                  value={weatherLocation.timezone}
+                  onChange={(event) => setWeatherLocation((current) => ({ ...current, timezone: event.target.value }))}
+                  placeholder="Europe/Warsaw"
+                />
+                <ConfigField
+                  id="weather-latitude"
+                  label="Latitude"
+                  value={weatherLocation.latitude}
+                  onChange={(event) => setWeatherLocation((current) => ({ ...current, latitude: event.target.value }))}
+                  placeholder="52.2297"
+                />
+                <ConfigField
+                  id="weather-longitude"
+                  label="Longitude"
+                  value={weatherLocation.longitude}
+                  onChange={(event) => setWeatherLocation((current) => ({ ...current, longitude: event.target.value }))}
+                  placeholder="21.0122"
+                />
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
+                <p className="text-sm text-muted-foreground">Used by the dashboard weather card on the next refresh.</p>
+                <Button onClick={saveWeatherLocation} disabled={isSavingWeather}>
+                  {isSavingWeather ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Save className="h-4 w-4" aria-hidden="true" />}
+                  Save Location
                 </Button>
               </div>
             </div>
-
-            {cityResults.length ? (
-              <div className="rounded-xl border border-border bg-background">
-                {cityResults.map((city) => (
-                  <button
-                    key={`${city.id}-${city.latitude}-${city.longitude}`}
-                    type="button"
-                    onClick={() => selectCity(city)}
-                    className="flex w-full items-center gap-3 px-4 py-3 text-left text-sm transition-colors hover:bg-accent/50 first:rounded-t-xl last:rounded-b-xl"
-                  >
-                    <MapPin className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
-                    <span className="flex-1">
-                      <span className="font-medium text-foreground">{city.name}</span>
-                      {city.admin1 ? <span className="text-muted-foreground">, {city.admin1}</span> : null}
-                      {city.country ? <span className="text-muted-foreground"> — {city.country}</span> : null}
-                    </span>
-                    <span className="text-xs text-muted-foreground">
-                      {city.latitude?.toFixed?.(2)}, {city.longitude?.toFixed?.(2)}
-                    </span>
-                  </button>
-                ))}
-              </div>
-            ) : null}
-
-            <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-              <ConfigField
-                id="weather-city"
-                label="City Name"
-                value={weatherLocation.location}
-                onChange={(event) => setWeatherLocation((current) => ({ ...current, location: event.target.value }))}
-                placeholder="Warsaw, PL"
-              />
-              <ConfigField
-                id="weather-timezone"
-                label="Timezone"
-                value={weatherLocation.timezone}
-                onChange={(event) => setWeatherLocation((current) => ({ ...current, timezone: event.target.value }))}
-                placeholder="Europe/Warsaw"
-              />
-              <ConfigField
-                id="weather-latitude"
-                label="Latitude"
-                value={weatherLocation.latitude}
-                onChange={(event) => setWeatherLocation((current) => ({ ...current, latitude: event.target.value }))}
-                placeholder="52.2297"
-              />
-              <ConfigField
-                id="weather-longitude"
-                label="Longitude"
-                value={weatherLocation.longitude}
-                onChange={(event) => setWeatherLocation((current) => ({ ...current, longitude: event.target.value }))}
-                placeholder="21.0122"
-              />
-            </div>
-
-            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
-              <p className="text-sm text-muted-foreground">
-                The dashboard weather card will refresh against this location on the next fetch.
-              </p>
-              <Button onClick={saveWeatherLocation} disabled={isSavingWeather}>
-                {isSavingWeather ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Save className="h-4 w-4" aria-hidden="true" />}
-                Save Location
-              </Button>
-            </div>
-          </div>
-        )}
+          )}
+        </div>
       </SectionCard>
 
       {configError ? (
@@ -738,32 +600,21 @@ export default function Settings() {
         <div className="grid gap-6 xl:grid-cols-[0.95fr_1.05fr]">
           <SectionCard
             title="Fireworks AI"
-            description="Save the API key and model used to parse Telegram messages into notes, journals, and reminders."
+            description="API key and model for parsing Telegram messages into structured records."
             action={<StatusChip tone={config.fireworks.configured ? 'success' : 'warning'}>{config.fireworks.configured ? 'Configured' : 'Needs setup'}</StatusChip>}
           >
-            <div className="space-y-5">
+            <div className="space-y-4">
               <ConfigField
                 id="fireworks-api-key"
                 label="API Key"
-                value={draft.fireworks.apiKey}
-                onChange={(event) => updateDraftField('fireworks', 'apiKey', event.target.value)}
-                placeholder="fwk_..."
+                value=""
+                onChange={() => {}}
+                placeholder={config.fireworks.apiKeySet ? 'Configured on the server' : 'Set FIREWORKS_API_KEY in backend/.env'}
                 type="password"
-                hint="Saved secrets are never returned to the browser. Leave this empty to keep the current saved value."
+                disabled
+                hint="Managed server-side only. Set FIREWORKS_API_KEY in the backend environment."
                 source={config.fireworks.sources?.apiKey}
                 statusLabel={fireworksApiKeyStatus}
-                action={
-                  config.fireworks.sources?.apiKey === 'saved' ? (
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => toggleSecretClear('fireworks', 'apiKey')}
-                    >
-                      {draft.clear.fireworks.apiKey ? 'Undo Clear' : 'Clear Saved'}
-                    </Button>
-                  ) : null
-                }
               />
 
               <ConfigField
@@ -772,21 +623,13 @@ export default function Settings() {
                 value={draft.fireworks.model}
                 onChange={(event) => updateDraftField('fireworks', 'model', event.target.value)}
                 placeholder="accounts/fireworks/routers/kimi-k2p5-turbo"
-                hint="Use the exact Fireworks router or model identifier. Requests are sent to the Fireworks inference base URL."
+                hint="Use the exact Fireworks router or model identifier."
                 source={config.fireworks.sources?.model}
               />
 
-              <div className="rounded-xl border border-border bg-background px-4 py-4 text-sm text-muted-foreground">
-                <div className="mb-2 flex items-center gap-2 text-foreground">
-                  <KeyRound className="h-4 w-4 text-primary" aria-hidden="true" />
-                  Parser readiness
-                </div>
-                <p>The parser can run only when both the Fireworks API key and model are present.</p>
-              </div>
-
-              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-background px-4 py-4">
                 <p className="text-sm text-muted-foreground">
-                  {config.fireworks.configured ? 'Fireworks is ready for message parsing.' : 'Add the missing fields to enable AI parsing.'}
+                  {config.fireworks.configured ? 'Fireworks is ready for parsing.' : 'Set the missing environment value to enable AI parsing.'}
                 </p>
                 <Button onClick={() => persistConfig({ section: 'fireworks' })} disabled={isSavingFireworks}>
                   {isSavingFireworks ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Save className="h-4 w-4" aria-hidden="true" />}
@@ -798,33 +641,22 @@ export default function Settings() {
 
           <SectionCard
             title="Telegram Intake"
-            description="Configure the bot credentials, authorized user, and webhook target directly from the app."
+            description="Bot credentials, allowed user, and webhook controls for chat intake."
             action={<StatusChip tone={config.telegram.configured ? 'success' : 'warning'}>{config.telegram.configured ? 'Configured' : 'Needs setup'}</StatusChip>}
           >
-            <div className="space-y-5">
+            <div className="space-y-4">
               <div className="grid gap-4 md:grid-cols-2">
                 <ConfigField
                   id="telegram-bot-token"
                   label="Bot Token"
-                  value={draft.telegram.botToken}
-                  onChange={(event) => updateDraftField('telegram', 'botToken', event.target.value)}
-                  placeholder="123456:ABC..."
+                  value=""
+                  onChange={() => {}}
+                  placeholder={config.telegram.botTokenSet ? 'Configured on the server' : 'Set TELEGRAM_BOT_TOKEN in backend/.env'}
                   type="password"
-                  hint="Saved secrets are never returned to the browser. Leave this empty to keep the current saved token."
+                  disabled
+                  hint="Managed server-side only. Set TELEGRAM_BOT_TOKEN in the backend environment."
                   source={config.telegram.sources?.botToken}
                   statusLabel={telegramBotTokenStatus}
-                  action={
-                    config.telegram.sources?.botToken === 'saved' ? (
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => toggleSecretClear('telegram', 'botToken')}
-                      >
-                        {draft.clear.telegram.botToken ? 'Undo Clear' : 'Clear Saved'}
-                      </Button>
-                    ) : null
-                  }
                 />
 
                 <ConfigField
@@ -840,25 +672,14 @@ export default function Settings() {
                 <ConfigField
                   id="telegram-webhook-secret"
                   label="Webhook Secret"
-                  value={draft.telegram.webhookSecret}
-                  onChange={(event) => updateDraftField('telegram', 'webhookSecret', event.target.value)}
-                  placeholder="choose-a-secret-token"
+                  value=""
+                  onChange={() => {}}
+                  placeholder={config.telegram.webhookSecretSet ? 'Configured on the server' : 'Set TELEGRAM_WEBHOOK_SECRET in backend/.env'}
                   type="password"
-                  hint="Saved secrets are never returned to the browser. Leave this empty to keep the current saved secret."
+                  disabled
+                  hint="Managed server-side only. Set TELEGRAM_WEBHOOK_SECRET in the backend environment."
                   source={config.telegram.sources?.webhookSecret}
                   statusLabel={telegramWebhookSecretStatus}
-                  action={
-                    config.telegram.sources?.webhookSecret === 'saved' ? (
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => toggleSecretClear('telegram', 'webhookSecret')}
-                      >
-                        {draft.clear.telegram.webhookSecret ? 'Undo Clear' : 'Clear Saved'}
-                      </Button>
-                    ) : null
-                  }
                 />
 
                 <ConfigField
@@ -874,21 +695,18 @@ export default function Settings() {
 
               <div className="grid gap-4 lg:grid-cols-[1fr_0.9fr]">
                 <div className="rounded-xl border border-border bg-background px-4 py-4">
-                  <div className="mb-2 flex items-center gap-2 text-sm font-medium text-foreground">
-                    <Link2 className="h-4 w-4 text-primary" aria-hidden="true" />
-                    Computed webhook URL
-                  </div>
-                  <p className="break-all text-sm text-muted-foreground">
+                  <div className="text-sm font-medium text-foreground">Webhook URL</div>
+                  <p className="mt-2 break-all text-sm text-muted-foreground">
                     {config.telegram.webhookUrl || 'Add an app base URL to generate the webhook endpoint.'}
                   </p>
                 </div>
 
                 <div className="rounded-xl border border-border bg-background px-4 py-4">
-                  <div className="mb-2 flex items-center gap-2 text-sm font-medium text-foreground">
+                  <div className="flex items-center gap-2 text-sm font-medium text-foreground">
                     <Bot className="h-4 w-4 text-primary" aria-hidden="true" />
-                    Remote webhook state
+                    Telegram webhook
                   </div>
-                  <p className="text-sm text-muted-foreground">
+                  <p className="mt-2 text-sm text-muted-foreground">
                     {isLoadingWebhookInfo ? 'Checking Telegram…' : webhookInfo ? remoteWebhookState : webhookError || 'No remote status loaded yet.'}
                   </p>
                   {webhookInfo?.url ? (
@@ -953,11 +771,9 @@ export default function Settings() {
                 </Button>
               </div>
 
-              <div className="rounded-xl border border-border bg-background px-4 py-4 text-sm text-muted-foreground">
-                <div className="mb-2 font-medium text-foreground">How this flow works</div>
-                <p>Telegram messages stay in preview mode until you confirm them in chat.</p>
-                <p className="mt-2">Webhook mode is for deployed HTTPS environments. Local development can still use polling from the backend scripts when needed.</p>
-              </div>
+              <p className="text-sm text-muted-foreground">
+                Messages stay in preview mode until you confirm them in chat. Use webhook mode in deployed HTTPS environments and polling locally only when the webhook is removed.
+              </p>
             </div>
           </SectionCard>
         </div>
