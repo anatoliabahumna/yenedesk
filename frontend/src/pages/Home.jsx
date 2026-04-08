@@ -1,12 +1,14 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
   ArrowRight,
   CheckCircle2,
+  CloudSun,
   Loader2,
   MessageSquareText,
   NotebookPen,
   Plus,
+  Quote,
   RefreshCcw,
   Sparkles,
 } from 'lucide-react'
@@ -28,7 +30,14 @@ import { SegmentedControl } from '@/components/app/SegmentedControl'
 import { useDashboardData } from '@/hooks/useDashboardData'
 import { useToast } from '@/components/ui/use-toast'
 import { apiJsonRequest, apiRequest } from '@/lib/api'
-import { formatCurrency, formatDateTime, formatNumber, formatRelativeDate } from '@/lib/formatters'
+import {
+  formatCurrency,
+  formatDateTime,
+  formatLongDate,
+  formatNumber,
+  formatRelativeDate,
+  formatTime,
+} from '@/lib/formatters'
 import { sanitizeRichHtml, stripRichText } from '@/lib/sanitize'
 
 const CAPTURE_TYPES = [
@@ -265,6 +274,7 @@ export default function Home() {
   const navigate = useNavigate()
   const { toast } = useToast()
   const {
+    context,
     prioritySections,
     recentNotes,
     dailyNote,
@@ -274,6 +284,7 @@ export default function Home() {
     error,
     refresh,
   } = useDashboardData()
+  const [currentTime, setCurrentTime] = useState(() => new Date())
 
   const [captureOpen, setCaptureOpen] = useState(false)
   const [captureSeed, setCaptureSeed] = useState('')
@@ -284,6 +295,14 @@ export default function Home() {
   const [askAnswer, setAskAnswer] = useState('')
   const [isAsking, setIsAsking] = useState(false)
   const [busyIngestionId, setBusyIngestionId] = useState(null)
+
+  useEffect(() => {
+    const intervalId = window.setInterval(() => {
+      setCurrentTime(new Date())
+    }, 1000)
+
+    return () => window.clearInterval(intervalId)
+  }, [])
 
   const summaryItems = useMemo(
     () => [
@@ -448,6 +467,61 @@ export default function Home() {
       />
 
       <StatStrip items={summaryItems} />
+
+      <div className="grid gap-6 xl:grid-cols-[1.15fr_0.85fr]">
+        <SectionCard
+          title="Live Context"
+          description="Local date and time alongside the current weather from your saved workspace location."
+        >
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="rounded-xl border border-border/60 bg-background/70 px-4 py-4">
+              <p className="text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground">Today</p>
+              <p className="mt-2 text-lg font-semibold text-foreground">{formatLongDate(currentTime)}</p>
+              <p className="mt-1 text-sm text-muted-foreground">{formatTime(currentTime)}</p>
+            </div>
+            <div className="rounded-xl border border-border/60 bg-background/70 px-4 py-4">
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <p className="text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground">Weather</p>
+                  <p className="mt-2 text-lg font-semibold text-foreground">{context.weather.temp || '—'}</p>
+                </div>
+                <CloudSun className="h-5 w-5 text-primary" aria-hidden="true" />
+              </div>
+              <p className="mt-1 text-sm text-muted-foreground">{context.weather.condition || 'Unavailable'}</p>
+              <p className="mt-1 text-xs text-muted-foreground">{context.weather.location || 'Location unavailable'}</p>
+            </div>
+          </div>
+        </SectionCard>
+
+        <SectionCard
+          title="Quote of the Day"
+          description="A live daily quote with a local fallback when the quote service is unavailable."
+        >
+          <div className="flex h-full flex-col justify-between gap-4 rounded-xl border border-border/60 bg-background/70 px-4 py-4">
+            <div className="space-y-3">
+              <Quote className="h-5 w-5 text-primary" aria-hidden="true" />
+              <blockquote className="text-sm leading-7 text-foreground">
+                {context.quote.text || 'Stay close to what matters, and let the noise wait.'}
+              </blockquote>
+            </div>
+            <div className="space-y-1">
+              <p className="text-sm font-semibold text-foreground">{context.quote.author || 'Yene Desk'}</p>
+              {context.quote.sourceUrl ? (
+                <a
+                  href={context.quote.sourceUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="text-xs text-muted-foreground underline decoration-border underline-offset-4 transition-colors hover:text-foreground"
+                >
+                  {context.quote.source || 'Source'}
+                </a>
+              ) : (
+                <p className="text-xs text-muted-foreground">{context.quote.source || 'Fallback'}</p>
+              )}
+            </div>
+          </div>
+        </SectionCard>
+      </div>
 
       {error ? (
         <div className="rounded-xl border border-destructive/20 bg-destructive/5 px-4 py-3 text-sm text-destructive">
