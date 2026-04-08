@@ -92,15 +92,11 @@ jobs:
             cp -R /opt/yenedesk/frontend/dist /var/www/yenedesk/frontend/dist
             chown -R yenedesk:www-data /var/www/yenedesk/frontend
 
-            if systemctl list-unit-files | grep -q '^yenedesk-backend.service'; then
-              systemctl restart yenedesk-backend
-            else
-              echo "yenedesk-backend.service not installed yet; skipping restart"
-            fi
+            systemctl enable yenedesk-backend
+            systemctl restart yenedesk-backend
+            systemctl is-active --quiet yenedesk-backend
 
-            if systemctl list-unit-files | grep -q '^yenedesk-watchdog.timer'; then
-              systemctl enable --now yenedesk-watchdog.timer
-            fi
+            systemctl enable --now yenedesk-watchdog.timer
 
             if systemctl list-unit-files | grep -q '^nginx.service'; then
               nginx -t
@@ -115,8 +111,8 @@ jobs:
             done
 
             curl --fail --silent --show-error http://127.0.0.1:3010/api/health >/dev/null
-            curl --fail --silent --show-error http://127.0.0.1:8080 >/dev/null
-            curl --fail --silent --show-error -H "Host: bot.yenedesk.com" http://127.0.0.1/api/health >/dev/null
+            curl --fail --silent --show-error http://127.0.0.1:8080/ >/dev/null
+            curl --location --fail --silent --show-error -H "Host: bot.yenedesk.com" http://127.0.0.1/api/health >/dev/null
 
             set -a
             . /opt/yenedesk/backend/.env
