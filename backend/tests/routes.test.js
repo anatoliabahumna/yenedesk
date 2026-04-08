@@ -193,6 +193,114 @@ describe('dashboard configuration', () => {
   });
 });
 
+describe('inbox workflows', () => {
+  it('lists pending captures separately from recent activity', async () => {
+    const { request } = setupTestApp();
+    const {
+      createIngestion,
+      markIngestionStatus,
+    } = require('../lib/integrations/message-ingestions');
+
+    const pending = createIngestion({
+      provider: 'telegram',
+      providerUserId: '123',
+      providerChatId: '555',
+      providerMessageId: '1001',
+      rawText: 'Buy oat milk tomorrow',
+      draftActions: [{ kind: 'reminder', content: 'Buy oat milk', due_date: '2026-04-07' }],
+    });
+    const recent = createIngestion({
+      provider: 'telegram',
+      providerUserId: '123',
+      providerChatId: '555',
+      providerMessageId: '1002',
+      rawText: 'Log lunch',
+      draftActions: [{ kind: 'meal', date: '2026-04-06', type: 'lunch', note: 'Soup' }],
+    });
+
+    markIngestionStatus(recent.id, 'cancelled');
+
+    const response = await request.get('/api/inbox');
+
+    assert.equal(response.status, 200);
+    assert.equal(response.body.pending.length, 1);
+    assert.equal(response.body.pending[0].id, pending.id);
+    assert.equal(response.body.recent.length, 1);
+    assert.equal(response.body.recent[0].id, recent.id);
+    assert.equal(response.body.recent[0].status, 'cancelled');
+  });
+
+  it('confirms a pending capture and applies its draft actions', async () => {
+    const { request, db } = setupTestApp();
+    const { createIngestion } = require('../lib/integrations/message-ingestions');
+
+    const ingestion = createIngestion({
+      provider: 'telegram',
+      providerUserId: '123',
+      providerChatId: '555',
+      providerMessageId: '1003',
+      rawText: 'Remember the dentist and note the insurance number',
+      draftActions: [
+        { kind: 'reminder', content: 'Dentist appointment', due_date: '2026-04-08' },
+        { kind: 'note', title: 'Insurance', content: 'Policy 8842' },
+      ],
+    });
+
+    const response = await request.post(`/api/inbox/${ingestion.id}/confirm`);
+
+    const task = db.prepare('SELECT * FROM tasks WHERE content = ?').get('Dentist appointment');
+    const note = db.prepare('SELECT * FROM notes WHERE title = ?').get('Insurance');
+
+    assert.equal(response.status, 200);
+    assert.equal(response.body.status, 'applied');
+    assert.ok(response.body.applied_at);
+    assert.equal(task.type, 'reminder');
+    assert.equal(task.due_date, '2026-04-08');
+    assert.equal(note.content, 'Policy 8842');
+  });
+
+  it('supports editing pending draft actions and expires stale captures safely', async () => {
+    const { request, db } = setupTestApp();
+    const { createIngestion } = require('../lib/integrations/message-ingestions');
+
+    const editable = createIngestion({
+      provider: 'telegram',
+      providerUserId: '123',
+      providerChatId: '555',
+      providerMessageId: '1004',
+      rawText: 'Write tomorrow plan',
+      draftActions: [{ kind: 'task', content: 'Write plan', type: 'general', due_date: null }],
+    });
+
+    const patchResponse = await request.patch(`/api/inbox/${editable.id}`, {
+      body: {
+        draft_actions: [{ kind: 'task', content: 'Write weekly plan', type: 'focus', due_date: '2026-04-07' }],
+      },
+    });
+
+    assert.equal(patchResponse.status, 200);
+    assert.equal(patchResponse.body.draft_actions[0].content, 'Write weekly plan');
+    assert.equal(patchResponse.body.draft_actions[0].type, 'focus');
+
+    const expired = createIngestion({
+      provider: 'telegram',
+      providerUserId: '123',
+      providerChatId: '555',
+      providerMessageId: '1005',
+      rawText: 'Old capture',
+      draftActions: [{ kind: 'note', title: 'Old', content: 'Expired draft' }],
+    });
+
+    db.prepare("UPDATE message_ingestions SET expires_at = datetime('now', '-1 day') WHERE id = ?").run(expired.id);
+
+    const expiredResponse = await request.post(`/api/inbox/${expired.id}/confirm`);
+
+    assert.equal(expiredResponse.status, 409);
+    assert.equal(expiredResponse.body.error, 'Capture expired');
+    assert.equal(expiredResponse.body.ingestion.status, 'expired');
+  });
+});
+
 describe('integrations config safety', () => {
   it('masks secret values from the config read response and ignores legacy saved secrets', async () => {
     const { request, db } = setupTestApp({

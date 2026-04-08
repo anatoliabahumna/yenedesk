@@ -20,7 +20,7 @@ const TABS = [
   { id: 'categories', label: 'Categories' },
 ]
 
-export default function Finance() {
+export default function Finance({ embedded = false } = {}) {
   const { toast } = useToast()
   const { categories, transactions, isLoading, saveCategory, saveTransaction, deleteItem } = useFinanceData(toast)
 
@@ -234,11 +234,17 @@ export default function Finance() {
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        title="Finance"
-        description="Track income, expenses, and category-level spending."
-        actions={<SegmentedControl items={TABS} value={activeTab} onChange={setActiveTab} />}
-      />
+      {embedded ? null : (
+        <PageHeader
+          title="Finance"
+          description="Track income, expenses, and category-level spending."
+          actions={<SegmentedControl items={TABS} value={activeTab} onChange={setActiveTab} />}
+        />
+      )}
+
+      {embedded ? (
+        <SegmentedControl items={TABS} value={activeTab} onChange={setActiveTab} />
+      ) : null}
 
       {activeTab === 'overview' ? <FinanceOverview transactions={transactions} categories={categories} /> : null}
       {activeTab === 'transactions' ? (

@@ -55,7 +55,7 @@ function computeStreak(workouts) {
   return streak
 }
 
-export default function Fitness() {
+export default function Fitness({ embedded = false } = {}) {
   const [workouts, setWorkouts] = useState([])
   const [isLoading, setIsLoading] = useState(true)
   const [isDialogOpen, setIsDialogOpen] = useState(false)
@@ -152,7 +152,13 @@ export default function Fitness() {
     try {
       const url = currentWorkout ? `/api/fitness/workouts/${currentWorkout.id}` : '/api/fitness/workouts'
       const method = currentWorkout ? 'PATCH' : 'POST'
-      const response = await apiFetch(url, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(formData) })
+      const payload = {
+        ...formData,
+        duration_minutes: formData.duration_minutes === '' ? 0 : Number(formData.duration_minutes),
+        calories_burned: formData.calories_burned === '' ? 0 : Number(formData.calories_burned),
+        steps: formData.steps === '' ? 0 : Number(formData.steps),
+      }
+      const response = await apiFetch(url, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })
       if (!response.ok) throw new Error(currentWorkout ? 'Failed to update workout' : 'Failed to create workout')
       const savedWorkout = await response.json()
       setIsDialogOpen(false)
@@ -248,16 +254,27 @@ export default function Fitness() {
 
   return (
     <div className="space-y-5">
-      <PageHeader
-        title="Fitness"
-        description="Log sessions, track consistency, and review progress."
-        actions={
+      {embedded ? null : (
+        <PageHeader
+          title="Fitness"
+          description="Log sessions, track consistency, and review progress."
+          actions={
+            <Button onClick={openNewDialog}>
+              <Plus className="h-4 w-4" aria-hidden="true" />
+              Log Activity
+            </Button>
+          }
+        />
+      )}
+
+      {embedded ? (
+        <div className="flex justify-end">
           <Button onClick={openNewDialog}>
             <Plus className="h-4 w-4" aria-hidden="true" />
             Log Activity
           </Button>
-        }
-      />
+        </div>
+      ) : null}
 
       <StatStrip items={summaryItems} />
 

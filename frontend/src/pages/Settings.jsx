@@ -2,20 +2,24 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   Bot,
   CloudSun,
+  LockKeyhole,
   Loader2,
   MapPin,
   Moon,
   RefreshCcw,
   Save,
   SendHorizontal,
+  Shield,
   Sun,
   Unplug,
 } from 'lucide-react'
 import { PageHeader } from '@/components/app/PageHeader'
 import { SectionCard } from '@/components/app/SectionCard'
+import { SegmentedControl } from '@/components/app/SegmentedControl'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { useAuth } from '@/components/AuthProvider'
 import { useTheme } from '@/components/use-theme'
 import { useToast } from '@/components/ui/use-toast'
 import { apiJson, apiJsonRequest } from '@/lib/api'
@@ -59,6 +63,11 @@ function buildDraft(config = EMPTY_CONFIG) {
 }
 
 const EMPTY_DRAFT = buildDraft()
+const SETTINGS_SECTIONS = [
+  { id: 'workspace', label: 'Workspace' },
+  { id: 'integrations', label: 'Integrations' },
+  { id: 'security', label: 'Security' },
+]
 
 function getSourceLabel(source) {
   if (source === 'saved') return 'Saved in workspace'
@@ -142,7 +151,9 @@ function IntegrationSkeleton() {
 
 export default function Settings() {
   const { theme, toggleTheme } = useTheme()
+  const { session, status } = useAuth()
   const { toast } = useToast()
+  const [activeSection, setActiveSection] = useState('workspace')
   const [config, setConfig] = useState(EMPTY_CONFIG)
   const [draft, setDraft] = useState(EMPTY_DRAFT)
   const [isLoadingConfig, setIsLoadingConfig] = useState(true)
@@ -440,153 +451,158 @@ export default function Settings() {
     <div className="space-y-6">
       <PageHeader
         title="Settings"
-        description="Theme, weather, Telegram, and AI configuration in one place."
+        description="Workspace preferences, capture infrastructure, and security controls."
         actions={
-          <Button onClick={toggleTheme}>
-            {theme === 'dark' ? <Sun className="h-4 w-4" aria-hidden="true" /> : <Moon className="h-4 w-4" aria-hidden="true" />}
-            Toggle Theme
-          </Button>
+          <>
+            <SegmentedControl items={SETTINGS_SECTIONS} value={activeSection} onChange={setActiveSection} />
+            <Button onClick={toggleTheme}>
+              {theme === 'dark' ? <Sun className="h-4 w-4" aria-hidden="true" /> : <Moon className="h-4 w-4" aria-hidden="true" />}
+              Toggle Theme
+            </Button>
+          </>
         }
       />
 
-      <SectionCard
-        title="Workspace"
-        description="Local appearance preferences and the weather location used on the dashboard."
-        action={
-          weatherLocation.location ? (
-            <StatusChip tone="success">
-              <MapPin className="mr-1 h-3 w-3" aria-hidden="true" />
-              {weatherLocation.location}
-            </StatusChip>
-          ) : (
-            <StatusChip tone="warning">Weather not set</StatusChip>
-          )
-        }
-      >
-        <div className="grid gap-6 xl:grid-cols-[0.75fr_1.25fr]">
-          <div className="space-y-4">
-            <div className="rounded-xl border border-border bg-background px-4 py-4">
-              <div className="flex items-start justify-between gap-3">
-                <div>
-                  <h3 className="font-medium text-foreground">Theme</h3>
-                  <p className="text-sm text-muted-foreground">Stored locally for this browser.</p>
-                </div>
-                <StatusChip>{theme === 'dark' ? 'Dark' : 'Light'}</StatusChip>
-              </div>
-              <p className="mt-3 text-sm text-muted-foreground">
-                Switch between light and dark without affecting any synced workspace data.
-              </p>
-            </div>
-
-            <div className="rounded-xl border border-border bg-background px-4 py-4">
-              <h3 className="font-medium text-foreground">Shortcuts</h3>
-              <div className="mt-3 space-y-2 text-sm text-muted-foreground">
-                <div className="flex items-center justify-between gap-3 rounded-lg bg-muted/40 px-3 py-2">
-                  <span>Open navigation palette</span>
-                  <kbd className="rounded-md border border-border bg-background px-2 py-1 font-mono text-xs text-foreground">⌘ K</kbd>
-                </div>
-                <div className="flex items-center justify-between gap-3 rounded-lg bg-muted/40 px-3 py-2">
-                  <span>Dismiss dialog or drawer</span>
-                  <kbd className="rounded-md border border-border bg-background px-2 py-1 font-mono text-xs text-foreground">Esc</kbd>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {isLoadingWeather ? (
-            <div className="flex items-center gap-2 py-4 text-sm text-muted-foreground">
-              <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-              Loading weather location…
-            </div>
-          ) : (
+      {activeSection === 'workspace' ? (
+        <SectionCard
+          title="Workspace"
+          description="Local appearance preferences and the weather location used on the dashboard."
+          action={
+            weatherLocation.location ? (
+              <StatusChip tone="success">
+                <MapPin className="mr-1 h-3 w-3" aria-hidden="true" />
+                {weatherLocation.location}
+              </StatusChip>
+            ) : (
+              <StatusChip tone="warning">Weather not set</StatusChip>
+            )
+          }
+        >
+          <div className="grid gap-6 xl:grid-cols-[0.75fr_1.25fr]">
             <div className="space-y-4">
-              <div className="space-y-2">
-                <Label htmlFor="weather-search">Find City</Label>
-                <div className="flex flex-col gap-2 sm:flex-row">
-                  <Input
-                    id="weather-search"
-                    value={weatherSearch}
-                    onChange={(event) => setWeatherSearch(event.target.value)}
-                    placeholder="Berlin, Paris, Amsterdam"
-                    onKeyDown={(event) => {
-                      if (event.key === 'Enter') {
-                        event.preventDefault()
-                        searchCity()
-                      }
-                    }}
+              <div className="rounded-xl border border-border bg-background px-4 py-4">
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <h3 className="font-medium text-foreground">Theme</h3>
+                    <p className="text-sm text-muted-foreground">Stored locally for this browser.</p>
+                  </div>
+                  <StatusChip>{theme === 'dark' ? 'Dark' : 'Light'}</StatusChip>
+                </div>
+                <p className="mt-3 text-sm text-muted-foreground">
+                  Switch between light and dark without affecting any synced workspace data.
+                </p>
+              </div>
+
+              <div className="rounded-xl border border-border bg-background px-4 py-4">
+                <h3 className="font-medium text-foreground">Shortcuts</h3>
+                <div className="mt-3 space-y-2 text-sm text-muted-foreground">
+                  <div className="flex items-center justify-between gap-3 rounded-lg bg-muted/40 px-3 py-2">
+                    <span>Open navigation palette</span>
+                    <kbd className="rounded-md border border-border bg-background px-2 py-1 font-mono text-xs text-foreground">⌘ K</kbd>
+                  </div>
+                  <div className="flex items-center justify-between gap-3 rounded-lg bg-muted/40 px-3 py-2">
+                    <span>Dismiss dialog or drawer</span>
+                    <kbd className="rounded-md border border-border bg-background px-2 py-1 font-mono text-xs text-foreground">Esc</kbd>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {isLoadingWeather ? (
+              <div className="flex items-center gap-2 py-4 text-sm text-muted-foreground">
+                <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                Loading weather location…
+              </div>
+            ) : (
+              <div className="space-y-4">
+                <div className="space-y-2">
+                  <Label htmlFor="weather-search">Find City</Label>
+                  <div className="flex flex-col gap-2 sm:flex-row">
+                    <Input
+                      id="weather-search"
+                      value={weatherSearch}
+                      onChange={(event) => setWeatherSearch(event.target.value)}
+                      placeholder="Berlin, Paris, Amsterdam"
+                      onKeyDown={(event) => {
+                        if (event.key === 'Enter') {
+                          event.preventDefault()
+                          searchCity()
+                        }
+                      }}
+                    />
+                    <Button type="button" variant="outline" onClick={searchCity} disabled={isSearchingCity || !weatherSearch.trim()}>
+                      {isSearchingCity ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <CloudSun className="h-4 w-4" aria-hidden="true" />}
+                      Search
+                    </Button>
+                  </div>
+                </div>
+
+                {cityResults.length ? (
+                  <div className="rounded-xl border border-border bg-background">
+                    {cityResults.map((city) => (
+                      <button
+                        key={`${city.id}-${city.latitude}-${city.longitude}`}
+                        type="button"
+                        onClick={() => selectCity(city)}
+                        className="flex w-full items-center gap-3 px-4 py-3 text-left text-sm transition-colors hover:bg-accent/50 first:rounded-t-xl last:rounded-b-xl"
+                      >
+                        <MapPin className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+                        <span className="flex-1">
+                          <span className="font-medium text-foreground">{city.name}</span>
+                          {city.admin1 ? <span className="text-muted-foreground">, {city.admin1}</span> : null}
+                          {city.country ? <span className="text-muted-foreground"> — {city.country}</span> : null}
+                        </span>
+                        <span className="text-xs text-muted-foreground">
+                          {city.latitude?.toFixed?.(2)}, {city.longitude?.toFixed?.(2)}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                ) : null}
+
+                <div className="grid gap-4 md:grid-cols-2">
+                  <ConfigField
+                    id="weather-city"
+                    label="City Name"
+                    value={weatherLocation.location}
+                    onChange={(event) => setWeatherLocation((current) => ({ ...current, location: event.target.value }))}
+                    placeholder="Warsaw, PL"
                   />
-                  <Button type="button" variant="outline" onClick={searchCity} disabled={isSearchingCity || !weatherSearch.trim()}>
-                    {isSearchingCity ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <CloudSun className="h-4 w-4" aria-hidden="true" />}
-                    Search
+                  <ConfigField
+                    id="weather-timezone"
+                    label="Timezone"
+                    value={weatherLocation.timezone}
+                    onChange={(event) => setWeatherLocation((current) => ({ ...current, timezone: event.target.value }))}
+                    placeholder="Europe/Warsaw"
+                  />
+                  <ConfigField
+                    id="weather-latitude"
+                    label="Latitude"
+                    value={weatherLocation.latitude}
+                    onChange={(event) => setWeatherLocation((current) => ({ ...current, latitude: event.target.value }))}
+                    placeholder="52.2297"
+                  />
+                  <ConfigField
+                    id="weather-longitude"
+                    label="Longitude"
+                    value={weatherLocation.longitude}
+                    onChange={(event) => setWeatherLocation((current) => ({ ...current, longitude: event.target.value }))}
+                    placeholder="21.0122"
+                  />
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
+                  <p className="text-sm text-muted-foreground">Kept as a lightweight workspace signal rather than a main product feature.</p>
+                  <Button onClick={saveWeatherLocation} disabled={isSavingWeather}>
+                    {isSavingWeather ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Save className="h-4 w-4" aria-hidden="true" />}
+                    Save Location
                   </Button>
                 </div>
               </div>
-
-              {cityResults.length ? (
-                <div className="rounded-xl border border-border bg-background">
-                  {cityResults.map((city) => (
-                    <button
-                      key={`${city.id}-${city.latitude}-${city.longitude}`}
-                      type="button"
-                      onClick={() => selectCity(city)}
-                      className="flex w-full items-center gap-3 px-4 py-3 text-left text-sm transition-colors hover:bg-accent/50 first:rounded-t-xl last:rounded-b-xl"
-                    >
-                      <MapPin className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
-                      <span className="flex-1">
-                        <span className="font-medium text-foreground">{city.name}</span>
-                        {city.admin1 ? <span className="text-muted-foreground">, {city.admin1}</span> : null}
-                        {city.country ? <span className="text-muted-foreground"> — {city.country}</span> : null}
-                      </span>
-                      <span className="text-xs text-muted-foreground">
-                        {city.latitude?.toFixed?.(2)}, {city.longitude?.toFixed?.(2)}
-                      </span>
-                    </button>
-                  ))}
-                </div>
-              ) : null}
-
-              <div className="grid gap-4 md:grid-cols-2">
-                <ConfigField
-                  id="weather-city"
-                  label="City Name"
-                  value={weatherLocation.location}
-                  onChange={(event) => setWeatherLocation((current) => ({ ...current, location: event.target.value }))}
-                  placeholder="Warsaw, PL"
-                />
-                <ConfigField
-                  id="weather-timezone"
-                  label="Timezone"
-                  value={weatherLocation.timezone}
-                  onChange={(event) => setWeatherLocation((current) => ({ ...current, timezone: event.target.value }))}
-                  placeholder="Europe/Warsaw"
-                />
-                <ConfigField
-                  id="weather-latitude"
-                  label="Latitude"
-                  value={weatherLocation.latitude}
-                  onChange={(event) => setWeatherLocation((current) => ({ ...current, latitude: event.target.value }))}
-                  placeholder="52.2297"
-                />
-                <ConfigField
-                  id="weather-longitude"
-                  label="Longitude"
-                  value={weatherLocation.longitude}
-                  onChange={(event) => setWeatherLocation((current) => ({ ...current, longitude: event.target.value }))}
-                  placeholder="21.0122"
-                />
-              </div>
-
-              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
-                <p className="text-sm text-muted-foreground">Used by the dashboard weather card on the next refresh.</p>
-                <Button onClick={saveWeatherLocation} disabled={isSavingWeather}>
-                  {isSavingWeather ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Save className="h-4 w-4" aria-hidden="true" />}
-                  Save Location
-                </Button>
-              </div>
-            </div>
-          )}
-        </div>
-      </SectionCard>
+            )}
+          </div>
+        </SectionCard>
+      ) : null}
 
       {configError ? (
         <div className="rounded-xl border border-destructive/20 bg-destructive/5 px-4 py-3 text-sm text-destructive">
@@ -594,13 +610,15 @@ export default function Settings() {
         </div>
       ) : null}
 
-      {isLoadingConfig ? (
+      {activeSection === 'integrations' && isLoadingConfig ? (
         <IntegrationSkeleton />
-      ) : (
+      ) : null}
+
+      {activeSection === 'integrations' && !isLoadingConfig ? (
         <div className="grid gap-6 xl:grid-cols-[0.95fr_1.05fr]">
           <SectionCard
             title="Fireworks AI"
-            description="API key and model for parsing Telegram messages into structured records."
+            description="The parser and query model that powers Ask Your Desk and structured capture."
             action={<StatusChip tone={config.fireworks.configured ? 'success' : 'warning'}>{config.fireworks.configured ? 'Configured' : 'Needs setup'}</StatusChip>}
           >
             <div className="space-y-4">
@@ -629,7 +647,7 @@ export default function Settings() {
 
               <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-background px-4 py-4">
                 <p className="text-sm text-muted-foreground">
-                  {config.fireworks.configured ? 'Fireworks is ready for parsing.' : 'Set the missing environment value to enable AI parsing.'}
+                  {config.fireworks.configured ? 'Fireworks is ready to answer workspace questions and parse captures.' : 'Set the missing environment value to enable AI parsing.'}
                 </p>
                 <Button onClick={() => persistConfig({ section: 'fireworks' })} disabled={isSavingFireworks}>
                   {isSavingFireworks ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Save className="h-4 w-4" aria-hidden="true" />}
@@ -641,7 +659,7 @@ export default function Settings() {
 
           <SectionCard
             title="Telegram Intake"
-            description="Bot credentials, allowed user, and webhook controls for chat intake."
+            description="The capture intake channel behind the Inbox and review flow."
             action={<StatusChip tone={config.telegram.configured ? 'success' : 'warning'}>{config.telegram.configured ? 'Configured' : 'Needs setup'}</StatusChip>}
           >
             <div className="space-y-4">
@@ -772,12 +790,64 @@ export default function Settings() {
               </div>
 
               <p className="text-sm text-muted-foreground">
-                Messages stay in preview mode until you confirm them in chat. Use webhook mode in deployed HTTPS environments and polling locally only when the webhook is removed.
+                Messages stay in preview mode until you confirm them. Use webhook mode in deployed HTTPS environments and treat this as capture infrastructure, not a user-facing product screen.
               </p>
             </div>
           </SectionCard>
         </div>
-      )}
+      ) : null}
+
+      {activeSection === 'security' ? (
+        <div className="grid gap-6 lg:grid-cols-2">
+          <SectionCard
+            title="Browser Session"
+            description="Current browser access state for this private workspace."
+            action={
+              <StatusChip tone={status === 'authenticated' ? 'success' : 'warning'}>
+                {status === 'authenticated' ? 'Authenticated' : 'Pending'}
+              </StatusChip>
+            }
+          >
+            <div className="space-y-4">
+              <div className="rounded-xl border border-border bg-background px-4 py-4">
+                <div className="flex items-center gap-2 text-sm font-medium text-foreground">
+                  <Shield className="h-4 w-4 text-primary" aria-hidden="true" />
+                  Session status
+                </div>
+                <p className="mt-2 text-sm text-muted-foreground">
+                  {session?.expiresAt
+                    ? `This browser session is active until ${new Date(session.expiresAt).toLocaleString()}.`
+                    : 'No session expiry is currently available.'}
+                </p>
+              </div>
+
+              <div className="rounded-xl border border-border bg-background px-4 py-4">
+                <div className="flex items-center gap-2 text-sm font-medium text-foreground">
+                  <LockKeyhole className="h-4 w-4 text-primary" aria-hidden="true" />
+                  Access model
+                </div>
+                <p className="mt-2 text-sm text-muted-foreground">
+                  Browser access is protected by a server-issued admin session. Keep `ADMIN_PASSWORD` and `SESSION_SECRET` managed in the backend environment.
+                </p>
+              </div>
+            </div>
+          </SectionCard>
+
+          <SectionCard
+            title="Operational Guardrails"
+            description="What should stay server-managed instead of becoming user-facing configuration."
+          >
+            <div className="space-y-4 text-sm text-muted-foreground">
+              <div className="rounded-xl border border-border bg-background px-4 py-4">
+                API keys, bot tokens, and webhook secrets should remain environment-only values. The UI should expose readiness and status, not raw secrets.
+              </div>
+              <div className="rounded-xl border border-border bg-background px-4 py-4">
+                Keep this app single-user and private. The current session model matches that scope and should not be generalized into multi-user auth without a product-level change.
+              </div>
+            </div>
+          </SectionCard>
+        </div>
+      ) : null}
     </div>
   )
 }

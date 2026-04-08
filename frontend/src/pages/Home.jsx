@@ -1,13 +1,14 @@
-import { useEffect, useState } from 'react'
+import { useMemo, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import {
+  ArrowRight,
   CheckCircle2,
-  Circle,
-  CloudSun,
   Loader2,
+  MessageSquareText,
   NotebookPen,
   Plus,
   RefreshCcw,
-  Target,
+  Sparkles,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
@@ -20,310 +21,623 @@ import {
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
+import { PageHeader } from '@/components/app/PageHeader'
+import { SectionCard } from '@/components/app/SectionCard'
 import { StatStrip } from '@/components/app/StatStrip'
-import {
-  formatDateTime,
-  formatLongDate,
-  formatNumber,
-  formatTime,
-} from '@/lib/formatters'
+import { SegmentedControl } from '@/components/app/SegmentedControl'
 import { useDashboardData } from '@/hooks/useDashboardData'
 import { useToast } from '@/components/ui/use-toast'
-import { apiFetch } from '@/lib/api'
+import { apiJsonRequest, apiRequest } from '@/lib/api'
+import { formatCurrency, formatDateTime, formatNumber, formatRelativeDate } from '@/lib/formatters'
+import { sanitizeRichHtml, stripRichText } from '@/lib/sanitize'
 
-function TaskRow({ item, onComplete }) {
-  const isOverdue =
-    item.due_date && new Date(item.due_date) < new Date() && !item.is_completed
+const CAPTURE_TYPES = [
+  { id: 'note', label: 'Note' },
+  { id: 'journal', label: 'Journal' },
+  { id: 'reminder', label: 'Reminder' },
+  { id: 'focus', label: 'Focus' },
+  { id: 'task', label: 'Task' },
+]
 
+function buildNoteTitle(kind, title, content) {
+  const trimmedTitle = String(title || '').trim()
+  if (trimmedTitle) return trimmedTitle
+
+  const firstLine = String(content || '')
+    .trim()
+    .split(/\n+/)[0]
+    .replace(/\s+/g, ' ')
+    .slice(0, 80)
+
+  if (firstLine) return firstLine
+  return kind === 'journal' ? 'Journal entry' : `Quick note · ${formatDateTime(new Date())}`
+}
+
+function TaskItem({ task, onComplete }) {
   return (
-    <div className="flex items-start gap-3 px-1 py-3 transition-colors hover:bg-muted/20">
+    <div className="flex items-start gap-3 rounded-xl border border-border/60 bg-background/70 px-4 py-3">
       <button
         type="button"
-        onClick={() => onComplete(item.id)}
-        className={`mt-0.5 shrink-0 rounded-full p-0.5 transition-colors ${isOverdue ? 'text-destructive hover:text-destructive/80' : 'text-primary hover:text-primary/80'}`}
-        aria-label={`Mark "${item.content}" complete`}
+        onClick={() => onComplete(task.id)}
+        className="mt-0.5 rounded-full p-0.5 text-primary transition-colors hover:text-primary/80"
+        aria-label={`Mark "${task.content}" complete`}
       >
         <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
       </button>
       <div className="min-w-0 flex-1">
-        <p className={`text-sm font-medium leading-snug text-foreground ${isOverdue ? 'text-destructive' : ''}`}>
-          {item.content}
+        <p className="text-sm font-semibold text-foreground">{task.content}</p>
+        <p className="mt-1 text-xs text-muted-foreground">
+          {task.type === 'focus' ? 'Focus item' : task.type === 'reminder' ? 'Reminder' : 'Task'}
+          {task.due_date ? ` · ${formatRelativeDate(task.due_date)}` : ''}
         </p>
-        {item.due_date ? (
-          <p className={`mt-0.5 text-xs ${isOverdue ? 'font-medium text-destructive/80' : 'text-muted-foreground'}`}>
-            Due {formatDateTime(item.due_date)}
-          </p>
-        ) : null}
       </div>
     </div>
   )
 }
 
-function TaskGroup({ title, items, emptyLabel, actionLabel, onCreate, onComplete }) {
+function PrioritySection({ title, items, emptyLabel, onComplete }) {
   return (
-    <section className="space-y-3">
-      <div className="flex items-center justify-between gap-4 border-b border-border/60 pb-2">
-        <div className="flex items-baseline gap-2">
-          <h2 className="text-sm font-semibold uppercase tracking-[0.12em] text-muted-foreground">{title}</h2>
-          <span className="text-xs text-muted-foreground">{items.length}</span>
-        </div>
-        <Button variant="ghost" size="sm" className="h-7 text-xs" onClick={onCreate}>
-          <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-          {actionLabel}
-        </Button>
+    <div className="space-y-3">
+      <div className="flex items-center justify-between gap-3">
+        <p className="text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground">{title}</p>
+        <span className="text-xs text-muted-foreground">{items.length}</span>
       </div>
-
       {items.length ? (
-        <div className="divide-y divide-border/50">
-          {items.map((item) => (
-            <TaskRow key={item.id} item={item} onComplete={onComplete} />
+        <div className="space-y-3">
+          {items.map((task) => (
+            <TaskItem key={task.id} task={task} onComplete={onComplete} />
           ))}
         </div>
       ) : (
-        <div className="rounded-lg border border-dashed border-border/60 px-4 py-5 text-center">
-          <p className="text-sm text-muted-foreground">{emptyLabel}</p>
+        <div className="rounded-xl border border-dashed border-border/60 px-4 py-5 text-sm text-muted-foreground">
+          {emptyLabel}
         </div>
       )}
-    </section>
+    </div>
+  )
+}
+
+function RecentNoteCard({ note }) {
+  const preview = stripRichText(note.content || '').trim()
+
+  return (
+    <article className="rounded-2xl border border-border/60 bg-background/80 px-4 py-4">
+      <div className="flex items-center justify-between gap-3">
+        <h3 className="truncate text-sm font-semibold text-foreground">{note.title}</h3>
+        <span className="text-[11px] uppercase tracking-[0.12em] text-muted-foreground">
+          {note.kind === 'journal' ? 'Journal' : 'Note'}
+        </span>
+      </div>
+      <p className="mt-1 text-xs text-muted-foreground">{formatDateTime(note.updated_at || note.created_at)}</p>
+      <p className="mt-3 line-clamp-3 text-sm text-muted-foreground">
+        {preview || 'No preview available.'}
+      </p>
+    </article>
+  )
+}
+
+function UniversalCaptureDialog({
+  open,
+  onOpenChange,
+  initialContent,
+  onSave,
+  isSaving,
+}) {
+  const [captureType, setCaptureType] = useState('note')
+  const [title, setTitle] = useState('')
+  const [content, setContent] = useState(initialContent || '')
+  const [dueDate, setDueDate] = useState('')
+
+  const resetForm = () => {
+    setCaptureType('note')
+    setTitle('')
+    setContent('')
+    setDueDate('')
+  }
+
+  const handleOpenChange = (nextOpen) => {
+    if (!nextOpen) {
+      resetForm()
+    } else if (initialContent) {
+      setContent(initialContent)
+    }
+    onOpenChange(nextOpen)
+  }
+
+  const showTitle = captureType === 'note' || captureType === 'journal'
+  const showDueDate = captureType === 'reminder' || captureType === 'task'
+
+  return (
+    <Dialog open={open} onOpenChange={handleOpenChange}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Universal Capture</DialogTitle>
+          <DialogDescription>
+            Capture a note, journal entry, reminder, or task without switching screens.
+          </DialogDescription>
+        </DialogHeader>
+
+        <div className="space-y-4">
+          <SegmentedControl items={CAPTURE_TYPES} value={captureType} onChange={setCaptureType} className="w-full" />
+
+          {showTitle ? (
+            <div className="space-y-2">
+              <Input
+                value={title}
+                onChange={(event) => setTitle(event.target.value)}
+                placeholder={captureType === 'journal' ? 'Journal title' : 'Note title'}
+              />
+            </div>
+          ) : null}
+
+          <div className="space-y-2">
+            <Textarea
+              value={content}
+              onChange={(event) => setContent(event.target.value)}
+              placeholder="Capture the thought, reminder, or task here…"
+              className="min-h-[180px]"
+            />
+          </div>
+
+          {showDueDate ? (
+            <div className="space-y-2">
+              <Input
+                type="date"
+                value={dueDate}
+                onChange={(event) => setDueDate(event.target.value)}
+              />
+            </div>
+          ) : null}
+        </div>
+
+        <DialogFooter>
+          <Button type="button" variant="outline" onClick={() => handleOpenChange(false)}>
+            Cancel
+          </Button>
+          <Button
+            type="button"
+            disabled={isSaving || !content.trim()}
+            onClick={async () => {
+              const payload = {
+                captureType,
+                title,
+                content,
+                dueDate,
+              }
+              const success = await onSave(payload)
+              if (success) {
+                resetForm()
+                onOpenChange(false)
+              }
+            }}
+          >
+            {isSaving ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Plus className="h-4 w-4" aria-hidden="true" />}
+            Save Capture
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+function AskDeskDialog({ open, onOpenChange, onAsk, isAsking, answer, question, setQuestion }) {
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Ask Your Desk</DialogTitle>
+          <DialogDescription>
+            Ask about reminders, notes, workouts, meals, or spending using your current workspace data.
+          </DialogDescription>
+        </DialogHeader>
+
+        <div className="space-y-4">
+          <Textarea
+            value={question}
+            onChange={(event) => setQuestion(event.target.value)}
+            placeholder="What did I spend this week?"
+            className="min-h-[120px]"
+          />
+
+          {answer ? (
+            <div className="rounded-2xl border border-border/60 bg-muted/30 px-4 py-4">
+              <p className="text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground">Answer</p>
+              <p className="mt-2 whitespace-pre-wrap text-sm text-foreground">{answer}</p>
+            </div>
+          ) : null}
+        </div>
+
+        <DialogFooter>
+          <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+            Close
+          </Button>
+          <Button type="button" disabled={isAsking || !question.trim()} onClick={onAsk}>
+            {isAsking ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Sparkles className="h-4 w-4" aria-hidden="true" />}
+            Ask
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   )
 }
 
 export default function Home() {
-  const [currentTime, setCurrentTime] = useState(new Date())
-  const [quickTitle, setQuickTitle] = useState('')
-  const [quickThought, setQuickThought] = useState('')
-  const [isSavingNote, setIsSavingNote] = useState(false)
-  const [isTaskDialogOpen, setIsTaskDialogOpen] = useState(false)
-  const [taskType, setTaskType] = useState('reminder')
-  const [newTaskContent, setNewTaskContent] = useState('')
-  const [isSubmittingTask, setIsSubmittingTask] = useState(false)
+  const navigate = useNavigate()
   const { toast } = useToast()
-  const { reminders, focusItems, vitality, weather, quote, isLoading, error, refresh } =
-    useDashboardData()
+  const {
+    prioritySections,
+    recentNotes,
+    dailyNote,
+    inbox,
+    signals,
+    isLoading,
+    error,
+    refresh,
+  } = useDashboardData()
 
-  useEffect(() => {
-    const timer = window.setInterval(() => setCurrentTime(new Date()), 60000)
-    return () => window.clearInterval(timer)
-  }, [])
+  const [captureOpen, setCaptureOpen] = useState(false)
+  const [captureSeed, setCaptureSeed] = useState('')
+  const [captureDraft, setCaptureDraft] = useState('')
+  const [isSavingCapture, setIsSavingCapture] = useState(false)
+  const [askOpen, setAskOpen] = useState(false)
+  const [askQuestion, setAskQuestion] = useState('')
+  const [askAnswer, setAskAnswer] = useState('')
+  const [isAsking, setIsAsking] = useState(false)
+  const [busyIngestionId, setBusyIngestionId] = useState(null)
 
-  const openTaskDialog = (type) => {
-    setTaskType(type)
-    setNewTaskContent('')
-    setIsTaskDialogOpen(true)
-  }
+  const summaryItems = useMemo(
+    () => [
+      {
+        label: 'Now',
+        value: formatNumber(prioritySections.now.length),
+        sub: 'priority items',
+      },
+      {
+        label: 'Later',
+        value: formatNumber(prioritySections.later.length),
+        sub: 'remaining tasks',
+      },
+      {
+        label: 'Inbox',
+        value: formatNumber(signals.inboxPending),
+        sub: 'pending captures',
+      },
+      {
+        label: 'Spend',
+        value: formatCurrency(signals.spendThisWeek),
+        sub: `${formatNumber(signals.expenseCount)} expense logs`,
+      },
+    ],
+    [prioritySections.later.length, prioritySections.now.length, signals.expenseCount, signals.inboxPending, signals.spendThisWeek],
+  )
 
-  const handleCompleteTask = async (id) => {
+  const handleCompleteTask = async (taskId) => {
     try {
-      const response = await apiFetch(`/api/tasks/${id}/toggle`, { method: 'PUT' })
-      if (!response.ok) throw new Error('Unable to update task')
+      await apiRequest(`/api/tasks/${taskId}/toggle`, { method: 'PUT' }, 'Failed to update task')
+      toast.success('Task updated')
       await refresh()
     } catch (taskError) {
       toast.error('Task update failed', taskError.message)
     }
   }
 
-  const handleCreateTask = async (event) => {
-    event.preventDefault()
-    if (!newTaskContent.trim()) return
-
-    setIsSubmittingTask(true)
+  const handleSaveCapture = async ({ captureType, title, content, dueDate }) => {
     try {
-      const response = await apiFetch('/api/tasks', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          content: newTaskContent,
-          type: taskType,
-          due_date: null,
-        }),
-      })
-      if (!response.ok) throw new Error('Unable to create task')
+      setIsSavingCapture(true)
 
-      setIsTaskDialogOpen(false)
-      setNewTaskContent('')
-      toast.success(taskType === 'reminder' ? 'Reminder created' : 'Focus item created')
+      if (captureType === 'note' || captureType === 'journal') {
+        await apiJsonRequest(
+          '/api/notes',
+          {
+            method: 'POST',
+            body: {
+              title: buildNoteTitle(captureType, title, content),
+              content: sanitizeRichHtml(content),
+              kind: captureType,
+            },
+          },
+          'Failed to save note',
+        )
+      } else {
+        const taskType =
+          captureType === 'reminder'
+            ? 'reminder'
+            : captureType === 'focus'
+              ? 'focus'
+              : 'general'
+
+        await apiJsonRequest(
+          '/api/tasks',
+          {
+            method: 'POST',
+            body: {
+              content: content.trim(),
+              type: taskType,
+              due_date: dueDate || null,
+            },
+          },
+          'Failed to save task',
+        )
+      }
+
+      setCaptureDraft('')
+      setCaptureSeed('')
+      toast.success('Capture saved')
       await refresh()
-    } catch (taskError) {
-      toast.error('Task creation failed', taskError.message)
+      return true
+    } catch (captureError) {
+      toast.error('Capture failed', captureError.message)
+      return false
     } finally {
-      setIsSubmittingTask(false)
+      setIsSavingCapture(false)
     }
   }
 
-  const handleSaveQuickThought = async () => {
-    if (!quickThought.trim()) return
-
-    setIsSavingNote(true)
+  const handleAskDesk = async () => {
     try {
-      const title = quickTitle.trim() || `Quick note · ${formatDateTime(new Date())}`
-      const response = await apiFetch('/api/notes', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ title, content: quickThought }),
-      })
-      if (!response.ok) throw new Error('Unable to save note')
-
-      setQuickTitle('')
-      setQuickThought('')
-      toast.success('Note saved')
-    } catch (noteError) {
-      toast.error('Note save failed', noteError.message)
+      setIsAsking(true)
+      setAskAnswer('')
+      const data = await apiJsonRequest(
+        '/api/dashboard/ask',
+        {
+          method: 'POST',
+          body: {
+            question: askQuestion,
+          },
+        },
+        'Failed to ask your desk',
+      )
+      setAskAnswer(data.reply || 'No answer returned.')
+    } catch (askError) {
+      toast.error('Desk query failed', askError.message)
     } finally {
-      setIsSavingNote(false)
+      setIsAsking(false)
     }
   }
 
-  const summaryItems = [
-    {
-      label: formatLongDate(currentTime),
-      value: formatTime(currentTime),
-      sub: weather.temp !== '—' ? `${weather.temp} · ${weather.condition}` : undefined,
-    },
-    { label: 'Reminders', value: formatNumber(reminders.length), sub: 'open' },
-    { label: 'Focus', value: formatNumber(focusItems.length), sub: 'active' },
-    { label: 'Movement', value: `${vitality.goalPercent}%`, sub: `${formatNumber(vitality.steps)} steps` },
-  ]
+  const handleConfirmIngestion = async (ingestionId) => {
+    try {
+      setBusyIngestionId(ingestionId)
+      await apiJsonRequest(`/api/inbox/${ingestionId}/confirm`, { method: 'POST' }, 'Failed to confirm capture')
+      toast.success('Capture applied')
+      await refresh()
+    } catch (ingestionError) {
+      toast.error('Apply failed', ingestionError.message)
+    } finally {
+      setBusyIngestionId(null)
+    }
+  }
+
+  if (isLoading) {
+    return (
+      <div className="flex min-h-[40vh] items-center justify-center">
+        <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+      </div>
+    )
+  }
 
   return (
     <div className="space-y-6">
-      {/* Hero */}
-      <section className="space-y-4">
-        <div className="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
-          <div className="min-w-0 space-y-1">
-            <h1 className="font-display text-3xl font-semibold tracking-tight text-foreground md:text-4xl">
-              Today
-            </h1>
-            <p className="text-sm text-muted-foreground">
-              {focusItems[0]?.content
-                ? `Focus: ${focusItems[0].content}`
-                : 'Your reminders, focus items, and quick capture in one place.'}
-            </p>
-          </div>
-          <div className="flex items-center gap-2">
-            <Button size="sm" onClick={() => openTaskDialog('focus')}>
-              <Target className="h-3.5 w-3.5" aria-hidden="true" />
-              Focus
+      <PageHeader
+        title="Today"
+        description={prioritySections.now[0]?.content ? `Main focus: ${prioritySections.now[0].content}` : 'Capture quickly, decide clearly, and keep the week moving.'}
+        actions={
+          <>
+            <Button
+              onClick={() => {
+                setCaptureSeed(captureDraft)
+                setCaptureOpen(true)
+              }}
+            >
+              <Plus className="h-4 w-4" aria-hidden="true" />
+              Universal Capture
             </Button>
-            <Button variant="outline" size="sm" onClick={() => openTaskDialog('reminder')}>
-              <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-              Reminder
+            <Button variant="outline" onClick={() => setAskOpen(true)}>
+              <MessageSquareText className="h-4 w-4" aria-hidden="true" />
+              Ask Your Desk
             </Button>
-            <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => refresh()} disabled={isLoading} aria-label="Refresh">
-              <RefreshCcw className={`h-3.5 w-3.5 ${isLoading ? 'animate-spin' : ''}`} aria-hidden="true" />
+            <Button variant="outline" onClick={() => navigate('/review')}>
+              <NotebookPen className="h-4 w-4" aria-hidden="true" />
+              Review Week
             </Button>
-          </div>
-        </div>
+            <Button variant="ghost" size="icon" onClick={() => refresh()} aria-label="Refresh today">
+              <RefreshCcw className="h-4 w-4" aria-hidden="true" />
+            </Button>
+          </>
+        }
+      />
 
-        <StatStrip items={summaryItems} />
-      </section>
+      <StatStrip items={summaryItems} />
 
       {error ? (
-        <div className="rounded-lg border-l-2 border-destructive bg-destructive/5 px-4 py-2.5 text-sm text-destructive">
-          Some dashboard data could not be loaded. Live values may be stale.
+        <div className="rounded-xl border border-destructive/20 bg-destructive/5 px-4 py-3 text-sm text-destructive">
+          Some Today data could not be loaded. Signals may be incomplete.
         </div>
       ) : null}
 
-      {/* Main grid: tasks + capture */}
-      <div className="grid gap-6 xl:grid-cols-[minmax(0,1.7fr)_minmax(300px,0.8fr)]">
-        <div className="space-y-6">
-          <div className="grid gap-6 lg:grid-cols-2">
-            <TaskGroup
-              title="Reminders"
-              items={reminders}
-              emptyLabel="All clear — no open reminders."
-              actionLabel="Add"
-              onCreate={() => openTaskDialog('reminder')}
+      <div className="grid gap-6 xl:grid-cols-[1.15fr_0.85fr]">
+        <SectionCard
+          title="Priority Stack"
+          description="One task surface, split by what needs action now versus what can wait."
+        >
+          <div className="space-y-5">
+            <PrioritySection
+              title="Now"
+              items={prioritySections.now}
+              emptyLabel="Nothing urgent is competing for attention."
               onComplete={handleCompleteTask}
             />
-            <TaskGroup
-              title="Focus"
-              items={focusItems}
-              emptyLabel="No focus items set for today."
-              actionLabel="Add"
-              onCreate={() => openTaskDialog('focus')}
+            <PrioritySection
+              title="Later"
+              items={prioritySections.later}
+              emptyLabel="No backlog items are waiting right now."
+              onComplete={handleCompleteTask}
+            />
+            <PrioritySection
+              title="Done"
+              items={prioritySections.done}
+              emptyLabel="Nothing in the recent set is marked done yet."
               onComplete={handleCompleteTask}
             />
           </div>
-        </div>
+        </SectionCard>
 
-        <aside className="space-y-3 xl:border-l xl:border-border/60 xl:pl-6">
-          <p className="text-xs font-medium uppercase tracking-[0.12em] text-muted-foreground">
-            Quick Capture
-          </p>
-          <Input
-            name="quick_title"
-            value={quickTitle}
-            onChange={(event) => setQuickTitle(event.target.value)}
-            placeholder="Title (optional)"
-            className="text-sm"
-          />
-          <Textarea
-            name="quick_thought"
-            value={quickThought}
-            onChange={(event) => setQuickThought(event.target.value)}
-            placeholder="Drop a note, decision, or thought…"
-            className="min-h-[160px] resize-none border-border bg-background text-sm"
-          />
-          <div className="flex items-center justify-between gap-2">
-            <p className="text-xs text-muted-foreground">Saved to Notes.</p>
-            <Button
-              size="sm"
-              onClick={handleSaveQuickThought}
-              disabled={isSavingNote || !quickThought.trim()}
-            >
-              {isSavingNote ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-              ) : (
-                <NotebookPen className="h-3.5 w-3.5" aria-hidden="true" />
-              )}
-              Save
-            </Button>
-          </div>
-        </aside>
+        <div className="space-y-6">
+          <SectionCard
+            title="Daily Note"
+            description="Jot the thought first, then route it through the shared capture flow."
+          >
+            <div className="space-y-4">
+              <Textarea
+                value={captureDraft}
+                onChange={(event) => setCaptureDraft(event.target.value)}
+                placeholder="Drop a note, decision, reminder, or next action…"
+                className="min-h-[180px] resize-none"
+              />
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <p className="text-xs text-muted-foreground">This opens the same shared capture flow for notes, journals, reminders, and tasks.</p>
+                <Button
+                  onClick={() => {
+                    setCaptureSeed(captureDraft)
+                    setCaptureOpen(true)
+                  }}
+                  disabled={!captureDraft.trim()}
+                >
+                  <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                  Route Capture
+                </Button>
+              </div>
+
+              <div className="rounded-xl border border-border/60 bg-muted/20 px-4 py-4">
+                <p className="text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground">Latest note</p>
+                {dailyNote ? (
+                  <>
+                    <p className="mt-2 text-sm font-semibold text-foreground">{dailyNote.title}</p>
+                    <p className="mt-1 text-xs text-muted-foreground">{formatDateTime(dailyNote.updated_at || dailyNote.created_at)}</p>
+                    <p className="mt-3 line-clamp-3 text-sm text-muted-foreground">
+                      {stripRichText(dailyNote.content || '').trim() || 'No preview available.'}
+                    </p>
+                  </>
+                ) : (
+                  <p className="mt-2 text-sm text-muted-foreground">No notes or journal entries are available yet.</p>
+                )}
+              </div>
+            </div>
+          </SectionCard>
+
+          <SectionCard
+            title="Inbox / Needs Triage"
+            description="Pending captures waiting to be confirmed, edited, or cancelled."
+            action={
+              <Button variant="ghost" size="sm" onClick={() => navigate('/inbox')}>
+                Open Inbox
+              </Button>
+            }
+          >
+            {inbox.pending.length ? (
+              <div className="space-y-3">
+                {inbox.pending.slice(0, 3).map((ingestion) => (
+                  <div key={ingestion.id} className="rounded-xl border border-border/60 bg-background/70 px-4 py-3">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0 flex-1">
+                        <p className="text-sm font-semibold text-foreground">{ingestion.raw_text}</p>
+                        <p className="mt-1 text-xs text-muted-foreground">
+                          {ingestion.provider} · {formatDateTime(ingestion.created_at)}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => navigate('/inbox')}
+                        >
+                          Review
+                        </Button>
+                        <Button
+                          size="sm"
+                          onClick={() => handleConfirmIngestion(ingestion.id)}
+                          disabled={busyIngestionId === ingestion.id}
+                        >
+                          {busyIngestionId === ingestion.id ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : null}
+                          Confirm
+                        </Button>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="text-sm text-muted-foreground">No pending captures are waiting for review.</p>
+            )}
+          </SectionCard>
+
+          <SectionCard
+            title="Signals"
+            description="Supporting logs that help you review the week without taking over the product."
+          >
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="rounded-xl border border-border/60 bg-background/70 px-4 py-4">
+                <p className="text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground">Spend This Week</p>
+                <p className="mt-2 text-lg font-semibold text-foreground">{formatCurrency(signals.spendThisWeek)}</p>
+                <p className="mt-1 text-sm text-muted-foreground">{formatNumber(signals.expenseCount)} expense logs</p>
+              </div>
+              <div className="rounded-xl border border-border/60 bg-background/70 px-4 py-4">
+                <p className="text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground">Workouts</p>
+                <p className="mt-2 text-lg font-semibold text-foreground">{formatNumber(signals.workoutCount)}</p>
+                <p className="mt-1 text-sm text-muted-foreground">{formatNumber(signals.workoutMinutes)} minutes this week</p>
+              </div>
+              <div className="rounded-xl border border-border/60 bg-background/70 px-4 py-4">
+                <p className="text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground">Meals Planned</p>
+                <p className="mt-2 text-lg font-semibold text-foreground">{formatNumber(signals.plannedMeals)}</p>
+                <p className="mt-1 text-sm text-muted-foreground">Upcoming seven days</p>
+              </div>
+              <div className="rounded-xl border border-border/60 bg-background/70 px-4 py-4">
+                <p className="text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground">Inbox Pending</p>
+                <p className="mt-2 text-lg font-semibold text-foreground">{formatNumber(signals.inboxPending)}</p>
+                <p className="mt-1 text-sm text-muted-foreground">Triaged from Telegram and capture flows</p>
+              </div>
+            </div>
+          </SectionCard>
+        </div>
       </div>
 
-      {/* Quote — compact footer */}
-      {quote.text ? (
-        <footer className="border-t border-border/60 pt-4">
-          <blockquote className="text-center text-sm italic text-muted-foreground">
-            "{quote.text}"
-            <span className="ml-1 not-italic">— {quote.author}</span>
-          </blockquote>
-        </footer>
-      ) : null}
+      <SectionCard
+        title="Recent Notes / Journal"
+        description="The latest captures worth returning to without digging through a separate app."
+        action={
+          <Button variant="ghost" size="sm" onClick={() => navigate('/notes')}>
+            Open Notes
+          </Button>
+        }
+      >
+        {recentNotes.length ? (
+          <div className="grid gap-4 lg:grid-cols-2 xl:grid-cols-3">
+            {recentNotes.map((note) => (
+              <RecentNoteCard key={note.id} note={note} />
+            ))}
+          </div>
+        ) : (
+          <p className="text-sm text-muted-foreground">Nothing has been captured yet.</p>
+        )}
+      </SectionCard>
 
-      {/* Task dialog */}
-      <Dialog open={isTaskDialogOpen} onOpenChange={setIsTaskDialogOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>
-              {taskType === 'reminder' ? 'New Reminder' : 'New Focus Item'}
-            </DialogTitle>
-            <DialogDescription>
-              A short line that stays easy to scan.
-            </DialogDescription>
-          </DialogHeader>
-          <form onSubmit={handleCreateTask} className="space-y-4">
-            <Input
-              id="task-content"
-              name="task_content"
-              value={newTaskContent}
-              onChange={(event) => setNewTaskContent(event.target.value)}
-              placeholder={taskType === 'reminder' ? 'Pay electricity bill' : 'Finish finance review'}
-              autoFocus
-            />
-            <DialogFooter>
-              <Button type="button" variant="outline" onClick={() => setIsTaskDialogOpen(false)}>
-                Cancel
-              </Button>
-              <Button type="submit" disabled={isSubmittingTask || !newTaskContent.trim()}>
-                {isSubmittingTask ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Circle className="h-4 w-4" aria-hidden="true" />}
-                Create
-              </Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
+      <UniversalCaptureDialog
+        open={captureOpen}
+        onOpenChange={setCaptureOpen}
+        initialContent={captureSeed}
+        onSave={handleSaveCapture}
+        isSaving={isSavingCapture}
+      />
+
+      <AskDeskDialog
+        open={askOpen}
+        onOpenChange={setAskOpen}
+        onAsk={handleAskDesk}
+        isAsking={isAsking}
+        answer={askAnswer}
+        question={askQuestion}
+        setQuestion={setAskQuestion}
+      />
     </div>
   )
 }

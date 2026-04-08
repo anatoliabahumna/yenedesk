@@ -1,53 +1,46 @@
 import {
-  Cpu,
-  Dumbbell,
   FileText,
+  Inbox,
   LayoutDashboard,
+  NotebookPen,
   Settings,
-  UtensilsCrossed,
   Wallet,
 } from 'lucide-react'
 
 export const appRoutes = [
   {
-    title: 'Dashboard',
-    description: 'Overview of tasks, notes, and daily progress.',
+    title: 'Today',
+    description: 'What matters now, quick capture, and your daily signals.',
     path: '/',
     icon: LayoutDashboard,
   },
   {
+    title: 'Inbox',
+    description: 'Review, confirm, or cancel pending captures.',
+    path: '/inbox',
+    icon: Inbox,
+  },
+  {
     title: 'Notes',
-    description: 'Capture, search, and organize your notes.',
+    description: 'Capture notes and journals in one place.',
     path: '/notes',
     icon: FileText,
   },
   {
-    title: 'Finance',
-    description: 'Track categories, transactions, and cash flow.',
-    path: '/finance',
+    title: 'Review',
+    description: 'Look back at the week and decide what carries forward.',
+    path: '/review',
+    icon: NotebookPen,
+  },
+  {
+    title: 'Logs',
+    description: 'Money, fitness, and meals as supporting records.',
+    path: '/logs',
     icon: Wallet,
   },
   {
-    title: 'Fitness',
-    description: 'Log activity and review workout history.',
-    path: '/fitness',
-    icon: Dumbbell,
-  },
-  {
-    title: 'Meals',
-    description: 'Manage meal plans and recipe references.',
-    path: '/meals',
-    icon: UtensilsCrossed,
-  },
-  {
-    title: 'PC Builder',
-    description: 'Plan parts, purchases, and build status.',
-    path: '/pc',
-    icon: Cpu,
-  },
-  {
     title: 'Settings',
-    description: 'Adjust display preferences and workspace controls.',
+    description: 'Workspace, integrations, and security controls.',
     path: '/settings',
     icon: Settings,
   },
@@ -59,8 +52,8 @@ export function getRouteMeta(pathname) {
 
   return (
     appRoutes.find((route) => route.path === normalizedPath) ?? {
-      title: 'Workspace',
-      description: 'Manage your personal operating system.',
+      title: 'Today',
+      description: 'Capture, decide, and review from one private system.',
       path: normalizedPath,
       icon: LayoutDashboard,
     }

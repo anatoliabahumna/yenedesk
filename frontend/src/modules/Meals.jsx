@@ -18,7 +18,7 @@ const VIEWS = [
   { id: 'recipes', label: 'Recipes', icon: BookOpen },
 ]
 
-export default function Meals() {
+export default function Meals({ embedded = false } = {}) {
   const { toast } = useToast()
   const { recipes, mealPlans, isLoading, saveRecipe, savePlan, deleteRecipe, deletePlan } = useMealsData(toast)
 
@@ -245,11 +245,15 @@ export default function Meals() {
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        title="Meals"
-        description="Plan meals and maintain a reusable recipe library."
-        actions={<SegmentedControl items={VIEWS} value={view} onChange={setView} />}
-      />
+      {embedded ? null : (
+        <PageHeader
+          title="Meals"
+          description="Plan meals and maintain a reusable recipe library."
+          actions={<SegmentedControl items={VIEWS} value={view} onChange={setView} />}
+        />
+      )}
+
+      {embedded ? <SegmentedControl items={VIEWS} value={view} onChange={setView} /> : null}
 
       {view === 'plans' ? (
         <MealPlanList

@@ -1,8 +1,17 @@
 import { fireEvent, screen, waitFor } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
-import Settings from './Settings'
 import { renderWithProviders } from '@/test/test-utils'
 import { mockJsonResponse } from '@/test/http'
+
+vi.mock('@/components/AuthProvider', () => ({
+  useAuth: () => ({
+    session: { authenticated: true, expiresAt: '2026-04-06T10:00:00.000Z' },
+    status: 'authenticated',
+    isAuthenticated: true,
+  }),
+}))
+
+import Settings from './Settings'
 
 function createConfigResponse(overrides = {}) {
   return {
@@ -46,6 +55,15 @@ describe('Settings', () => {
         return mockJsonResponse(createConfigResponse())
       }
 
+      if (url === '/api/dashboard/weather-location' && (!options.method || options.method === 'GET')) {
+        return mockJsonResponse({
+          location: 'Warsaw, PL',
+          latitude: 52.2297,
+          longitude: 21.0122,
+          timezone: 'Europe/Warsaw',
+        })
+      }
+
       if (url === '/api/integrations/telegram/webhook') {
         return mockJsonResponse({ webhookInfo: { url: 'https://api.telegram.org/bot' } })
       }
@@ -64,6 +82,7 @@ describe('Settings', () => {
 
     renderWithProviders(<Settings />)
 
+    fireEvent.click(await screen.findByRole('tab', { name: 'Integrations' }))
     await screen.findByText('Fireworks AI')
 
     expect(screen.getByLabelText('API Key')).toHaveValue('')
@@ -89,6 +108,15 @@ describe('Settings', () => {
         return mockJsonResponse(createConfigResponse())
       }
 
+      if (url === '/api/dashboard/weather-location' && (!options.method || options.method === 'GET')) {
+        return mockJsonResponse({
+          location: 'Warsaw, PL',
+          latitude: 52.2297,
+          longitude: 21.0122,
+          timezone: 'Europe/Warsaw',
+        })
+      }
+
       if (url === '/api/integrations/telegram/webhook') {
         return mockJsonResponse({ webhookInfo: { url: 'https://api.telegram.org/bot' } })
       }
@@ -98,6 +126,7 @@ describe('Settings', () => {
 
     renderWithProviders(<Settings />)
 
+    fireEvent.click(await screen.findByRole('tab', { name: 'Integrations' }))
     await screen.findByText('Fireworks AI')
 
     expect(screen.getByLabelText('API Key')).toBeDisabled()

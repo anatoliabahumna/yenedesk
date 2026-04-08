@@ -35,6 +35,28 @@ function getIngestionByProviderMessage({ provider, providerChatId, providerMessa
   return mapIngestion(row);
 }
 
+function listIngestions({ statuses = [], limit = 20 } = {}) {
+  const normalizedLimit = Math.max(1, Math.min(Number(limit) || 20, 100));
+  const normalizedStatuses = Array.isArray(statuses)
+    ? statuses.filter(Boolean).map((status) => String(status).trim())
+    : [];
+
+  let query = 'SELECT * FROM message_ingestions';
+  const params = [];
+
+  if (normalizedStatuses.length) {
+    const placeholders = normalizedStatuses.map(() => '?').join(', ');
+    query += ` WHERE status IN (${placeholders})`;
+    params.push(...normalizedStatuses);
+  }
+
+  query += ' ORDER BY created_at DESC, id DESC LIMIT ?';
+  params.push(normalizedLimit);
+
+  const rows = db.prepare(query).all(...params);
+  return rows.map(mapIngestion);
+}
+
 function createIngestion({
   provider,
   providerUserId,
@@ -137,6 +159,15 @@ function markIngestionStatus(id, status, errorMessage = undefined) {
 function isExpired(ingestion) {
   if (!ingestion?.expires_at) return false;
   return new Date(ingestion.expires_at).getTime() < Date.now();
+}
+
+function replaceDraftActions(id, draftActions) {
+  db.prepare('UPDATE message_ingestions SET draft_actions_json = ? WHERE id = ?').run(
+    JSON.stringify(draftActions || []),
+    id,
+  );
+
+  return getIngestionById(id);
 }
 
 // ---------------------------------------------------------------------------
@@ -301,7 +332,9 @@ module.exports = {
   getIngestionById,
   getIngestionByProviderMessage,
   isExpired,
+  listIngestions,
   markIngestionStatus,
+  replaceDraftActions,
   safeJsonParse,
   setPreviewMessageId,
   updateIngestionFields,

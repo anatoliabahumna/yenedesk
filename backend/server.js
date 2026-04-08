@@ -62,6 +62,7 @@ app.use('/api/pc', require('./routes/pc'));
 app.use('/api/tasks', require('./routes/tasks'));
 app.use('/api/dashboard', require('./routes/dashboard'));
 app.use('/api/integrations', require('./routes/integrations'));
+app.use('/api/inbox', require('./routes/inbox'));
 
 // Health check
 app.get('/api/health', (req, res) => {

@@ -104,7 +104,7 @@ export function Sidebar({ isOpen, setIsOpen, isMobile }) {
           </div>
           {!collapsed || isMobile ? (
             <div className="flex-1 overflow-hidden">
-              <p className="truncate text-xs font-medium text-muted-foreground">Local workspace</p>
+              <p className="truncate text-xs font-medium text-muted-foreground">Capture • Decide • Review</p>
             </div>
           ) : null}
         </div>

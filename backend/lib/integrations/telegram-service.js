@@ -514,6 +514,7 @@ module.exports = {
   formatPreviewMessage,
   handleTelegramUpdate,
   isAuthorizedUser,
+  normalizeQueryPayloadForMessage,
   normalizeToDraftActions,
   parseCallbackData,
 };

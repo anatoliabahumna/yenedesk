@@ -1,5 +1,13 @@
 const express = require('express');
+const { asyncRoute } = require('../lib/http-errors');
 const { getSavedSetting, saveSettings } = require('../lib/settings-store');
+const {
+  answerWorkspaceQueryWithFireworks,
+  parseMessageWithFireworks,
+} = require('../lib/integrations/fireworks');
+const { executeQuery } = require('../lib/integrations/query-executor');
+const { formatNaturalQueryFallback } = require('../lib/integrations/response-formatter');
+const { normalizeQueryPayloadForMessage } = require('../lib/integrations/telegram-service');
 
 const router = express.Router();
 
@@ -203,5 +211,50 @@ router.put('/weather-location', (req, res) => {
 
   return res.json(nextLocation);
 });
+
+router.post('/ask', asyncRoute(async (req, res) => {
+  const question = String(req.body?.question || '').trim();
+
+  if (!question) {
+    return res.status(400).json({ error: 'question is required' });
+  }
+
+  const parseResult = await parseMessageWithFireworks(question);
+
+  res.set('Cache-Control', 'no-store');
+
+  if (parseResult.isQuery) {
+    const queryPayload = normalizeQueryPayloadForMessage(question, parseResult.payload);
+    const data = executeQuery(queryPayload);
+
+    let reply;
+    try {
+      reply = await answerWorkspaceQueryWithFireworks({
+        question,
+        query: queryPayload,
+        data,
+      });
+    } catch {
+      reply = formatNaturalQueryFallback(queryPayload, data);
+    }
+
+    return res.json({
+      mode: 'query',
+      module: queryPayload.module,
+      reply,
+    });
+  }
+
+  if (parseResult.tool === null) {
+    return res.json({
+      mode: 'assistant',
+      reply: parseResult.textContent || 'I could not find an answer.',
+    });
+  }
+
+  return res.status(400).json({
+    error: 'Ask a question instead of creating a new record.',
+  });
+}));
 
 module.exports = router;
