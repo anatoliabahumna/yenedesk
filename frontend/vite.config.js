@@ -22,7 +22,7 @@ export default defineConfig({
       manifest: {
         name: 'Yene Desk',
         short_name: 'Yene Desk',
-        description: 'A calm personal workspace for notes, finance, fitness, meals, and build tracking.',
+        description: 'A calm personal workspace for notes, finance, fitness, meals, and private review.',
         theme_color: '#171c27',
         background_color: '#f8f4ec',
         display: 'standalone',

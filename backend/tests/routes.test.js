@@ -85,12 +85,22 @@ describe('route validation', () => {
     assertValidationDetail(response.body, 'body.type');
   });
 
-  it('rejects invalid pc payloads', async () => {
+  it('rejects invalid inbox payloads', async () => {
     const { request } = setupTestApp();
-    const response = await request.post('/api/pc/builds', { body: { name: '' } });
+    const response = await request.patch('/api/inbox/123', {
+      body: {
+        draft_actions: [
+          {
+            kind: 'note',
+            title: '',
+            content: '',
+          },
+        ],
+      },
+    });
 
     assert.equal(response.status, 400);
-    assertValidationDetail(response.body, 'body.name');
+    assertValidationDetail(response.body, 'body.draft_actions.0.title');
   });
 
   it('rejects invalid integrations payloads', async () => {
@@ -121,13 +131,24 @@ describe('ids, conflicts, and safe errors', () => {
 
   it('returns safe duplicate and foreign-key constraint errors', async () => {
     const { request } = setupTestApp();
+    const db = require('../database');
+    const originalPrepare = db.prepare.bind(db);
 
-    const firstBuild = await request.post('/api/pc/builds', {
-      body: { name: 'Workstation', note: '' },
-    });
-    const duplicateBuild = await request.post('/api/pc/builds', {
-      body: { name: 'Workstation', note: '' },
-    });
+    db.prepare = (sql, ...args) => {
+      if (String(sql).includes('FROM notes')) {
+        const error = new Error(
+          'UNIQUE constraint failed: message_ingestions.provider, message_ingestions.provider_chat_id, message_ingestions.provider_message_id',
+        );
+        error.code = 'SQLITE_CONSTRAINT_UNIQUE';
+        throw error;
+      }
+
+      return originalPrepare(sql, ...args);
+    };
+
+    const duplicateResponse = await request.get('/api/notes');
+    db.prepare = originalPrepare;
+
     const missingCategory = await request.post('/api/finance/transactions', {
       body: {
         category_id: 999,
@@ -137,9 +158,8 @@ describe('ids, conflicts, and safe errors', () => {
       },
     });
 
-    assert.equal(firstBuild.status, 201);
-    assert.equal(duplicateBuild.status, 409);
-    assert.deepEqual(duplicateBuild.body, { error: 'A record with that value already exists' });
+    assert.equal(duplicateResponse.status, 409);
+    assert.deepEqual(duplicateResponse.body, { error: 'A record with that value already exists' });
 
     assert.equal(missingCategory.status, 422);
     assert.deepEqual(missingCategory.body, { error: 'Referenced record does not exist' });

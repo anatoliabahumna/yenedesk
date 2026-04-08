@@ -7,7 +7,6 @@ Yene Desk is a private personal workspace for:
 - finance tracking
 - fitness logs
 - meal planning
-- PC build tracking
 - Telegram capture with Fireworks parsing
 
 ## Project Structure

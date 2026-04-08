@@ -58,7 +58,6 @@ app.use('/api/notes', require('./routes/notes'));
 app.use('/api/finance', require('./routes/finance'));
 app.use('/api/fitness', require('./routes/fitness'));
 app.use('/api/meal', require('./routes/meals'));
-app.use('/api/pc', require('./routes/pc'));
 app.use('/api/tasks', require('./routes/tasks'));
 app.use('/api/dashboard', require('./routes/dashboard'));
 app.use('/api/integrations', require('./routes/integrations'));

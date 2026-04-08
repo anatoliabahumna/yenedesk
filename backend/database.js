@@ -56,37 +56,6 @@ function initializeDatabase(db) {
   } catch (e) {
     console.warn('Migration check for fitness_workouts failed:', e?.message || e);
   }
-
-  // Lightweight migrations for multi-build support
-  try {
-    const cols = db.prepare("PRAGMA table_info('pc_parts_plan')").all();
-    const hasBuildIdParts = cols.some((c) => c.name === 'build_id');
-    if (!hasBuildIdParts) {
-      db.exec('ALTER TABLE pc_parts_plan ADD COLUMN build_id INTEGER REFERENCES pc_builds(id)');
-    }
-  } catch (e) {
-    console.warn('Migration check for pc_parts_plan failed:', e?.message || e);
-  }
-
-  try {
-    const cols2 = db.prepare("PRAGMA table_info('pc_orders')").all();
-    const hasBuildIdOrders = cols2.some((c) => c.name === 'build_id');
-    if (!hasBuildIdOrders) {
-      db.exec('ALTER TABLE pc_orders ADD COLUMN build_id INTEGER REFERENCES pc_builds(id)');
-    }
-  } catch (e) {
-    console.warn('Migration check for pc_orders failed:', e?.message || e);
-  }
-
-  // Ensure at least one default build exists
-  try {
-    const count = db.prepare('SELECT COUNT(*) as c FROM pc_builds').get().c;
-    if (count === 0) {
-      db.prepare('INSERT INTO pc_builds (name, note) VALUES (?, ?)').run('My Build', 'Default PC build');
-    }
-  } catch (e) {
-    console.warn('Default build ensure failed:', e?.message || e);
-  }
 }
 
 function createDatabase(dbFile = process.env.DATABASE_PATH || path.join(__dirname, 'database.db')) {

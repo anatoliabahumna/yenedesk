@@ -248,7 +248,7 @@ test('queryPayloadSchema defaults period to this_week', () => {
 
 test('queryPayloadSchema rejects unknown module', () => {
   const result = queryPayloadSchema.safeParse({
-    module: 'pc_builder',
+    module: 'unknown_module',
   });
 
   assert.equal(result.success, false);

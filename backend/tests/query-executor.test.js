@@ -402,7 +402,7 @@ test('executeQuery dispatches to correct module', () => {
 test('executeQuery returns error for unknown module', () => {
   const ctx = loadTestContext();
   try {
-    const result = ctx.executeQuery({ module: 'pc_builder' });
+    const result = ctx.executeQuery({ module: 'unknown_module' });
     assert.ok(result.error);
     assert.ok(result.error.includes('Unknown module'));
   } finally {

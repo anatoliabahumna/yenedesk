@@ -20,7 +20,7 @@ function mockRes() {
 describe('handleDbError', () => {
   it('returns 409 for UNIQUE constraint errors', () => {
     const { res, getStatus } = mockRes();
-    handleDbError(res, { message: 'UNIQUE constraint failed: pc_builds.name' });
+    handleDbError(res, { message: 'UNIQUE constraint failed: message_ingestions.provider, message_ingestions.provider_chat_id, message_ingestions.provider_message_id' });
     assert.equal(getStatus(), 409);
   });
 
