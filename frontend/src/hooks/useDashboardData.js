@@ -83,6 +83,19 @@ function buildPrioritySections(tasks, completedTasks) {
 
 export function useDashboardData() {
   const [state, setState] = useState({
+    context: {
+      weather: {
+        location: '',
+        temp: '—',
+        condition: 'Unavailable',
+      },
+      quote: {
+        text: '',
+        author: '',
+        source: '',
+        sourceUrl: '',
+      },
+    },
     prioritySections: { now: [], later: [], done: [] },
     recentNotes: [],
     dailyNote: null,
@@ -104,6 +117,7 @@ export function useDashboardData() {
       setState((currentState) => ({ ...currentState, isLoading: true, error: null }))
 
       const [
+        dashboardContextResult,
         openTasksResult,
         completedTasksResult,
         notesResult,
@@ -113,6 +127,7 @@ export function useDashboardData() {
         mealsResult,
       ] =
         await Promise.allSettled([
+          apiJson('/api/dashboard/context', { signal }, 'Failed to load dashboard context'),
           apiJson('/api/tasks?completed=false&limit=24', { signal }, 'Failed to load tasks'),
           apiJson('/api/tasks?completed=true&limit=12', { signal }, 'Failed to load completed tasks'),
           apiJson('/api/notes', { signal }, 'Failed to load notes'),
@@ -128,6 +143,12 @@ export function useDashboardData() {
           notesResult.status === 'rejected' ||
           inboxResult.status === 'rejected'
 
+        const context = dashboardContextResult.status === 'fulfilled'
+          ? {
+              weather: dashboardContextResult.value?.weather || currentState.context.weather,
+              quote: dashboardContextResult.value?.quote || currentState.context.quote,
+            }
+          : currentState.context
         const openTasks = openTasksResult.status === 'fulfilled' ? openTasksResult.value : []
         const completedTasks = completedTasksResult.status === 'fulfilled' ? completedTasksResult.value : []
         const notes = notesResult.status === 'fulfilled' ? notesResult.value : currentState.recentNotes
@@ -165,6 +186,7 @@ export function useDashboardData() {
         const dailyNote = recentNotes.find((note) => note.kind === 'journal') || recentNotes[0] || null
 
         return {
+          context,
           prioritySections: buildPrioritySections(openTasks, completedTasks),
           recentNotes,
           dailyNote,
