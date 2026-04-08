@@ -117,4 +117,41 @@ jobs:
             curl --fail --silent --show-error http://127.0.0.1:3010/api/health >/dev/null
             curl --fail --silent --show-error http://127.0.0.1:8080 >/dev/null
             curl --fail --silent --show-error -H "Host: bot.yenedesk.com" http://127.0.0.1/api/health >/dev/null
+
+            set -a
+            . /opt/yenedesk/backend/.env
+            set +a
+
+            required_vars=(
+              ADMIN_PASSWORD
+              SESSION_SECRET
+              FIREWORKS_API_KEY
+              FIREWORKS_MODEL
+              TELEGRAM_BOT_TOKEN
+              TELEGRAM_ALLOWED_USER_ID
+              TELEGRAM_WEBHOOK_SECRET
+              APP_BASE_URL
+            )
+
+            for var in "${required_vars[@]}"; do
+              if [ -z "${!var:-}" ]; then
+                echo "Missing required env: $var" >&2
+                exit 1
+              fi
+            done
+
+            auth_login_json="$(mktemp)"
+            curl --fail --silent --show-error \
+              -H "Content-Type: application/json" \
+              --data "{\"password\":\"$ADMIN_PASSWORD\"}" \
+              http://127.0.0.1:3010/api/auth/login > "$auth_login_json"
+
+            node -e "const fs=require('fs'); const data=JSON.parse(fs.readFileSync(process.argv[1],'utf8')); if (!data.authenticated) { console.error('Browser auth login failed'); process.exit(1); }" "$auth_login_json"
+
+            auth_session_json="$(mktemp)"
+            curl --fail --silent --show-error http://127.0.0.1:3010/api/auth/session > "$auth_session_json"
+            node -e "const fs=require('fs'); const data=JSON.parse(fs.readFileSync(process.argv[1],'utf8')); if (!data.authMode || data.authMode === 'development_bypass') { console.error('Session auth is not configured for production'); process.exit(1); }" "$auth_session_json"
+
+            cd /opt/yenedesk/backend
+            node -e "const { hasSessionAuthConfigured } = require('./lib/session'); const { getIntegrationStatus } = require('./lib/integrations/config'); if (!hasSessionAuthConfigured()) { console.error('Session auth is not configured'); process.exit(1); } const status=getIntegrationStatus(); if (!status.fireworks?.configured) { console.error('Fireworks is not configured'); process.exit(1); } if (!status.telegram?.configured || !status.telegram?.webhookUrl) { console.error('Telegram is not configured'); process.exit(1); }"
           EOF
