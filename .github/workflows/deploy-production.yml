@@ -58,22 +58,21 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          gh run list \
-            --repo "$GITHUB_REPOSITORY" \
-            --workflow "CI" \
-            --branch main \
-            --event push \
-            --limit 100 \
-            --json databaseId,headSha,conclusion \
+          gh api \
+            --method GET \
+            -H "Accept: application/vnd.github+json" \
+            "/repos/${GITHUB_REPOSITORY}/actions/runs?head_sha=${SHA}&branch=main&event=push&status=completed" \
             > ci-runs.json
 
           run_id="$(node -e '
             const fs = require("node:fs");
-            const sha = process.env.SHA;
-            const runs = JSON.parse(fs.readFileSync("ci-runs.json", "utf8"));
-            const match = runs.find((run) => run.headSha === sha && run.conclusion === "success");
+            const payload = JSON.parse(fs.readFileSync("ci-runs.json", "utf8"));
+            const runs = Array.isArray(payload.workflow_runs) ? payload.workflow_runs : [];
+            const match = runs.find(
+              (run) => run.name === "CI" && run.head_sha === process.env.SHA && run.conclusion === "success",
+            );
             if (match) {
-              process.stdout.write(String(match.databaseId));
+              process.stdout.write(String(match.id));
             }
           ')"
 
@@ -99,7 +98,7 @@ jobs:
             --dir artifacts/release
 
           artifact_path="artifacts/release/release-bundle.tar.gz"
-          if [[ -z "$artifact_path" ]]; then
+          if [[ ! -f "$artifact_path" ]]; then
             echo "Downloaded CI run $RUN_ID, but release-bundle.tar.gz was not present." >&2
             exit 1
           fi
@@ -138,7 +137,7 @@ jobs:
             trap cleanup EXIT
 
             mkdir -p "\${remote_stage}/bootstrap"
-            tar -xzf "\${remote_stage}/release-bundle.tar.gz" -C "\${remote_stage}/bootstrap" deploy/digitalocean/deploy.sh
+            tar -xzf "\${remote_stage}/release-bundle.tar.gz" -C "\${remote_stage}/bootstrap"
             bash "\${remote_stage}/bootstrap/deploy/digitalocean/deploy.sh" \
               --release-archive "\${remote_stage}/release-bundle.tar.gz" \
               --release-sha "${SHA}"
