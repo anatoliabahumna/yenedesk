@@ -1,11 +1,6 @@
 name: Deploy Production
 
 on:
-  workflow_run:
-    workflows:
-      - CI
-    types:
-      - completed
   workflow_dispatch:
     inputs:
       ref:
@@ -13,11 +8,6 @@ on:
         required: true
         default: main
         type: string
-      force_backend:
-        description: Force backend restart/install even for frontend-only changes
-        required: true
-        default: false
-        type: boolean
 
 permissions:
   actions: read
@@ -25,168 +15,95 @@ permissions:
 
 concurrency:
   group: production-deploy
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
-  prepare:
-    if: |
-      github.event_name == 'workflow_dispatch' ||
-      (vars.ENABLE_AUTOMATIC_PRODUCTION_DEPLOY == 'true' &&
-       github.event.workflow_run.conclusion == 'success' &&
-       github.event.workflow_run.event == 'push' &&
-       github.event.workflow_run.head_branch == 'main')
-    runs-on: ubuntu-latest
-    outputs:
-      backend_changed: ${{ steps.outputs.outputs.backend_changed }}
-      deploy_needed: ${{ steps.outputs.outputs.deploy_needed }}
-      frontend_changed: ${{ steps.outputs.outputs.frontend_changed }}
-      sha: ${{ steps.outputs.outputs.sha }}
-
-    steps:
-      - name: Resolve deployment target
-        id: resolve
-        shell: bash
-        run: |
-          set -euo pipefail
-
-          if [[ "${{ github.event_name }}" == "workflow_run" ]]; then
-            echo "checkout_ref=${{ github.event.workflow_run.head_sha }}" >> "$GITHUB_OUTPUT"
-            echo "source_run_id=${{ github.event.workflow_run.id }}" >> "$GITHUB_OUTPUT"
-            echo "mode=workflow_run" >> "$GITHUB_OUTPUT"
-          else
-            echo "checkout_ref=${{ inputs.ref }}" >> "$GITHUB_OUTPUT"
-            echo "source_run_id=" >> "$GITHUB_OUTPUT"
-            echo "mode=workflow_dispatch" >> "$GITHUB_OUTPUT"
-          fi
-
-      - name: Checkout target
-        uses: actions/checkout@v6
-        with:
-          ref: ${{ steps.resolve.outputs.checkout_ref }}
-          fetch-depth: 0
-
-      - name: Capture resolved SHA
-        id: sha
-        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
-
-      - name: Download CI artifacts
-        if: steps.resolve.outputs.mode == 'workflow_run'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          RUN_ID: ${{ steps.resolve.outputs.source_run_id }}
-          SHA: ${{ steps.sha.outputs.sha }}
-        run: |
-          mkdir -p artifacts/manifest artifacts/frontend
-          gh run download "$RUN_ID" -R "$GITHUB_REPOSITORY" -n "deploy-manifest-${SHA}" -D artifacts/manifest
-          if [[ -f artifacts/manifest/deploy-manifest.json ]]; then
-            if node -e "const fs=require('node:fs'); const manifest=JSON.parse(fs.readFileSync('artifacts/manifest/deploy-manifest.json','utf8')); process.exit(manifest.deployNeeded ? 0 : 1)"; then
-              gh run download "$RUN_ID" -R "$GITHUB_REPOSITORY" -n "frontend-dist-${SHA}" -D artifacts/frontend
-            fi
-          fi
-
-      - name: Build manual deploy manifest
-        if: steps.resolve.outputs.mode == 'workflow_dispatch'
-        shell: bash
-        run: |
-          set -euo pipefail
-
-          if git rev-parse HEAD^ >/dev/null 2>&1; then
-            git diff --name-only HEAD^ HEAD > changed-files.txt
-          else
-            git ls-files > changed-files.txt
-          fi
-
-          node deploy/digitalocean/detect-changes.mjs changed-files.txt "${{ steps.sha.outputs.sha }}" > artifacts-manual.json
-          node -e "const fs=require('node:fs'); const manifest=JSON.parse(fs.readFileSync('artifacts-manual.json','utf8')); manifest.deployNeeded=true; if ('${{ inputs.force_backend }}' === 'true') manifest.backendChanged=true; fs.mkdirSync('artifacts/manifest',{recursive:true}); fs.writeFileSync('artifacts/manifest/deploy-manifest.json', JSON.stringify(manifest, null, 2));"
-          cat artifacts/manifest/deploy-manifest.json
-
-      - name: Build frontend for manual deploy
-        if: steps.resolve.outputs.mode == 'workflow_dispatch'
-        uses: actions/setup-node@v6
-        with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: frontend/package-lock.json
-
-      - name: Package manual frontend artifact
-        if: steps.resolve.outputs.mode == 'workflow_dispatch'
-        run: |
-          mkdir -p artifacts/frontend
-          cd frontend
-          npm ci
-          npm test
-          npm run build
-          cd ..
-          tar -czf "artifacts/frontend/frontend-dist-${{ steps.sha.outputs.sha }}.tar.gz" -C frontend dist
-
-      - name: Expose manifest outputs
-        id: outputs
-        run: |
-          node <<'NODE'
-          const fs = require('node:fs')
-          const manifest = JSON.parse(fs.readFileSync('artifacts/manifest/deploy-manifest.json', 'utf8'))
-          const output = fs.createWriteStream(process.env.GITHUB_OUTPUT, { flags: 'a' })
-
-          for (const key of ['sha', 'frontendChanged', 'backendChanged', 'deployNeeded']) {
-            const normalizedKey = key.replace(/[A-Z]/g, (match) => `_${match.toLowerCase()}`)
-            output.write(`${normalizedKey}=${manifest[key]}\n`)
-          }
-          NODE
-
-      - name: Upload deploy manifest
-        uses: actions/upload-artifact@v4
-        with:
-          name: deploy-manifest
-          path: artifacts/manifest/deploy-manifest.json
-          if-no-files-found: error
-
-      - name: Upload normalized frontend artifact
-        if: steps.outputs.outputs.deploy_needed == 'true'
-        uses: actions/upload-artifact@v4
-        with:
-          name: frontend-dist
-          path: artifacts/frontend/frontend-dist-${{ steps.sha.outputs.sha }}.tar.gz
-          if-no-files-found: error
-
   deploy:
-    needs: prepare
-    if: needs.prepare.outputs.deploy_needed == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment:
       name: production
 
     steps:
-      - name: Checkout target
+      - name: Checkout requested ref
         uses: actions/checkout@v6
         with:
-          ref: ${{ needs.prepare.outputs.sha }}
+          ref: ${{ inputs.ref }}
+          fetch-depth: 0
 
-      - name: Download deploy manifest
-        uses: actions/download-artifact@v5
-        with:
-          name: deploy-manifest
-          path: artifacts/manifest
-
-      - name: Download frontend artifact
-        uses: actions/download-artifact@v5
-        with:
-          name: frontend-dist
-          path: artifacts/frontend
-
-      - name: Package source release
+      - name: Resolve exact deployment SHA
+        id: resolve
+        shell: bash
         run: |
-          tar -czf "release-source-${{ needs.prepare.outputs.sha }}.tar.gz" \
-            --exclude ".git" \
-            --exclude ".github" \
-            --exclude ".claude" \
-            --exclude "artifacts" \
-            --exclude "changed-files.txt" \
-            --exclude "frontend/node_modules" \
-            --exclude "backend/node_modules" \
-            --exclude "frontend/dist" \
-            --exclude "backend/.env" \
-            .
+          set -euo pipefail
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Confirm SHA is on main
+        env:
+          SHA: ${{ steps.resolve.outputs.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          git fetch origin main
+          if ! git merge-base --is-ancestor "$SHA" FETCH_HEAD; then
+            echo "Resolved SHA $SHA is not reachable from origin/main" >&2
+            exit 1
+          fi
+
+      - name: Locate successful CI run for SHA
+        id: ci-run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ steps.resolve.outputs.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh api \
+            --method GET \
+            -H "Accept: application/vnd.github+json" \
+            "/repos/${GITHUB_REPOSITORY}/actions/runs?head_sha=${SHA}&branch=main&event=push&status=completed" \
+            > ci-runs.json
+
+          run_id="$(node -e '
+            const fs = require("node:fs");
+            const payload = JSON.parse(fs.readFileSync("ci-runs.json", "utf8"));
+            const runs = Array.isArray(payload.workflow_runs) ? payload.workflow_runs : [];
+            const match = runs.find(
+              (run) => run.name === "CI" && run.head_sha === process.env.SHA && run.conclusion === "success",
+            );
+            if (match) {
+              process.stdout.write(String(match.id));
+            }
+          ')"
+
+          if [[ -z "$run_id" ]]; then
+            echo "No successful CI run found for SHA $SHA on main." >&2
+            exit 1
+          fi
+
+          echo "run_id=${run_id}" >> "$GITHUB_OUTPUT"
+
+      - name: Download release bundle from CI
+        id: artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ steps.ci-run.outputs.run_id }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts/release
+          gh run download "$RUN_ID" \
+            --repo "$GITHUB_REPOSITORY" \
+            --name release-bundle \
+            --dir artifacts/release
+
+          artifact_path="artifacts/release/release-bundle.tar.gz"
+          if [[ ! -f "$artifact_path" ]]; then
+            echo "Downloaded CI run $RUN_ID, but release-bundle.tar.gz was not present." >&2
+            exit 1
+          fi
+
+          echo "path=${artifact_path}" >> "$GITHUB_OUTPUT"
 
       - name: Write deploy key
         run: |
@@ -198,28 +115,30 @@ jobs:
         run: |
           ssh-keyscan -p "${{ secrets.DO_SSH_PORT }}" -H "${{ secrets.DO_SSH_HOST }}" >> ~/.ssh/known_hosts
 
-      - name: Upload release archives
+      - name: Upload release bundle to VPS
         env:
-          SHA: ${{ needs.prepare.outputs.sha }}
+          RELEASE_ARCHIVE: ${{ steps.artifact.outputs.path }}
+          SHA: ${{ steps.resolve.outputs.sha }}
         run: |
           remote_stage="/tmp/yenedesk-deploy-${SHA}"
-          ssh -i ~/.ssh/do_deploy_key -p "${{ secrets.DO_SSH_PORT }}" "${{ secrets.DO_SSH_USER }}@${{ secrets.DO_SSH_HOST }}" "rm -rf '${remote_stage}' && mkdir -p '${remote_stage}/source'"
-          scp -i ~/.ssh/do_deploy_key -P "${{ secrets.DO_SSH_PORT }}" "release-source-${SHA}.tar.gz" "${{ secrets.DO_SSH_USER }}@${{ secrets.DO_SSH_HOST }}:${remote_stage}/release-source.tar.gz"
-          scp -i ~/.ssh/do_deploy_key -P "${{ secrets.DO_SSH_PORT }}" "artifacts/frontend/frontend-dist-${SHA}.tar.gz" "${{ secrets.DO_SSH_USER }}@${{ secrets.DO_SSH_HOST }}:${remote_stage}/frontend-dist.tar.gz"
+          ssh -i ~/.ssh/do_deploy_key -p "${{ secrets.DO_SSH_PORT }}" "${{ secrets.DO_SSH_USER }}@${{ secrets.DO_SSH_HOST }}" "rm -rf '${remote_stage}' && mkdir -p '${remote_stage}'"
+          scp -i ~/.ssh/do_deploy_key -P "${{ secrets.DO_SSH_PORT }}" "${RELEASE_ARCHIVE}" "${{ secrets.DO_SSH_USER }}@${{ secrets.DO_SSH_HOST }}:${remote_stage}/release-bundle.tar.gz"
 
       - name: Deploy release on VPS
         env:
-          BACKEND_CHANGED: ${{ needs.prepare.outputs.backend_changed }}
-          SHA: ${{ needs.prepare.outputs.sha }}
+          SHA: ${{ steps.resolve.outputs.sha }}
         run: |
           ssh -i ~/.ssh/do_deploy_key -p "${{ secrets.DO_SSH_PORT }}" "${{ secrets.DO_SSH_USER }}@${{ secrets.DO_SSH_HOST }}" <<EOF
             set -euo pipefail
             remote_stage="/tmp/yenedesk-deploy-${SHA}"
-            tar -xzf "\${remote_stage}/release-source.tar.gz" -C "\${remote_stage}/source"
-            "\${remote_stage}/source/deploy/digitalocean/deploy.sh" \
-              --source-dir "\${remote_stage}/source" \
-              --frontend-archive "\${remote_stage}/frontend-dist.tar.gz" \
-              --release-sha "${SHA}" \
-              --backend-changed "${BACKEND_CHANGED}"
-            rm -rf "\${remote_stage}"
+            cleanup() {
+              rm -rf "\${remote_stage}"
+            }
+            trap cleanup EXIT
+
+            mkdir -p "\${remote_stage}/bootstrap"
+            tar -xzf "\${remote_stage}/release-bundle.tar.gz" -C "\${remote_stage}/bootstrap"
+            bash "\${remote_stage}/bootstrap/deploy/digitalocean/deploy.sh" \
+              --release-archive "\${remote_stage}/release-bundle.tar.gz" \
+              --release-sha "${SHA}"
           EOF

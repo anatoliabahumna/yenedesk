@@ -54,11 +54,11 @@ The repo now uses two workflows:
 - `.github/workflows/ci.yml`
 - `.github/workflows/deploy-production.yml`
 
-`ci.yml` runs on PRs and `main`, then uploads a deploy manifest and the built frontend artifact when runtime deployment is needed.
+`ci.yml` runs on PRs and `main`, always runs backend/frontend tests, always builds the frontend, and uploads one immutable `release-bundle.tar.gz` artifact on pushes to `main`.
 
-`deploy-production.yml` consumes those artifacts after the GitHub `production` environment approves the deploy, stages a release under `/opt/yenedesk/releases/<sha>`, flips `/opt/yenedesk/current`, and rolls back automatically if verification fails.
+`deploy-production.yml` is manual-only, resolves the requested ref to an exact SHA, downloads the matching CI release bundle for that SHA, stages a release under `/opt/yenedesk/releases/<sha>`, flips `/opt/yenedesk/current`, and rolls back automatically if verification fails.
 
-On GitHub plans without required-reviewer environments, use `workflow_dispatch` as the production gate and leave automatic production deploys disabled.
+On GitHub plans without required-reviewer environments, use `workflow_dispatch` as the production gate.
 
 Repository secrets:
 

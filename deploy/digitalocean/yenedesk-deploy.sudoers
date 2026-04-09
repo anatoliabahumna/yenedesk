@@ -1,7 +1,3 @@
-yenedesk-deploy ALL=(root) NOPASSWD: /usr/bin/systemctl daemon-reload
 yenedesk-deploy ALL=(root) NOPASSWD: /usr/bin/systemctl restart yenedesk-backend
-yenedesk-deploy ALL=(root) NOPASSWD: /usr/bin/systemctl reload nginx
-yenedesk-deploy ALL=(root) NOPASSWD: /usr/bin/systemctl enable --now yenedesk-watchdog.timer
 yenedesk-deploy ALL=(root) NOPASSWD: /usr/bin/systemctl status yenedesk-backend --no-pager
 yenedesk-deploy ALL=(root) NOPASSWD: /usr/bin/journalctl -u yenedesk-backend -n 100 --no-pager
-yenedesk-deploy ALL=(root) NOPASSWD: /usr/sbin/nginx -t
