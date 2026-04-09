@@ -65,7 +65,8 @@ jobs:
       - name: Create release bundle
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         run: |
-          tar -czf release-bundle.tar.gz \
+          mkdir -p artifacts/release
+          tar -czf artifacts/release/release-bundle.tar.gz \
             --exclude ".git" \
             --exclude ".github" \
             --exclude ".claude" \
@@ -79,7 +80,7 @@ jobs:
             --exclude "backend/.env.*" \
             --exclude "frontend/.env" \
             --exclude "frontend/.env.*" \
-            --exclude "release-bundle.tar.gz" \
+            --exclude "artifacts" \
             .
 
       - name: Upload release bundle
@@ -87,7 +88,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: release-bundle
-          path: release-bundle.tar.gz
+          path: artifacts/release/release-bundle.tar.gz
           if-no-files-found: error
 
   ci-result:
