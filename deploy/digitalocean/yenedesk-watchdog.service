@@ -5,4 +5,4 @@ Wants=network-online.target
 
 [Service]
 Type=oneshot
-ExecStart=/usr/local/bin/yenedesk-watchdog.sh
+ExecStart=/opt/yenedesk/shared/bin/yenedesk-watchdog.sh

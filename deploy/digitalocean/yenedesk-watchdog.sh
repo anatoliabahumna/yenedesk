@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-ENV_FILE="/opt/yenedesk/backend/.env"
+ENV_FILE="/opt/yenedesk/shared/backend.env"
 BOT_HOSTNAME="${BOT_HOSTNAME:-}"
 
 if [[ -z "$BOT_HOSTNAME" && -f "$ENV_FILE" ]]; then

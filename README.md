@@ -49,24 +49,23 @@ See the full guide in `deploy/digitalocean/README.md`.
 
 ## GitHub Actions Deployment
 
-The repo includes a workflow at `.github/workflows/deploy-digitalocean.yml`.
+The repo now uses two workflows:
 
-Add these repository secrets before enabling deploys:
+- `.github/workflows/ci.yml`
+- `.github/workflows/deploy-production.yml`
+
+`ci.yml` runs on PRs and `main`, then uploads a deploy manifest and the built frontend artifact when runtime deployment is needed.
+
+`deploy-production.yml` consumes those artifacts after the GitHub `production` environment approves the deploy, stages a release under `/opt/yenedesk/releases/<sha>`, flips `/opt/yenedesk/current`, and rolls back automatically if verification fails.
+
+On GitHub plans without required-reviewer environments, use `workflow_dispatch` as the production gate and leave automatic production deploys disabled.
+
+Repository secrets:
 
 - `DO_SSH_HOST`
-- `DO_SSH_PORT` set this to `22` unless you changed the SSH port
-- `DO_SSH_USER` use `root` unless you already prepared a deployment user with the required permissions
+- `DO_SSH_PORT`
+- `DO_SSH_USER` set this to `yenedesk-deploy`
 - `DO_SSH_PRIVATE_KEY`
-
-The workflow:
-
-1. installs dependencies
-2. runs backend tests
-3. builds the frontend
-4. syncs the repo to `/opt/yenedesk` on the VPS
-5. rebuilds on the VPS
-6. restarts `yenedesk-backend`
-7. reloads `nginx`
 
 ## Important Notes
 
@@ -75,3 +74,4 @@ The workflow:
 - Set `ADMIN_PASSWORD` and `SESSION_SECRET` in production for browser access.
 - `API_KEY` is optional and should only be used for non-browser automation.
 - Fireworks and Telegram secrets are managed through environment variables, not the app UI or SQLite.
+- Production secrets live at `/opt/yenedesk/shared/backend.env`, not inside release directories.

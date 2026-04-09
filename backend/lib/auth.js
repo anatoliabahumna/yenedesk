@@ -5,7 +5,7 @@ const IS_PRODUCTION = process.env.NODE_ENV === 'production';
 
 // When mounted at '/api', Express strips the mount prefix from req.path,
 // so these paths must be relative to the mount point.
-const SKIP_PATHS = ['/health', '/integrations/telegram/webhook'];
+const SKIP_PATHS = ['/health', '/ready', '/integrations/telegram/webhook'];
 
 if (!API_KEY && !hasSessionAuthConfigured()) {
   console.warn('[auth] No API auth is configured.');

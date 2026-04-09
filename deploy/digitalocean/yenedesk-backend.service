@@ -8,10 +8,12 @@ StartLimitIntervalSec=0
 Type=simple
 User=yenedesk
 Group=www-data
-WorkingDirectory=/opt/yenedesk/backend
+WorkingDirectory=/opt/yenedesk/current/backend
 Environment=NODE_ENV=production
 Environment=HOST=127.0.0.1
-EnvironmentFile=/opt/yenedesk/backend/.env
+Environment=RELEASE_ROOT=/opt/yenedesk/current
+Environment=SHARED_ENV_PATH=/opt/yenedesk/shared/backend.env
+EnvironmentFile=/opt/yenedesk/shared/backend.env
 ExecStart=/usr/bin/env node server.js
 Restart=always
 RestartSec=5
