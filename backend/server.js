@@ -3,6 +3,7 @@ const compression = require('compression');
 const cors = require('cors');
 const rateLimit = require('express-rate-limit');
 const { errorHandler } = require('./lib/http-errors');
+const { getReadinessStatus } = require('./lib/readiness');
 const app = express();
 const HOST = process.env.HOST || '127.0.0.1';
 const PORT = process.env.PORT || 3010;
@@ -66,6 +67,12 @@ app.use('/api/inbox', require('./routes/inbox'));
 // Health check
 app.get('/api/health', (req, res) => {
   res.json({ status: 'ok' });
+});
+
+app.get('/api/ready', (req, res) => {
+  const readiness = getReadinessStatus();
+  const statusCode = readiness.status === 'ok' ? 200 : 503;
+  res.status(statusCode).json(readiness);
 });
 
 app.use(errorHandler);

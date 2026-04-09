@@ -1,0 +1,165 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      backend_changed: ${{ steps.outputs.outputs.backend_changed }}
+      deploy_needed: ${{ steps.outputs.outputs.deploy_needed }}
+      frontend_changed: ${{ steps.outputs.outputs.frontend_changed }}
+      sha: ${{ steps.outputs.outputs.sha }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Determine changed files
+        id: diff
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          if [[ "${{ github.event_name }}" == "pull_request" ]]; then
+            base_sha="${{ github.event.pull_request.base.sha }}"
+          else
+            base_sha="${{ github.event.before }}"
+          fi
+
+          if [[ -z "$base_sha" || "$base_sha" == "0000000000000000000000000000000000000000" ]]; then
+            base_sha="$(git rev-parse HEAD^ 2>/dev/null || true)"
+          fi
+
+          if [[ -n "$base_sha" ]]; then
+            git diff --name-only "$base_sha" "${GITHUB_SHA}" > changed-files.txt
+          else
+            git ls-files > changed-files.txt
+          fi
+
+      - name: Build deploy manifest
+        run: |
+          node deploy/digitalocean/detect-changes.mjs changed-files.txt "${GITHUB_SHA}" > deploy-manifest.json
+          cat deploy-manifest.json
+
+      - name: Expose manifest outputs
+        id: outputs
+        run: |
+          node <<'NODE'
+          const fs = require('node:fs')
+          const manifest = JSON.parse(fs.readFileSync('deploy-manifest.json', 'utf8'))
+          const output = fs.createWriteStream(process.env.GITHUB_OUTPUT, { flags: 'a' })
+
+          for (const key of ['sha', 'frontendChanged', 'backendChanged', 'deployNeeded']) {
+            const normalizedKey = key.replace(/[A-Z]/g, (match) => `_${match.toLowerCase()}`)
+            output.write(`${normalizedKey}=${manifest[key]}\n`)
+          }
+          NODE
+
+      - name: Upload deploy manifest
+        uses: actions/upload-artifact@v4
+        with:
+          name: deploy-manifest-${{ github.sha }}
+          path: deploy-manifest.json
+          if-no-files-found: error
+
+  backend:
+    needs: changes
+    if: needs.changes.outputs.backend_changed == 'true'
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Install backend dependencies
+        working-directory: backend
+        run: npm ci
+
+      - name: Run backend tests
+        working-directory: backend
+        run: npm test
+
+  frontend:
+    needs: changes
+    if: needs.changes.outputs.deploy_needed == 'true'
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: npm ci
+
+      - name: Run frontend tests
+        working-directory: frontend
+        run: npm test
+
+      - name: Build frontend
+        working-directory: frontend
+        run: npm run build
+
+      - name: Package frontend artifact
+        run: |
+          tar -czf "frontend-dist-${GITHUB_SHA}.tar.gz" -C frontend dist
+
+      - name: Upload frontend artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: frontend-dist-${{ github.sha }}
+          path: frontend-dist-${{ github.sha }}.tar.gz
+          if-no-files-found: error
+
+  ci-result:
+    name: CI Result
+    needs:
+      - changes
+      - backend
+      - frontend
+    if: always()
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Assert required CI jobs completed cleanly
+        run: |
+          backend_result="${{ needs.backend.result }}"
+          frontend_result="${{ needs.frontend.result }}"
+
+          case "$backend_result" in
+            success|skipped) ;;
+            *) echo "Backend job finished with ${backend_result}" >&2; exit 1 ;;
+          esac
+
+          case "$frontend_result" in
+            success|skipped) ;;
+            *) echo "Frontend job finished with ${frontend_result}" >&2; exit 1 ;;
+          esac
