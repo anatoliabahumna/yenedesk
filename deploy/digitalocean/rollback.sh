@@ -41,7 +41,5 @@ printf '%s\n' "$previous_sha" >"${STATE_DIR}/current"
 printf '%s\n' "$current_sha" >"${STATE_DIR}/previous"
 
 sudo systemctl restart "$BACKEND_SERVICE"
-sudo nginx -t
-sudo systemctl reload nginx
 
 echo "Rolled back to ${previous_sha}"

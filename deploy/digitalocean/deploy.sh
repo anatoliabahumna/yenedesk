@@ -3,31 +3,21 @@ set -euo pipefail
 
 usage() {
   cat <<'EOF'
-Usage: deploy.sh --source-dir <dir> --frontend-archive <tar.gz> --release-sha <sha> --backend-changed <true|false>
+Usage: deploy.sh --release-archive <tar.gz> --release-sha <sha>
 EOF
 }
 
-SOURCE_DIR=""
-FRONTEND_ARCHIVE=""
+RELEASE_ARCHIVE=""
 RELEASE_SHA=""
-BACKEND_CHANGED="true"
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-    --source-dir)
-      SOURCE_DIR="$2"
-      shift 2
-      ;;
-    --frontend-archive)
-      FRONTEND_ARCHIVE="$2"
+    --release-archive)
+      RELEASE_ARCHIVE="$2"
       shift 2
       ;;
     --release-sha)
       RELEASE_SHA="$2"
-      shift 2
-      ;;
-    --backend-changed)
-      BACKEND_CHANGED="$2"
       shift 2
       ;;
     *)
@@ -38,7 +28,7 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
-if [[ -z "$SOURCE_DIR" || -z "$FRONTEND_ARCHIVE" || -z "$RELEASE_SHA" ]]; then
+if [[ -z "$RELEASE_ARCHIVE" || -z "$RELEASE_SHA" ]]; then
   usage
   exit 1
 fi
@@ -48,19 +38,15 @@ RELEASES_DIR="${RELEASES_DIR:-${APP_ROOT}/releases}"
 CURRENT_LINK="${CURRENT_LINK:-${APP_ROOT}/current}"
 SHARED_DIR="${SHARED_DIR:-${APP_ROOT}/shared}"
 STATE_DIR="${STATE_DIR:-${SHARED_DIR}/release-state}"
-SYSTEM_DIR="${SYSTEM_DIR:-${SHARED_DIR}/system}"
-BIN_DIR="${BIN_DIR:-${SHARED_DIR}/bin}"
-NODE_MODULES_CACHE_DIR="${NODE_MODULES_CACHE_DIR:-${SHARED_DIR}/backend-node-modules}"
 SHARED_ENV_FILE="${SHARED_ENV_FILE:-${SHARED_DIR}/backend.env}"
 BACKUP_DIR="${BACKUP_DIR:-/var/lib/yenedesk/backups}"
 DATABASE_PATH="${DATABASE_PATH:-/var/lib/yenedesk/database.db}"
 BACKEND_SERVICE="${BACKEND_SERVICE:-yenedesk-backend}"
-WATCHDOG_TIMER="${WATCHDOG_TIMER:-yenedesk-watchdog.timer}"
 VERIFY_SCRIPT_RELATIVE="deploy/digitalocean/verify.sh"
 BACKUP_SCRIPT_RELATIVE="deploy/digitalocean/sqlite-backup.js"
 SYSTEMD_UNIT_PATH="/etc/systemd/system/${BACKEND_SERVICE}.service"
 WATCHDOG_SERVICE_PATH="/etc/systemd/system/yenedesk-watchdog.service"
-WATCHDOG_TIMER_PATH="/etc/systemd/system/${WATCHDOG_TIMER}"
+WATCHDOG_TIMER_PATH="/etc/systemd/system/yenedesk-watchdog.timer"
 NGINX_DESK_PATH="/etc/nginx/sites-available/yenedesk-desk-local"
 NGINX_BOT_PATH="/etc/nginx/sites-available/yenedesk-bot"
 APP_GROUP="${APP_GROUP:-www-data}"
@@ -89,22 +75,17 @@ diagnostics() {
   fi
   sudo systemctl status "${BACKEND_SERVICE}" --no-pager || true
   sudo journalctl -u "${BACKEND_SERVICE}" -n 100 --no-pager || true
-  sudo nginx -t || true
 }
 
 rollback_on_error() {
   local exit_code="$1"
   if [[ "$ROLLED_FORWARD" == "1" && -n "$PREVIOUS_TARGET" && "$PREVIOUS_TARGET" != "$CURRENT_LINK" && -d "$PREVIOUS_TARGET" ]]; then
-    ln -sfn "$PREVIOUS_TARGET" "$CURRENT_LINK"
+    ln -sfn "$PREVIOUS_TARGET" "${CURRENT_LINK}.tmp"
+    mv -Tf "${CURRENT_LINK}.tmp" "$CURRENT_LINK"
     printf '%s\n' "$PREVIOUS_SHA" >"${STATE_DIR}/current"
     printf '%s\n' "$RELEASE_SHA" >"${STATE_DIR}/previous"
 
-    if [[ "$BACKEND_CHANGED" == "true" ]]; then
-      sudo systemctl restart "${BACKEND_SERVICE}" || true
-    fi
-
-    sudo nginx -t || true
-    sudo systemctl reload nginx || true
+    sudo systemctl restart "${BACKEND_SERVICE}" || true
   fi
 
   diagnostics
@@ -113,7 +94,7 @@ rollback_on_error() {
 
 trap 'rollback_on_error $?' ERR
 
-mkdir -p "$RELEASES_DIR" "$STATE_DIR" "$SYSTEM_DIR" "$BIN_DIR" "$NODE_MODULES_CACHE_DIR" "$BACKUP_DIR"
+mkdir -p "$RELEASES_DIR" "$STATE_DIR" "$BACKUP_DIR"
 
 if [[ ! -f "$SHARED_ENV_FILE" ]]; then
   echo "Shared environment file is missing: $SHARED_ENV_FILE" >&2
@@ -129,45 +110,12 @@ done
 
 rm -rf "$NEW_RELEASE"
 mkdir -p "$NEW_RELEASE"
-rsync -a \
-  --exclude ".git" \
-  --exclude ".github" \
-  --exclude ".claude" \
-  --exclude "frontend/node_modules" \
-  --exclude "backend/node_modules" \
-  --exclude "frontend/dist" \
-  --exclude "backend/.env" \
-  "${SOURCE_DIR}/" "${NEW_RELEASE}/"
+tar -xzf "$RELEASE_ARCHIVE" -C "$NEW_RELEASE"
 
-mkdir -p "${NEW_RELEASE}/frontend"
-tar -xzf "$FRONTEND_ARCHIVE" -C "${NEW_RELEASE}/frontend"
+(cd "${NEW_RELEASE}/backend" && npm ci --omit=dev)
 
-cp "${SOURCE_DIR}/deploy/digitalocean/yenedesk-backend.service" "${SYSTEM_DIR}/yenedesk-backend.service"
-cp "${SOURCE_DIR}/deploy/digitalocean/yenedesk-watchdog.service" "${SYSTEM_DIR}/yenedesk-watchdog.service"
-cp "${SOURCE_DIR}/deploy/digitalocean/yenedesk-watchdog.timer" "${SYSTEM_DIR}/yenedesk-watchdog.timer"
-cp "${SOURCE_DIR}/deploy/digitalocean/nginx-desk-local.conf" "${SYSTEM_DIR}/nginx-desk-local.conf"
-cp "${SOURCE_DIR}/deploy/digitalocean/nginx-bot.conf" "${SYSTEM_DIR}/nginx-bot.conf"
-cp "${SOURCE_DIR}/deploy/digitalocean/yenedesk-watchdog.sh" "${BIN_DIR}/yenedesk-watchdog.sh"
-chmod 755 "${BIN_DIR}/yenedesk-watchdog.sh"
-
-backend_lock_hash="$(sha256sum "${NEW_RELEASE}/backend/package-lock.json" | awk '{print $1}')"
-cached_node_modules_root="${NODE_MODULES_CACHE_DIR}/${backend_lock_hash}"
-cached_node_modules="${cached_node_modules_root}/node_modules"
-
-if [[ ! -d "$cached_node_modules" ]]; then
-  rm -rf "$cached_node_modules_root"
-  mkdir -p "$cached_node_modules_root"
-  (
-    cd "${NEW_RELEASE}/backend"
-    npm ci --omit=dev
-  )
-  mv "${NEW_RELEASE}/backend/node_modules" "$cached_node_modules"
-fi
-
-ln -sfn "$cached_node_modules" "${NEW_RELEASE}/backend/node_modules"
-
-chgrp -R "$APP_GROUP" "$NEW_RELEASE" "$SYSTEM_DIR" "$BIN_DIR" "$NODE_MODULES_CACHE_DIR"
-chmod -R g+rX "$NEW_RELEASE" "$SYSTEM_DIR" "$BIN_DIR" "$NODE_MODULES_CACHE_DIR"
+chgrp -R "$APP_GROUP" "$NEW_RELEASE"
+chmod -R g+rX "$NEW_RELEASE"
 
 timestamp="$(date -u +%Y%m%dT%H%M%SZ)"
 backup_path="${BACKUP_DIR}/yenedesk-${timestamp}-${RELEASE_SHA}.db"
@@ -175,20 +123,17 @@ BACKEND_NODE_MODULES="${NEW_RELEASE}/backend/node_modules" \
   node "${NEW_RELEASE}/${BACKUP_SCRIPT_RELATIVE}" "$DATABASE_PATH" "$backup_path"
 ls -1dt "${BACKUP_DIR}"/yenedesk-*.db 2>/dev/null | tail -n +11 | xargs -r rm -f
 
-ln -sfn "$NEW_RELEASE" "$CURRENT_LINK"
+ln -sfn "$NEW_RELEASE" "${CURRENT_LINK}.tmp"
+mv -Tf "${CURRENT_LINK}.tmp" "$CURRENT_LINK"
 ROLLED_FORWARD="1"
 
-sudo systemctl daemon-reload
-if [[ "$BACKEND_CHANGED" == "true" ]]; then
-  sudo systemctl restart "${BACKEND_SERVICE}"
-fi
-sudo systemctl enable --now "${WATCHDOG_TIMER}"
-sudo nginx -t
-sudo systemctl reload nginx
+sudo systemctl restart "${BACKEND_SERVICE}"
 
 BOT_HOSTNAME="$BOT_HOSTNAME" bash "${NEW_RELEASE}/${VERIFY_SCRIPT_RELATIVE}"
 
 printf '%s\n' "$RELEASE_SHA" >"${STATE_DIR}/current"
 printf '%s\n' "$PREVIOUS_SHA" >"${STATE_DIR}/previous"
+
+ls -1dt "${RELEASES_DIR}"/*/ 2>/dev/null | tail -n +6 | xargs -r rm -rf
 
 echo "Release ${RELEASE_SHA} deployed successfully"

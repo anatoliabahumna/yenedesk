@@ -23,7 +23,6 @@ mkdir -p \
   "${APP_ROOT}/shared/release-state" \
   "${APP_ROOT}/shared/system" \
   "${APP_ROOT}/shared/bin" \
-  "${APP_ROOT}/shared/backend-node-modules" \
   /var/lib/yenedesk/backups
 
 chown "${DEPLOY_USER}:${APP_GROUP}" "$APP_ROOT"
@@ -32,7 +31,6 @@ chown -R "${DEPLOY_USER}:${APP_GROUP}" \
   "${APP_ROOT}/shared/release-state" \
   "${APP_ROOT}/shared/system" \
   "${APP_ROOT}/shared/bin" \
-  "${APP_ROOT}/shared/backend-node-modules" \
   /var/lib/yenedesk/backups
 
 chmod 2775 \
@@ -40,7 +38,6 @@ chmod 2775 \
   "${APP_ROOT}/shared/release-state" \
   "${APP_ROOT}/shared/system" \
   "${APP_ROOT}/shared/bin" \
-  "${APP_ROOT}/shared/backend-node-modules" \
   /var/lib/yenedesk/backups
 
 if [[ ! -f "${APP_ROOT}/shared/backend.env" && -f "${APP_ROOT}/backend/.env" ]]; then
