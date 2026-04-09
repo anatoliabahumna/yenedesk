@@ -1,15 +1,17 @@
 # DigitalOcean VPS Deployment
 
-This repo now deploys with:
+This repo deploys a small frontend + Node backend app to one DigitalOcean VPS with a simple release model:
 
-- CI on GitHub for tests and frontend builds
-- a separate production deploy workflow gated by the GitHub `production` environment
-- release directories under `/opt/yenedesk/releases/<git-sha>`
-- `/opt/yenedesk/current` as the active symlink
-- SQLite backups before every production deploy
-- rollback with `deploy/digitalocean/rollback.sh previous`
+- GitHub Actions `CI` always runs backend tests, frontend tests, and frontend build
+- `CI` produces one immutable deploy artifact on pushes to `main`: `release-bundle.tar.gz`
+- `Deploy Production` is manual-only and promotes the exact CI artifact for an exact SHA
+- releases live under `/opt/yenedesk/releases/<git-sha>`
+- `/opt/yenedesk/current` is the active symlink
+- shared env/state stays under `/opt/yenedesk/shared` and `/var/lib/yenedesk`
+- every deploy creates a SQLite backup before cutover
+- failed deploys roll back to the previous release automatically
 
-The recommended public shape is unchanged:
+The public shape stays the same:
 
 - `desk.example.com` for the app UI through Cloudflare Tunnel + Cloudflare Access
 - `bot.example.com` for the Telegram webhook directly on the VPS
@@ -20,13 +22,21 @@ Use an Ubuntu droplet. Install:
 
 ```bash
 sudo apt update
-sudo apt install -y nginx certbot python3-certbot-nginx rsync
+sudo apt install -y \
+  nginx \
+  certbot \
+  python3 \
+  python3-certbot-nginx \
+  rsync \
+  build-essential
 curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash -
 sudo apt install -y nodejs
 sudo ufw allow OpenSSH
 sudo ufw allow 'Nginx Full'
 sudo ufw --force enable
 ```
+
+`build-essential` is recommended because routine deploys now run `npm ci --omit=dev` inside each backend release, and native modules such as `better-sqlite3` may need compiler toolchain support if a prebuilt binary is unavailable.
 
 ## 2. Prepare the runtime user
 
@@ -38,37 +48,43 @@ sudo mkdir -p /opt/yenedesk /var/lib/yenedesk
 sudo chown -R yenedesk:www-data /var/lib/yenedesk
 ```
 
-## 3. Copy the repo once
+## 3. Bootstrap host config and the deploy user
 
-Upload the repo to `/opt/yenedesk` once:
-
-```bash
-sudo mkdir -p /opt/yenedesk
-sudo rsync -av --delete /local/path/to/yenedesk-claude/ /opt/yenedesk/
-```
-
-## 4. Bootstrap the release layout and deploy user
-
-Run the bootstrap script as root from the repo checkout on the VPS:
+Run the bootstrap script as root from any checkout of this repo on the VPS:
 
 ```bash
-cd /opt/yenedesk
+cd /path/to/yenedesk-claude
 sudo ./deploy/digitalocean/bootstrap-server.sh
 ```
 
-This does four things:
+Bootstrap is a manual host-maintenance action. It:
 
 - creates the `yenedesk-deploy` SSH user
 - creates `/opt/yenedesk/releases`, `/opt/yenedesk/shared`, and `/var/lib/yenedesk/backups`
 - installs the deploy-user sudoers file
-- points systemd and nginx config paths at files under `/opt/yenedesk/shared`
+- copies shared host config files under `/opt/yenedesk/shared`
+- points systemd and nginx at those shared files
 
-## 5. Create the shared env file
+Routine application deploys do not update those files.
+
+If you change any of these files later:
+
+- `deploy/digitalocean/yenedesk-backend.service`
+- `deploy/digitalocean/yenedesk-watchdog.service`
+- `deploy/digitalocean/yenedesk-watchdog.timer`
+- `deploy/digitalocean/nginx-desk-local.conf`
+- `deploy/digitalocean/nginx-bot.conf`
+- `deploy/digitalocean/yenedesk-watchdog.sh`
+- `deploy/digitalocean/yenedesk-deploy.sudoers`
+
+re-run `bootstrap-server.sh` manually from a fresh checkout or from `/opt/yenedesk/current` after a deploy.
+
+## 4. Create the shared env file
 
 If bootstrap did not copy an existing env file from the old layout, create it now:
 
 ```bash
-sudo cp /opt/yenedesk/deploy/digitalocean/backend.env.example /opt/yenedesk/shared/backend.env
+sudo cp /path/to/yenedesk-claude/deploy/digitalocean/backend.env.example /opt/yenedesk/shared/backend.env
 sudo nano /opt/yenedesk/shared/backend.env
 sudo chown root:root /opt/yenedesk/shared/backend.env
 sudo chmod 640 /opt/yenedesk/shared/backend.env
@@ -86,24 +102,21 @@ Required values:
 - `APP_BASE_URL`
 - `DATABASE_PATH=/var/lib/yenedesk/database.db`
 
-After that, add your GitHub Actions deploy public key to:
+Then add your GitHub Actions deploy public key to:
 
 ```bash
 /home/yenedesk-deploy/.ssh/authorized_keys
 ```
 
-## 6. First production deploy
+## 5. Nginx, TLS, and Cloudflare
 
-The first V1.5 deploy creates `/opt/yenedesk/current` and promotes the first real release. Until that deploy runs, do not restart `yenedesk-backend` or reload nginx with the new templates.
-
-## 7. Nginx, TLS, and Cloudflare
-
-The managed config files are:
+The shared host config files are:
 
 - `/opt/yenedesk/shared/system/nginx-desk-local.conf`
 - `/opt/yenedesk/shared/system/nginx-bot.conf`
-
-They are symlinked into `/etc/nginx/sites-available/`.
+- `/opt/yenedesk/shared/system/yenedesk-backend.service`
+- `/opt/yenedesk/shared/system/yenedesk-watchdog.service`
+- `/opt/yenedesk/shared/system/yenedesk-watchdog.timer`
 
 `desk` stays local-only on `127.0.0.1:8080`. `bot` stays public for Telegram.
 
@@ -117,9 +130,9 @@ Cloudflare Tunnel continues to point `desk.example.com` at `http://localhost:808
 
 Cloudflare Access should protect only `desk.example.com`.
 
-## 8. GitHub workflows
+## 6. GitHub workflows
 
-This repo now uses:
+This repo uses:
 
 - `.github/workflows/ci.yml`
 - `.github/workflows/deploy-production.yml`
@@ -127,20 +140,25 @@ This repo now uses:
 `ci.yml`:
 
 - runs on PRs and pushes to `main`
-- detects whether a change is frontend-only, backend-affecting, or non-runtime
-- skips backend work for frontend-only changes
-- uploads:
-  - `deploy-manifest-<sha>`
-  - `frontend-dist-<sha>` when deployment is needed
+- always runs backend tests
+- always runs frontend tests
+- always runs frontend build
+- on pushes to `main`, packages one immutable deploy artifact named `release-bundle`
+
+The artifact contains the deployable repo snapshot plus the built frontend `dist` directory.
 
 `deploy-production.yml`:
 
-- runs after successful CI on `main`
-- also supports `workflow_dispatch`
+- runs only via `workflow_dispatch`
 - requires the GitHub `production` environment
-- uploads source plus the CI frontend artifact to the VPS
-- calls `deploy/digitalocean/deploy.sh` on the server
-- keeps automatic `workflow_run` deploys disabled until repository variable `ENABLE_AUTOMATIC_PRODUCTION_DEPLOY=true`
+- resolves the requested ref to an exact commit SHA
+- verifies that SHA is on `main`
+- finds the successful `CI` run for that exact SHA on `main`
+- downloads the `release-bundle` artifact from that CI run
+- uploads the bundle to the VPS
+- runs `deploy/digitalocean/deploy.sh --release-archive ... --release-sha ...`
+
+It does not build the frontend, package source, or mutate host config.
 
 Required GitHub secrets:
 
@@ -153,11 +171,10 @@ Recommended GitHub setup outside the repo:
 
 - protect `main`
 - require PRs
-- require `CI` to pass before merge
-- use manual `workflow_dispatch` as the production gate on plans that do not support required-reviewer environments
-- if your GitHub plan supports environment reviewers, add them to `production` and set `ENABLE_AUTOMATIC_PRODUCTION_DEPLOY=true`
+- require `CI` or `CI Result` to pass before merge
+- use `workflow_dispatch` as the production gate
 
-## 9. Release layout
+## 7. Release layout
 
 The VPS release structure is:
 
@@ -167,7 +184,6 @@ The VPS release structure is:
   releases/<sha>/
   shared/
     backend.env
-    backend-node-modules/<lockhash>/
     bin/
     release-state/{current,previous}
     system/
@@ -178,33 +194,53 @@ The VPS release structure is:
 
 Notes:
 
-- frontend assets are served directly from `/opt/yenedesk/current/frontend/dist`
+- frontend assets are served from `/opt/yenedesk/current/frontend/dist`
 - backend runs from `/opt/yenedesk/current/backend`
 - secrets stay outside releases in `/opt/yenedesk/shared/backend.env`
-- backend prod dependencies are reused by `backend/package-lock.json` hash
+- backend production dependencies are installed directly into each release with `npm ci --omit=dev`
 
-## 10. Health, readiness, and monitoring
+## 8. Routine deploy behavior
 
-Use these checks:
+A normal production deploy now does exactly this:
 
-- public liveness: `https://bot.example.com/api/health`
-- local readiness: `http://127.0.0.1:3010/api/ready`
-- services:
-  - `systemctl status yenedesk-backend`
-  - `systemctl status cloudflared`
-  - `systemctl status nginx`
+1. upload `release-bundle.tar.gz` from a successful CI run
+2. extract it into `/opt/yenedesk/releases/<sha>`
+3. run `npm ci --omit=dev` in that release's backend
+4. create a SQLite backup in `/var/lib/yenedesk/backups`
+5. atomically repoint `/opt/yenedesk/current`
+6. always restart `yenedesk-backend`
+7. verify backend readiness and desk availability with a short retry loop
+8. roll back to the previous release on failure
+
+A routine deploy does not:
+
+- rewrite nginx config
+- rewrite systemd unit files
+- rewrite watchdog files
+- reload nginx
+- branch on `backend_changed` or `frontend_changed`
+
+## 9. Health and verification
+
+Useful checks:
+
+- local health: `curl http://127.0.0.1:3010/api/health`
+- local readiness: `curl http://127.0.0.1:3010/api/ready`
+- desk check: `curl http://127.0.0.1:8080`
+- backend service: `sudo systemctl status yenedesk-backend --no-pager`
+- backend logs: `sudo journalctl -u yenedesk-backend -n 100 --no-pager`
 
 `/api/ready` verifies:
 
 - DB reachability
-- session auth config
+- session/auth config
 - Fireworks config
 - Telegram config
 - current release structure
 
-The desk nginx config intentionally blocks `/api/ready` from the browser-facing hostname.
+The desk nginx config intentionally blocks `/api/ready` on the browser-facing hostname.
 
-## 11. Rollback and backups
+## 10. Rollback and backups
 
 Every production deploy:
 
@@ -219,16 +255,31 @@ cd /opt/yenedesk/current
 ./deploy/digitalocean/rollback.sh previous
 ```
 
-That:
-
-- repoints `/opt/yenedesk/current`
-- restarts the backend
-- reloads nginx
+Rollback repoints `/opt/yenedesk/current` to the previously recorded release and restarts the backend. It does not rewrite or reload nginx.
 
 Optional but recommended:
 
 - enable DigitalOcean backups or snapshots at the droplet level
 - take a manual snapshot before high-risk upgrades
+
+## 11. One-time / manual VPS follow-up
+
+If you are upgrading an existing server to this simplified model, run these manual host-maintenance steps once after the code changes are available on the VPS:
+
+```bash
+cd /path/to/yenedesk-claude
+sudo ./deploy/digitalocean/bootstrap-server.sh
+sudo nginx -t
+sudo systemctl reload nginx
+```
+
+That reapplies the shared host config and installs the updated deploy-user sudoers file. Routine application deploys will not do this for you.
+
+After the first successful deploy, enable the watchdog timer once:
+
+```bash
+sudo systemctl enable --now yenedesk-watchdog.timer
+```
 
 ## 12. Day-two operations
 
@@ -238,14 +289,15 @@ Useful commands:
 sudo systemctl status yenedesk-backend --no-pager
 sudo journalctl -u yenedesk-backend -n 100 --no-pager
 curl http://127.0.0.1:3010/api/ready
+curl http://127.0.0.1:8080
 ls -1 /var/lib/yenedesk/backups
 cat /opt/yenedesk/shared/release-state/current
 cat /opt/yenedesk/shared/release-state/previous
 ```
 
-If a production deploy fails, the deploy script already prints:
+If a production deploy fails, the deploy script prints:
 
 - backend systemd status
 - recent backend logs
-- `nginx -t`
+- current symlink target
 - current and previous release pointers

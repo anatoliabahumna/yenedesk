@@ -23,7 +23,6 @@ mkdir -p \
   "${APP_ROOT}/shared/release-state" \
   "${APP_ROOT}/shared/system" \
   "${APP_ROOT}/shared/bin" \
-  "${APP_ROOT}/shared/backend-node-modules" \
   /var/lib/yenedesk/backups
 
 chown "${DEPLOY_USER}:${APP_GROUP}" "$APP_ROOT"
@@ -32,7 +31,6 @@ chown -R "${DEPLOY_USER}:${APP_GROUP}" \
   "${APP_ROOT}/shared/release-state" \
   "${APP_ROOT}/shared/system" \
   "${APP_ROOT}/shared/bin" \
-  "${APP_ROOT}/shared/backend-node-modules" \
   /var/lib/yenedesk/backups
 
 chmod 2775 \
@@ -40,7 +38,6 @@ chmod 2775 \
   "${APP_ROOT}/shared/release-state" \
   "${APP_ROOT}/shared/system" \
   "${APP_ROOT}/shared/bin" \
-  "${APP_ROOT}/shared/backend-node-modules" \
   /var/lib/yenedesk/backups
 
 if [[ ! -f "${APP_ROOT}/shared/backend.env" && -f "${APP_ROOT}/backend/.env" ]]; then
@@ -84,4 +81,6 @@ echo "Bootstrap complete."
 echo "Next:"
 echo "1. Add the deploy user's SSH key to /home/${DEPLOY_USER}/.ssh/authorized_keys"
 echo "2. Update GitHub secrets so DO_SSH_USER=${DEPLOY_USER}"
-echo "3. Run the first V1.5 deploy to create /opt/yenedesk/current"
+echo "3. Run the first production deploy to create /opt/yenedesk/current"
+echo "4. Re-run bootstrap-server.sh only for manual host maintenance when nginx/systemd/watchdog or sudoers files change"
+echo "5. After the first successful deploy, enable the watchdog timer once: sudo systemctl enable --now yenedesk-watchdog.timer"

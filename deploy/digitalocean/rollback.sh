@@ -8,6 +8,18 @@ CURRENT_LINK="${CURRENT_LINK:-${APP_ROOT}/current}"
 STATE_DIR="${STATE_DIR:-${APP_ROOT}/shared/release-state}"
 BACKEND_SERVICE="${BACKEND_SERVICE:-yenedesk-backend}"
 
+switch_current_link() {
+  local target="$1"
+  local link_dir
+  local temp_link
+
+  link_dir="$(dirname "$CURRENT_LINK")"
+  temp_link="${link_dir}/.rollback-link-$$"
+
+  ln -sfn "$target" "$temp_link"
+  mv -Tf "$temp_link" "$CURRENT_LINK"
+}
+
 if [[ "$TARGET" != "previous" ]]; then
   echo "Only 'previous' rollback is supported." >&2
   exit 1
@@ -36,12 +48,10 @@ if [[ -n "$current_target" ]]; then
   current_sha="$(basename "$current_target")"
 fi
 
-ln -sfn "$previous_release" "$CURRENT_LINK"
+switch_current_link "$previous_release"
 printf '%s\n' "$previous_sha" >"${STATE_DIR}/current"
 printf '%s\n' "$current_sha" >"${STATE_DIR}/previous"
 
 sudo systemctl restart "$BACKEND_SERVICE"
-sudo nginx -t
-sudo systemctl reload nginx
 
 echo "Rolled back to ${previous_sha}"
