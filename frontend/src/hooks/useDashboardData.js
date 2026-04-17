@@ -81,6 +81,37 @@ function buildPrioritySections(tasks, completedTasks) {
   }
 }
 
+function buildDailySeries(windowDays, startOffsetDays, extractDate, extractValue, items) {
+  const base = new Date()
+  base.setHours(0, 0, 0, 0)
+  base.setDate(base.getDate() + startOffsetDays)
+
+  const buckets = []
+  const index = new Map()
+  for (let offset = 0; offset < windowDays; offset += 1) {
+    const day = new Date(base)
+    day.setDate(base.getDate() + offset)
+    const key = getLocalDateString(day)
+    const bucket = { date: key, value: 0 }
+    buckets.push(bucket)
+    index.set(key, bucket)
+  }
+
+  items.forEach((item) => {
+    const parsed = parseDateLike(extractDate(item))
+    if (!parsed) return
+    const key = getLocalDateString(parsed)
+    const bucket = index.get(key)
+    if (bucket) bucket.value += Number(extractValue(item) || 0)
+  })
+
+  return buckets
+}
+
+function buildEmptySeries(windowDays, startOffsetDays) {
+  return buildDailySeries(windowDays, startOffsetDays, () => null, () => 0, [])
+}
+
 export function useDashboardData() {
   const [state, setState] = useState({
     context: {
@@ -107,6 +138,12 @@ export function useDashboardData() {
       workoutCount: 0,
       workoutMinutes: 0,
       plannedMeals: 0,
+      series: {
+        spend: buildEmptySeries(14, -13),
+        workouts: buildEmptySeries(14, -13),
+        meals: buildEmptySeries(7, 0),
+        inbox: buildEmptySeries(14, -13),
+      },
     },
     isLoading: true,
     error: null,
@@ -185,6 +222,37 @@ export function useDashboardData() {
         const recentNotes = (Array.isArray(notes) ? notes : []).slice(0, 5)
         const dailyNote = recentNotes.find((note) => note.kind === 'journal') || recentNotes[0] || null
 
+        const expenseTransactionsForSeries = transactions.filter((t) => t.category_kind === 'expense')
+        const spendSeries = buildDailySeries(
+          14,
+          -13,
+          (t) => t.date,
+          (t) => Number(t.amount || 0),
+          expenseTransactionsForSeries,
+        )
+        const workoutSeries = buildDailySeries(
+          14,
+          -13,
+          (w) => w.date,
+          (w) => Number(w.duration_minutes || 0),
+          workouts,
+        )
+        const mealSeries = buildDailySeries(
+          7,
+          0,
+          (m) => m.date,
+          () => 1,
+          meals,
+        )
+        const inboxItemsAll = [...inbox.pending, ...inbox.recent]
+        const inboxSeries = buildDailySeries(
+          14,
+          -13,
+          (i) => i.created_at,
+          () => 1,
+          inboxItemsAll,
+        )
+
         return {
           context,
           prioritySections: buildPrioritySections(openTasks, completedTasks),
@@ -198,6 +266,12 @@ export function useDashboardData() {
             workoutCount: weeklyWorkouts.length,
             workoutMinutes: weeklyWorkouts.reduce((sum, workout) => sum + Number(workout.duration_minutes || 0), 0),
             plannedMeals: upcomingMeals.length,
+            series: {
+              spend: spendSeries,
+              workouts: workoutSeries,
+              meals: mealSeries,
+              inbox: inboxSeries,
+            },
           },
           isLoading: false,
           error: hasCoreError ? new Error('Some dashboard data could not be loaded.') : null,
