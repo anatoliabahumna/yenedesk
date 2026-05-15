@@ -30,6 +30,7 @@ function cleanupDatabaseFiles(dbPath) {
 function createFetchMock({
   fireworksItems,
   fireworksToolCall,
+  fireworksToolCalls,
   fireworksTextContent,
   fireworksResponses,
   fireworksStatus = 200,
@@ -41,22 +42,22 @@ function createFetchMock({
   function buildFireworksMessage({
     items,
     toolCall,
+    toolCalls,
     textContent,
   } = {}) {
     if (textContent) {
       return { content: textContent };
     }
 
-    if (toolCall) {
+    const calls = toolCalls || (toolCall ? [toolCall] : null);
+    if (calls) {
       return {
-        tool_calls: [
-          {
+        tool_calls: calls.map((call) => ({
             function: {
-              name: toolCall.name,
-              arguments: JSON.stringify(toolCall.arguments),
+              name: call.name,
+              arguments: JSON.stringify(call.arguments),
             },
-          },
-        ],
+          })),
       };
     }
 
@@ -85,6 +86,7 @@ function createFetchMock({
         queued || {
           items: fireworksItems,
           toolCall: fireworksToolCall,
+          toolCalls: fireworksToolCalls,
           textContent: fireworksTextContent,
         },
       );
@@ -811,6 +813,64 @@ test('confirm expense ingestion inserts into finance_transactions with category'
     const category = context.db.prepare('SELECT * FROM finance_categories WHERE id = ?').get(txn.category_id);
     assert.equal(category.name, 'Transport');
     assert.equal(category.kind, 'expense');
+  } finally {
+    context.teardown();
+  }
+});
+
+test('confirm multi-tool ingestion inserts task and expense in one transaction', async () => {
+  const context = loadTelegramTestContext();
+  const today = new Date().toISOString().split('T')[0];
+
+  const { fetchImpl } = createFetchMock({
+    fireworksToolCalls: [
+      {
+        name: 'create_task',
+        arguments: {
+          content: 'Submit reimbursement',
+          type: 'focus',
+        },
+      },
+      {
+        name: 'log_expense',
+        arguments: {
+          amount: 18.75,
+          date: today,
+          category_name: 'Food',
+          category_kind: 'expense',
+          note: 'Lunch',
+        },
+      },
+    ],
+  });
+
+  try {
+    const pending = await context.handleTelegramUpdate(
+      makeMessage(3013, 'submit reimbursement and log lunch expense'),
+      { fetchImpl, ...overrides },
+    );
+
+    assert.equal(pending.status, 'pending');
+
+    const ingestion = context.db.prepare('SELECT * FROM message_ingestions WHERE id = ?').get(pending.ingestionId);
+    const actions = JSON.parse(ingestion.draft_actions_json);
+    assert.equal(actions.length, 2);
+    assert.equal(actions[0].kind, 'task');
+    assert.equal(actions[1].kind, 'expense');
+
+    const callbackResult = await context.handleTelegramUpdate(
+      makeCallback('cb-multi-tool', `ingestion:confirm:${pending.ingestionId}`),
+      { fetchImpl, ...overrides },
+    );
+
+    const task = context.db.prepare('SELECT * FROM tasks WHERE content = ?').get('Submit reimbursement');
+    const transaction = context.db.prepare('SELECT * FROM finance_transactions WHERE amount = ?').get(18.75);
+
+    assert.equal(callbackResult, 'applied');
+    assert.ok(task);
+    assert.equal(task.type, 'focus');
+    assert.ok(transaction);
+    assert.equal(transaction.note, 'Lunch');
   } finally {
     context.teardown();
   }

@@ -360,7 +360,7 @@ test('normalizeToolPayload returns null for invalid payload', () => {
 // ---------------------------------------------------------------------------
 
 test('parseToolResponse extracts a tool call', () => {
-  const result = parseToolResponse({
+  const [result] = parseToolResponse({
     tool_calls: [
       {
         function: {
@@ -381,7 +381,7 @@ test('parseToolResponse extracts a tool call', () => {
 });
 
 test('parseToolResponse returns conversational text when no tool call', () => {
-  const result = parseToolResponse({
+  const [result] = parseToolResponse({
     content: 'Hello! How can I help you today?',
   });
 
@@ -392,7 +392,7 @@ test('parseToolResponse returns conversational text when no tool call', () => {
 });
 
 test('parseToolResponse handles query_data tool', () => {
-  const result = parseToolResponse({
+  const [result] = parseToolResponse({
     tool_calls: [
       {
         function: {
@@ -411,6 +411,36 @@ test('parseToolResponse handles query_data tool', () => {
   assert.equal(result.payload.module, 'tasks');
 });
 
+test('parseToolResponse preserves multiple tool calls in order', () => {
+  const results = parseToolResponse({
+    toolCalls: [
+      {
+        name: 'create_task',
+        arguments: JSON.stringify({
+          content: 'Submit report',
+          type: 'focus',
+        }),
+      },
+      {
+        name: 'log_expense',
+        arguments: JSON.stringify({
+          amount: 12.5,
+          date: '2026-03-30',
+          category_name: 'Food',
+          category_kind: 'expense',
+          note: 'Lunch',
+        }),
+      },
+    ],
+  });
+
+  assert.equal(results.length, 2);
+  assert.equal(results[0].tool, 'create_task');
+  assert.equal(results[0].payload.content, 'Submit report');
+  assert.equal(results[1].tool, 'log_expense');
+  assert.equal(results[1].payload.amount, 12.5);
+});
+
 // ---------------------------------------------------------------------------
 // buildSystemPrompt tests
 // ---------------------------------------------------------------------------
@@ -427,7 +457,7 @@ test('buildSystemPrompt includes today date', () => {
 // ---------------------------------------------------------------------------
 
 test('parseMessageWithFireworks returns new shape for capture_items', async () => {
-  const result = await parseMessageWithFireworks('remember to review my notes later', {
+  const [result] = await parseMessageWithFireworks('remember to review my notes later', {
     config: {
       apiKey: 'test-key',
       model: 'test-model',
@@ -473,7 +503,7 @@ test('parseMessageWithFireworks returns new shape for capture_items', async () =
 });
 
 test('parseMessageWithFireworks returns new shape for log_workout', async () => {
-  const result = await parseMessageWithFireworks('I did a 30 minute run today', {
+  const [result] = await parseMessageWithFireworks('I did a 30 minute run today', {
     config: {
       apiKey: 'test-key',
       model: 'test-model',
@@ -517,7 +547,7 @@ test('parseMessageWithFireworks returns new shape for log_workout', async () => 
 });
 
 test('parseMessageWithFireworks returns conversational for no tool call', async () => {
-  const result = await parseMessageWithFireworks('hello there', {
+  const [result] = await parseMessageWithFireworks('hello there', {
     config: {
       apiKey: 'test-key',
       model: 'test-model',

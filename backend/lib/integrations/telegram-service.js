@@ -236,6 +236,10 @@ function parseCallbackData(value) {
  * Convert a parsed tool result into the draftActions array format used by ingestions.
  */
 function normalizeToDraftActions(parseResult) {
+  if (Array.isArray(parseResult)) {
+    return parseResult.flatMap((result) => normalizeToDraftActions(result));
+  }
+
   if (parseResult.tool === 'capture_items') {
     // payload is already the items array
     return parseResult.payload;
@@ -314,10 +318,12 @@ async function handleTelegramMessage(message, dependencies) {
     }
 
     const parseResult = await dependencies.parseMessage(message.text);
+    const parseResults = Array.isArray(parseResult) ? parseResult : [parseResult];
+    const firstResult = parseResults[0] || { tool: null, payload: null, isQuery: false };
 
     // Conversational message — no tool called
-    if (parseResult.tool === null) {
-      const reply = parseResult.textContent || 'I could not turn that into an action. Rephrase it more directly and try again.';
+    if (parseResults.every((result) => result.tool === null)) {
+      const reply = firstResult.textContent || 'I could not turn that into an action. Rephrase it more directly and try again.';
       clearRecentQueryContext(message.chat.id);
       await dependencies.sendMessage({
         chatId: message.chat.id,
@@ -327,8 +333,8 @@ async function handleTelegramMessage(message, dependencies) {
     }
 
     // Query — respond immediately, no confirmation needed
-    if (parseResult.isQuery) {
-      const queryPayload = normalizeQueryPayloadForMessage(message.text, parseResult.payload);
+    if (parseResults.length === 1 && firstResult.isQuery) {
+      const queryPayload = normalizeQueryPayloadForMessage(message.text, firstResult.payload);
       const data = dependencies.executeQuery(queryPayload);
       let text;
 
@@ -345,7 +351,7 @@ async function handleTelegramMessage(message, dependencies) {
             : null,
         });
       } catch {
-        text = dependencies.formatNaturalQueryFallback(parseResult.payload, data);
+        text = dependencies.formatNaturalQueryFallback(firstResult.payload, data);
       }
 
       rememberQueryContext(message.chat.id, {
@@ -363,7 +369,7 @@ async function handleTelegramMessage(message, dependencies) {
     }
 
     // Write operation — confirm/cancel flow
-    const actions = normalizeToDraftActions(parseResult);
+    const actions = normalizeToDraftActions(parseResults.filter((result) => !result.isQuery));
     if (!actions.length) {
       clearRecentQueryContext(message.chat.id);
       await dependencies.sendMessage({

@@ -486,6 +486,24 @@ function normalizeToolPayload(toolName, rawArgs) {
   };
 }
 
+function getToolCalls(message) {
+  if (Array.isArray(message?.toolCalls)) {
+    return message.toolCalls.map((call) => ({
+      name: call?.name,
+      arguments: call?.arguments,
+    }));
+  }
+
+  if (Array.isArray(message?.tool_calls)) {
+    return message.tool_calls.map((call) => ({
+      name: call?.function?.name,
+      arguments: call?.function?.arguments,
+    }));
+  }
+
+  return [];
+}
+
 // ---------------------------------------------------------------------------
 // Parse the Fireworks response into a structured result
 // ---------------------------------------------------------------------------
@@ -495,23 +513,23 @@ function normalizeToolPayload(toolName, rawArgs) {
 //   - the legacy OpenAI message shape: { content, tool_calls: [{function:{name,arguments}}] }
 // The legacy branch is kept so existing tests that mock OpenAI message shapes still pass.
 function parseToolResponse(message) {
-  const neutralCall = message?.toolCalls?.[0];
-  const legacyCall = message?.tool_calls?.[0]?.function;
-  const name = neutralCall?.name || legacyCall?.name;
-  const argsString = neutralCall?.arguments || legacyCall?.arguments;
+  const parsedResults = [];
 
-  if (name && argsString) {
+  for (const call of getToolCalls(message)) {
+    if (!call.name || !call.arguments) continue;
     try {
-      const rawArgs = JSON.parse(argsString);
-      const result = normalizeToolPayload(name, rawArgs);
-      if (result) return result;
+      const rawArgs = JSON.parse(call.arguments);
+      const result = normalizeToolPayload(call.name, rawArgs);
+      if (result) parsedResults.push(result);
     } catch {
-      // Fall through to text content
+      // Ignore malformed tool arguments and keep parsing remaining calls.
     }
   }
 
+  if (parsedResults.length) return parsedResults;
+
   const textContent = message?.content || '';
-  return { tool: null, payload: null, isQuery: false, textContent };
+  return [{ tool: null, payload: null, isQuery: false, textContent }];
 }
 
 function buildWorkspaceAnswerPrompt() {
