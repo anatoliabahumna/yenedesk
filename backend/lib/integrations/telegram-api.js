@@ -1,4 +1,5 @@
 const { assertTelegramConfig, getTelegramConfig, getTelegramWebhookUrl } = require('./config');
+const { fetchWithTimeout } = require('../http-client');
 
 function createTelegramApiError(message, status = 502) {
   const error = new Error(message);
@@ -8,7 +9,7 @@ function createTelegramApiError(message, status = 502) {
 }
 
 async function telegramRequest(method, payload = {}, options = {}) {
-  const fetchImpl = options.fetchImpl || fetch;
+  const fetchImpl = options.fetchImpl || fetchWithTimeout;
   const token = options.token || getTelegramConfig().botToken;
 
   if (!token) {
@@ -21,6 +22,8 @@ async function telegramRequest(method, payload = {}, options = {}) {
       'Content-Type': 'application/json',
     },
     body: JSON.stringify(payload),
+  }, {
+    timeoutMs: 10000,
   });
 
   if (!response.ok) {

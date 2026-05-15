@@ -15,6 +15,7 @@
 // Adding a new provider = drop a new file there + register in config.js.
 
 const { assertAIConfig } = require('./config');
+const { fetchWithTimeout } = require('../http-client');
 
 const ADAPTERS = {
   'openai-compatible': require('./providers/openai-compatible'),
@@ -36,6 +37,11 @@ function getAdapter(adapterId) {
   return adapter;
 }
 
+function getAiTimeoutMs() {
+  const timeoutMs = Number(process.env.AI_TIMEOUT_MS || 20000);
+  return Number.isFinite(timeoutMs) && timeoutMs > 0 ? timeoutMs : 20000;
+}
+
 async function chatComplete({
   system,
   messages,
@@ -44,7 +50,7 @@ async function chatComplete({
   temperature = 0.1,
   maxTokens = 700,
 } = {}, options = {}) {
-  const fetchImpl = options.fetchImpl || fetch;
+  const fetchImpl = options.fetchImpl || fetchWithTimeout;
   const config = options.config
     ? { ...LEGACY_OPENAI_COMPATIBLE_DEFAULTS, ...options.config }
     : assertAIConfig();
@@ -66,6 +72,8 @@ async function chatComplete({
     method: 'POST',
     headers,
     body: JSON.stringify(body),
+  }, {
+    timeoutMs: getAiTimeoutMs(),
   });
 
   if (!response.ok) {

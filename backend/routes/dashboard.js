@@ -15,6 +15,7 @@ const db = require('../database');
 const { nowInTimezone, addDays } = require('../lib/dates');
 const { listIngestions } = require('../lib/integrations/message-ingestions');
 const { logger } = require('../lib/logger');
+const { fetchWithTimeout } = require('../lib/http-client');
 
 const router = express.Router();
 
@@ -104,7 +105,7 @@ function rowsByDate(rows) {
 }
 
 async function fetchJson(url) {
-  const response = await fetch(url, {
+  const response = await fetchWithTimeout(url, {
     headers: { Accept: 'application/json' },
   });
 
