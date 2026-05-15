@@ -14,6 +14,7 @@
 
 const ADAPTER_ID = 'anthropic';
 const API_VERSION = '2023-06-01';
+const PROMPT_CACHING_BETA = 'prompt-caching-2024-07-31';
 
 function endpointPath() {
   return '/messages';
@@ -24,6 +25,7 @@ function buildHeaders({ apiKey }) {
     'Content-Type': 'application/json',
     'x-api-key': apiKey,
     'anthropic-version': API_VERSION,
+    'anthropic-beta': PROMPT_CACHING_BETA,
   };
 }
 
@@ -61,7 +63,13 @@ function buildRequestBody({ model, system, messages, tools, toolChoice, temperat
     temperature,
     messages: filtered,
   };
-  if (system) body.system = system;
+  if (system) {
+    body.system = [{
+      type: 'text',
+      text: system,
+      cache_control: { type: 'ephemeral' },
+    }];
+  }
   const convertedTools = convertTools(tools);
   if (convertedTools) body.tools = convertedTools;
   const convertedChoice = convertToolChoice(toolChoice);
@@ -92,8 +100,16 @@ function parseResponse(json) {
   };
 }
 
-function parseUsage() {
-  return null;
+function parseUsage(json) {
+  const usage = json?.usage;
+  if (!usage) return null;
+
+  return {
+    prompt_tokens: usage.input_tokens ?? null,
+    completion_tokens: usage.output_tokens ?? null,
+    cache_read_tokens: usage.cache_read_input_tokens ?? null,
+    cache_write_tokens: usage.cache_creation_input_tokens ?? null,
+  };
 }
 
 module.exports = {

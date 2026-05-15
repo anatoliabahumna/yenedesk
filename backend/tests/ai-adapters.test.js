@@ -170,7 +170,12 @@ test('anthropic: lifts system to top-level, converts tools, parses tool_use bloc
   assert.equal(captured.url, 'https://api.anthropic.com/v1/messages');
   assert.equal(captured.headers['x-api-key'], 'k-test');
   assert.equal(captured.headers['anthropic-version'], '2023-06-01');
-  assert.equal(captured.body.system, 'You are a test.');
+  assert.equal(captured.headers['anthropic-beta'], 'prompt-caching-2024-07-31');
+  assert.deepEqual(captured.body.system, [{
+    type: 'text',
+    text: 'You are a test.',
+    cache_control: { type: 'ephemeral' },
+  }]);
   // Anthropic messages must NOT include the system role.
   assert.equal(captured.body.messages.find((m) => m.role === 'system'), undefined);
   // Tools converted: no `function` wrapper, has input_schema.
@@ -205,6 +210,57 @@ test('anthropic: maps explicit-function tool_choice to { type: tool, name }', as
     name: 'answer_query',
     disable_parallel_tool_use: false,
   });
+});
+
+test('anthropic: cache usage fields populate observer row', async () => {
+  const context = createTestApp();
+  try {
+    const { chatComplete: observedChatComplete } = require('../lib/ai/client');
+
+    const result = await observedChatComplete(COMMON_REQUEST, {
+      requestId: 'req-anthropic-cache',
+      surface: 'test',
+      callPurpose: 'anthropic-cache-test',
+      retryOptions: FAST_RETRY_OPTIONS,
+      fetchImpl: async () => ({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          content: [{ type: 'text', text: 'cached response' }],
+          usage: {
+            input_tokens: 120,
+            output_tokens: 18,
+            cache_read_input_tokens: 90,
+            cache_creation_input_tokens: 30,
+          },
+        }),
+        text: async () => '{}',
+      }),
+      config: {
+        provider: 'anthropic',
+        adapter: 'anthropic',
+        baseURL: 'https://api.anthropic.com/v1',
+        model: 'claude-sonnet-4-5',
+        apiKey: 'k-test',
+        apiKeyEnvName: 'ANTHROPIC_API_KEY',
+      },
+    });
+
+    assert.equal(result.content, 'cached response');
+
+    const row = context.db.prepare(`
+      SELECT prompt_tokens, completion_tokens, cache_read_tokens, cache_write_tokens
+      FROM ai_calls
+      WHERE request_id = ?
+    `).get('req-anthropic-cache');
+
+    assert.equal(row.prompt_tokens, 120);
+    assert.equal(row.completion_tokens, 18);
+    assert.equal(row.cache_read_tokens, 90);
+    assert.equal(row.cache_write_tokens, 30);
+  } finally {
+    context.cleanup();
+  }
 });
 
 // ---------- gemini ----------
