@@ -14,6 +14,32 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  lint:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - name: Install workspace dependencies
+        run: npm ci
+
+      - name: Run backend lint
+        run: npm -w @yenedesk/backend run lint
+
+      - name: Run frontend lint
+        run: npm -w @yenedesk/frontend run lint
+
+      - name: Run ops dashboard lint
+        run: npm -w @yenedesk/ops-dashboard run lint
+
   backend:
     runs-on: ubuntu-latest
 
@@ -100,6 +126,7 @@ jobs:
   ci-result:
     name: CI Result
     needs:
+      - lint
       - backend
       - frontend
     if: always()
@@ -110,6 +137,12 @@ jobs:
         run: |
           backend_result="${{ needs.backend.result }}"
           frontend_result="${{ needs.frontend.result }}"
+          lint_result="${{ needs.lint.result }}"
+
+          case "$lint_result" in
+            success) ;;
+            *) echo "Lint job finished with ${lint_result}" >&2; exit 1 ;;
+          esac
 
           case "$backend_result" in
             success) ;;
