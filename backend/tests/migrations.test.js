@@ -1,5 +1,6 @@
 const { afterEach, describe, it } = require('node:test');
 const assert = require('node:assert/strict');
+const Module = require('node:module');
 const { createTestApp } = require('./helpers/test-app');
 const { searchNotes } = require('../lib/notes-search');
 const { runMigrations } = require('../lib/migrations');
@@ -20,6 +21,22 @@ function setupTestApp(options) {
 
 function sqliteObject(db, type, name) {
   return db.prepare('SELECT name, sql FROM sqlite_master WHERE type = ? AND name = ?').get(type, name);
+}
+
+function setupTestAppWithoutSqliteVec() {
+  const originalLoad = Module._load;
+  Module._load = function patchedLoad(request, parent, isMain) {
+    if (request === 'sqlite-vec') {
+      throw new Error('sqlite-vec unavailable in test');
+    }
+    return originalLoad.call(this, request, parent, isMain);
+  };
+
+  try {
+    return setupTestApp();
+  } finally {
+    Module._load = originalLoad;
+  }
 }
 
 describe('core module migrations', () => {
@@ -146,5 +163,41 @@ describe('core module migrations', () => {
     const versionAfter = Number(db.pragma('user_version', { simple: true }));
 
     assert.equal(versionAfter, versionBefore);
+  });
+
+  it('creates semantic notes vector metadata and virtual table when enabled', () => {
+    const { db } = setupTestApp();
+
+    assert.ok(sqliteObject(db, 'table', 'notes_vec_meta'));
+    assert.ok(sqliteObject(db, 'table', 'notes_vec'));
+
+    const metaColumns = db
+      .prepare("PRAGMA table_info('notes_vec_meta')")
+      .all()
+      .map((column) => column.name);
+    assert.deepEqual(metaColumns, ['note_id', 'model', 'content_hash', 'embedded_at']);
+
+    const vecColumns = db
+      .prepare("PRAGMA table_info('notes_vec')")
+      .all()
+      .map((column) => column.name);
+    assert.deepEqual(vecColumns, ['note_id', 'embedding']);
+
+    const versionBefore = Number(db.pragma('user_version', { simple: true }));
+    runMigrations(db);
+    const versionAfter = Number(db.pragma('user_version', { simple: true }));
+
+    assert.equal(versionAfter, versionBefore);
+    assert.equal(versionAfter >= 13, true);
+  });
+
+  it('creates semantic metadata but skips virtual table when sqlite-vec is disabled', () => {
+    const { db } = setupTestAppWithoutSqliteVec();
+
+    assert.ok(sqliteObject(db, 'table', 'notes_vec_meta'));
+    assert.equal(sqliteObject(db, 'table', 'notes_vec'), undefined);
+
+    const version = Number(db.pragma('user_version', { simple: true }));
+    assert.equal(version >= 13, true);
   });
 });

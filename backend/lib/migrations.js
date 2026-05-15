@@ -112,6 +112,30 @@ function createAiConversationSchema(db) {
   createIndexIfMissing(db, 'CREATE INDEX IF NOT EXISTS idx_ai_messages_conv ON ai_messages(conversation_id, id)');
 }
 
+function isSemanticEnabled() {
+  return typeof globalThis.isSemanticEnabled === 'function' && globalThis.isSemanticEnabled();
+}
+
+function createNotesVectorSchema(db) {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS notes_vec_meta (
+      note_id INTEGER PRIMARY KEY REFERENCES notes(id) ON DELETE CASCADE,
+      model TEXT NOT NULL,
+      content_hash TEXT NOT NULL,
+      embedded_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )
+  `);
+
+  if (!isSemanticEnabled()) return;
+
+  db.exec(`
+    CREATE VIRTUAL TABLE IF NOT EXISTS notes_vec USING vec0(
+      note_id INTEGER PRIMARY KEY,
+      embedding float[1536]
+    )
+  `);
+}
+
 const MIGRATIONS = [
   {
     id: 1,
@@ -390,6 +414,13 @@ const MIGRATIONS = [
     name: 'ai_conversations',
     up(db) {
       createAiConversationSchema(db);
+    },
+  },
+  {
+    id: 13,
+    name: 'notes_vectors',
+    up(db) {
+      createNotesVectorSchema(db);
     },
   },
 ];
