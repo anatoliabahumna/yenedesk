@@ -14,6 +14,12 @@ vi.mock('@/components/AuthProvider', () => ({
 }))
 
 import Settings from './Settings'
+import { AiPanel } from './settings/AiPanel'
+import { BackupPanel } from './settings/BackupPanel'
+import { CorePanel } from './settings/CorePanel'
+import { SecurityPanel } from './settings/SecurityPanel'
+import { TelegramPanel } from './settings/TelegramPanel'
+import { WeatherPanel } from './settings/WeatherPanel'
 
 function renderSettings() {
   const queryClient = createQueryClient()
@@ -21,6 +27,16 @@ function renderSettings() {
   return renderWithProviders(
     <QueryClientProvider client={queryClient}>
       <Settings />
+    </QueryClientProvider>,
+  )
+}
+
+function renderSettingsPanel(ui) {
+  const queryClient = createQueryClient()
+
+  return renderWithProviders(
+    <QueryClientProvider client={queryClient}>
+      {ui}
     </QueryClientProvider>,
   )
 }
@@ -70,6 +86,32 @@ function createCoreSettingsResponse() {
   }
 }
 
+function mockSettingsEndpoints({ backups = [] } = {}) {
+  globalThis.fetch = vi.fn(async (url, options = {}) => {
+    if (url === '/api/integrations/status' && (!options.method || options.method === 'GET')) {
+      return mockJsonResponse(createStatusResponse())
+    }
+
+    if (url === '/api/dashboard/weather-location' && (!options.method || options.method === 'GET')) {
+      return mockJsonResponse(createWeatherLocationResponse())
+    }
+
+    if (url === '/api/settings' && (!options.method || options.method === 'GET')) {
+      return mockJsonResponse(createCoreSettingsResponse())
+    }
+
+    if (url === '/api/backup/list') {
+      return mockJsonResponse(backups)
+    }
+
+    if (url === '/api/integrations/telegram/webhook') {
+      return mockJsonResponse({ webhookInfo: { url: 'https://api.telegram.org/bot' } })
+    }
+
+    throw new Error(`Unhandled request: ${options.method || 'GET'} ${url}`)
+  })
+}
+
 describe('Settings', () => {
   it('shows integration status without exposing secret values or config writes', async () => {
     const requests = []
@@ -103,14 +145,16 @@ describe('Settings', () => {
     renderSettings()
 
     fireEvent.click(await screen.findByRole('tab', { name: 'Integrations' }))
-    await screen.findByText('AI')
+    const apiKeyInput = await screen.findByLabelText('API Key')
+    const botTokenInput = await screen.findByLabelText('Bot Token')
+    const webhookSecretInput = await screen.findByLabelText('Webhook Secret')
 
-    expect(screen.getByLabelText('API Key')).toBeDisabled()
-    expect(screen.getByLabelText('API Key')).toHaveValue('')
-    expect(screen.getByLabelText('Bot Token')).toBeDisabled()
-    expect(screen.getByLabelText('Bot Token')).toHaveValue('')
-    expect(screen.getByLabelText('Webhook Secret')).toBeDisabled()
-    expect(screen.getByLabelText('Webhook Secret')).toHaveValue('')
+    expect(apiKeyInput).toBeDisabled()
+    expect(apiKeyInput).toHaveValue('')
+    expect(botTokenInput).toBeDisabled()
+    expect(botTokenInput).toHaveValue('')
+    expect(webhookSecretInput).toBeDisabled()
+    expect(webhookSecretInput).toHaveValue('')
     expect(screen.getByLabelText('Provider')).toHaveValue('Fireworks')
     expect(screen.getByLabelText('Model')).toHaveValue('accounts/fireworks/routers/kimi-k2p5-turbo')
 
@@ -175,5 +219,66 @@ describe('Settings', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /Warsaw/i }))
     await waitFor(() => expect(screen.getByLabelText('City Name')).toHaveValue('Warsaw, Mazovia, Poland'))
+  })
+
+  it('renders the weather panel independently', async () => {
+    mockSettingsEndpoints()
+
+    renderSettingsPanel(<WeatherPanel theme="light" />)
+
+    expect(await screen.findByLabelText('Find City')).toBeInTheDocument()
+    expect(screen.getByLabelText('City Name')).toHaveValue('Warsaw, PL')
+  })
+
+  it('renders the core settings panel independently', async () => {
+    mockSettingsEndpoints()
+
+    renderSettingsPanel(<CorePanel />)
+
+    expect(await screen.findByLabelText('Timezone')).toHaveValue('Europe/Warsaw')
+    expect(screen.getByLabelText('Finance Currency')).toHaveValue('USD')
+  })
+
+  it('renders the backup panel independently', async () => {
+    mockSettingsEndpoints({
+      backups: [
+        {
+          id: 'backup-1',
+          file_name: 'workspace-snapshot.enc',
+          created_at: '2026-05-15T10:00:00.000Z',
+          size_bytes: 2048,
+        },
+      ],
+    })
+
+    renderSettingsPanel(<BackupPanel />)
+
+    expect(await screen.findByText('workspace-snapshot.enc')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Download' })).toHaveAttribute('href', '/api/backup/backup-1/download')
+  })
+
+  it('renders the AI panel independently', async () => {
+    mockSettingsEndpoints()
+
+    renderSettingsPanel(<AiPanel />)
+
+    expect(await screen.findByLabelText('Provider')).toHaveValue('Fireworks')
+    expect(screen.getByLabelText('API Key')).toHaveValue('')
+  })
+
+  it('renders the Telegram panel independently', async () => {
+    mockSettingsEndpoints()
+
+    renderSettingsPanel(<TelegramPanel />)
+
+    expect(await screen.findByLabelText('Bot Token')).toBeDisabled()
+    expect(screen.getByText('https://desk.example.com/api/integrations/telegram/webhook')).toBeInTheDocument()
+  })
+
+  it('renders the security panel independently', () => {
+    renderSettingsPanel(<SecurityPanel />)
+
+    expect(screen.getByText('Browser Session')).toBeInTheDocument()
+    expect(screen.getByText('Authenticated')).toBeInTheDocument()
   })
 })
