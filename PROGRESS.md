@@ -8,9 +8,9 @@ BLOCKED     failed twice; see BLOCKED-<id>.md
 DEFERRED    intentionally not addressed; see §7 of IMPLEMENTATION_PLAN.md
 
 ## Last verification
-Timestamp: 2026-05-15T15:55:56Z
-Command:   grep -rn "require.*fireworks" backend/; npm test; npm -w @yenedesk/backend run lint
-Result:    PASS for T-704 verification, full regression, and backend lint
+Timestamp: 2026-05-15T15:59:25Z
+Command:   grep -rn "@yenedesk/schemas" backend frontend package.json package-lock.json --exclude-dir=node_modules; ls shared/schemas 2>/dev/null; npm test; npm -w @yenedesk/backend run lint; npm -w @yenedesk/frontend run lint
+Result:    PASS for T-801 verification, full regression, backend/frontend lint, and source/manifests schema grep
 Tests:     backend 208/208, frontend 25/25, ops 16/16
 Audit:     0 critical/high for T-101 audit scope; moderate advisories deferred to T-1002
 
@@ -72,7 +72,7 @@ Audit:     0 critical/high for T-101 audit scope; moderate advisories deferred t
 - [x] T-704 DONE (commit b9b776d) Rename fireworks.js → ai-workspace.js (I-26)
 
 ### Milestone 8 — Cleanup
-- [ ] T-801  TODO  Delete shared/schemas (I-07, I-19)
+- [x] T-801 DONE (commit 768d7b5) Delete shared/schemas (I-07, I-19)
 - [ ] T-802  TODO  Delete ios/Packages/YeneDeskKit (I-20)
 - [ ] T-803  TODO  Root-context Dockerfiles (I-04)
 
@@ -90,6 +90,8 @@ Audit:     0 critical/high for T-101 audit scope; moderate advisories deferred t
 ## Deviations from plan
 - T-701 verification grep required `-R` on this environment because plain `grep -n` rejects directory operands.
 - T-702 requires new `backend/lib/backup.js` per the task steps, although the task file list omits it.
+- T-801 requires updating root `package-lock.json` because the task explicitly runs `npm install`, although the task file list omits it.
+- T-801 literal all-repo grep still matches immutable plan/review documentation, so verification used source/manifests excluding plan/review docs.
 - T-001: root package-lock.json must be updated even though the task file list omits it, because adding backend devDependencies otherwise leaves npm ci/package-lock out of sync.
 - T-101: plan requested sanitize-html ^2.18.0, but npm registry has no 2.18.0 release; used ^2.17.4, the current published patched version.
 - T-102: verification requires a new ops-dashboard regression test, so ops-dashboard/tests/regressions.test.js is touched even though the task file list only names server/app.js.
