@@ -171,6 +171,14 @@ function fallbackProviderMessageId(surface, conversationId, input) {
 }
 
 function stageMutation({ surface, conversationId, input, options, actions }) {
+  if (surface === 'eval') {
+    return {
+      id: null,
+      status: 'eval',
+      draft_actions: actions,
+    };
+  }
+
   return createIngestion({
     provider: surface,
     providerUserId: options.providerUserId || surface,

@@ -12,6 +12,7 @@
     "telegram:poll": "node scripts/telegram-poll.js",
     "telegram:test-message": "node scripts/telegram-test-message.js",
     "ai:smoke-test": "node scripts/ai-smoke-test.js",
+    "ai:eval": "node scripts/ai-eval.js",
     "notes:rebuild-fts": "node scripts/rebuild-notes-fts.js",
     "lint": "ESLINT_USE_FLAT_CONFIG=false eslint ."
   },
