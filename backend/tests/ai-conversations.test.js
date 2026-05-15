@@ -87,3 +87,38 @@ test('loadThread truncates by token budget while keeping newest turns', () => {
     context.cleanup();
   }
 });
+
+test('loadThread falls back to telegram_recent_queries for empty telegram conversations', () => {
+  const context = createTestApp();
+  try {
+    const conversations = require('../lib/ai/conversations');
+    const db = require('../database');
+
+    db.prepare(
+      `INSERT INTO telegram_recent_queries (chat_id, question, query_json, data_json, answer, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+    ).run(
+      'legacy-chat-1',
+      'What reminders do I have?',
+      JSON.stringify({ module: 'tasks' }),
+      JSON.stringify({ items: [] }),
+      'You do not have any reminders.',
+      '2026-05-15 10:00:00',
+    );
+
+    const conversation = conversations.getOrCreateConversation({
+      surface: 'telegram',
+      externalKey: 'legacy-chat-1',
+    });
+
+    const thread = conversations.loadThread(conversation.id, { tokenBudget: 1000, maxTurns: 10 });
+
+    assert.deepEqual(thread.map((message) => message.role), ['user', 'assistant']);
+    assert.deepEqual(thread.map((message) => message.content), [
+      'What reminders do I have?',
+      'You do not have any reminders.',
+    ]);
+  } finally {
+    context.cleanup();
+  }
+});
