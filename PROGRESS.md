@@ -8,10 +8,10 @@ BLOCKED     failed twice; see BLOCKED-<id>.md
 DEFERRED    intentionally not addressed; see §7 of IMPLEMENTATION_PLAN.md
 
 ## Last verification
-Timestamp: 2026-05-15T14:25:36Z
-Command:   grep -rn "actionConfirmation" ops-dashboard/server/app.js; npm -w @yenedesk/ops-dashboard test; npm test; npm -w @yenedesk/ops-dashboard run lint
-Result:    PASS for T-102 verification, full regression, and ops-dashboard lint
-Tests:     backend 169/169, frontend 21/21, ops 14/14
+Timestamp: 2026-05-15T14:29:29Z
+Command:   npm -w @yenedesk/ops-dashboard test; npm test; npm -w @yenedesk/ops-dashboard run lint
+Result:    PASS for T-103 verification, full regression, and ops-dashboard lint
+Tests:     backend 169/169, frontend 21/21, ops 16/16
 Audit:     0 critical/high for T-101 audit scope; moderate advisories deferred to T-1002
 
 ## Tasks
@@ -24,7 +24,7 @@ Audit:     0 critical/high for T-101 audit scope; moderate advisories deferred t
 ### Milestone 1 — Critical security
 - [x] T-101 DONE (commit 2b7b5a4) Bump sanitize-html (I-01)
 - [x] T-102 DONE (commit 2619ed5) Stop leaking actionConfirmation (I-02)
-- [ ] T-103  TODO  Audit mutating ops-dashboard routes (I-03)
+- [x] T-103 DONE (commit 9e99d88) Audit mutating ops-dashboard routes (I-03)
 - [ ] T-104  TODO  Document mutation policy (I-03)
 - [ ] T-105  TODO  CSV file_id UUID validation (I-06)
 - [ ] T-106  TODO  CSV path containment guard (I-06)
@@ -91,3 +91,4 @@ Audit:     0 critical/high for T-101 audit scope; moderate advisories deferred t
 - T-001: root package-lock.json must be updated even though the task file list omits it, because adding backend devDependencies otherwise leaves npm ci/package-lock out of sync.
 - T-101: plan requested sanitize-html ^2.18.0, but npm registry has no 2.18.0 release; used ^2.17.4, the current published patched version.
 - T-102: verification requires a new ops-dashboard regression test, so ops-dashboard/tests/regressions.test.js is touched even though the task file list only names server/app.js.
+- T-103: existing ops-dashboard server tests needed expectation/body updates for newly guarded mutating routes, so ops-dashboard/tests/server.test.js is touched even though the task file list omits it.
