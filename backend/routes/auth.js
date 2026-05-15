@@ -3,8 +3,11 @@ const rateLimit = require('express-rate-limit');
 const { validate } = require('../validators/middleware');
 const { loginSchema } = require('../validators/auth');
 const {
+  CSRF_COOKIE_NAME,
   clearSessionCookie,
+  createCsrfToken,
   hasSessionAuthConfigured,
+  parseCookieHeader,
   readSessionFromRequest,
   setSessionCookie,
   storeAdminCredentials,
@@ -25,8 +28,17 @@ const loginLimiter = rateLimit({
 });
 
 router.get('/session', (req, res) => {
-  const session = readSessionFromRequest(req);
+  let session = readSessionFromRequest(req);
   const authConfigured = hasSessionAuthConfigured(db);
+  const cookies = parseCookieHeader(req.get('Cookie'));
+
+  if (session && (!session.csrf || cookies[CSRF_COOKIE_NAME] !== session.csrf)) {
+    session = setSessionCookie(res, {
+      iat: session.iat,
+      exp: session.exp,
+      csrf: session.csrf || createCsrfToken(),
+    });
+  }
 
   res.set('Cache-Control', 'no-store');
   return res.json({

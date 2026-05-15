@@ -1,6 +1,7 @@
 const crypto = require('crypto');
 
 const SESSION_COOKIE_NAME = 'yenedesk_session';
+const CSRF_COOKIE_NAME = 'yenedesk_csrf';
 const DEFAULT_SESSION_TTL_HOURS = 12;
 const ADMIN_CREDENTIALS_KEY = 'admin_credentials';
 const ADMIN_PASSWORD_ITERATIONS = 210000;
@@ -163,10 +164,15 @@ function signValue(value) {
     .digest('base64url');
 }
 
+function createCsrfToken() {
+  return crypto.randomBytes(32).toString('base64url');
+}
+
 function createSessionPayload(now = Date.now()) {
   return {
     iat: now,
     exp: now + getSessionTtlMs(),
+    csrf: createCsrfToken(),
   };
 }
 
@@ -219,20 +225,36 @@ function getSessionCookieOptions() {
   };
 }
 
+function getCsrfCookieOptions() {
+  return {
+    httpOnly: false,
+    sameSite: 'strict',
+    secure: process.env.NODE_ENV === 'production',
+    path: '/',
+    maxAge: getSessionTtlMs(),
+  };
+}
+
 function setSessionCookie(res, payload = createSessionPayload()) {
   const token = createSessionToken(payload);
   res.cookie(SESSION_COOKIE_NAME, token, getSessionCookieOptions());
+  if (payload.csrf) {
+    res.cookie(CSRF_COOKIE_NAME, payload.csrf, getCsrfCookieOptions());
+  }
   return payload;
 }
 
 function clearSessionCookie(res) {
   res.clearCookie(SESSION_COOKIE_NAME, getSessionCookieOptions());
+  res.clearCookie(CSRF_COOKIE_NAME, getCsrfCookieOptions());
 }
 
 module.exports = {
   SESSION_COOKIE_NAME,
+  CSRF_COOKIE_NAME,
   ADMIN_CREDENTIALS_KEY,
   clearSessionCookie,
+  createCsrfToken,
   createSessionPayload,
   createSessionToken,
   ensureAdminCredentials,
