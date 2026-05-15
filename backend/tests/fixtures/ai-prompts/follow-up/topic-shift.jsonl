@@ -1,0 +1,1 @@
+{"name":"topic shift follow-up","input":{"text":"Now show my open reminders.","history":[{"role":"user","content":"How much did I spend this week?"},{"role":"assistant","content":"You spent 120 this week."}],"today":"2026-05-15","tz":"Europe/Warsaw"},"expect":{"tool":"query_data","payload_match":{"module":"tasks","period":"all","filter":"reminder"}}}

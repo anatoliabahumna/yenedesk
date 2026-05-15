@@ -1,0 +1,1 @@
+{"name":"semantic note search","input":{"text":"Find notes about the onboarding plan.","today":"2026-05-15","tz":"Europe/Warsaw"},"expect":{"tool":"search_notes_semantic","payload_match":{"query":"onboarding plan"}}}

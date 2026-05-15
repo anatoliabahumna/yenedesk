@@ -1,0 +1,1 @@
+{"name":"delete expense","input":{"text":"Remove the lunch expense from today.","today":"2026-05-15","tz":"Europe/Warsaw"},"expect":{"tool":"delete_finance_transaction","payload_match":{"match":{"date":"2026-05-15","content_contains":"lunch"}}}}

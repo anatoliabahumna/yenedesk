@@ -1,0 +1,1 @@
+{"name":"finance this month query","input":{"text":"How much did I spend this month?","today":"2026-05-15","tz":"Europe/Warsaw"},"expect":{"tool":"query_data","payload_match":{"module":"finance","period":"this_month"}}}

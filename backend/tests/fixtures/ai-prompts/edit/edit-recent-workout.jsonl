@@ -1,0 +1,1 @@
+{"name":"edit recent workout","input":{"text":"Change yesterday's run to 45 minutes, it was a trail run.","today":"2026-05-15","tz":"Europe/Warsaw"},"expect":{"tool":"edit_workout","payload_match":{"match":{"recent_within_days":7,"content_contains":"run"},"duration_minutes":45}}}

@@ -1,0 +1,1 @@
+{"name":"task keyword query","input":{"text":"When is the doctor appointment?","today":"2026-05-15","tz":"Europe/Warsaw"},"expect":{"tool":"query_data","payload_match":{"module":"tasks","period":"all","filter":"doctor"}}}

@@ -1,0 +1,1 @@
+{"name":"relative date reminder","input":{"text":"Remind me tomorrow morning to book the dentist.","today":"2026-05-15","tz":"Europe/Warsaw"},"expect":{"tool":"capture_items","payload_match":{"items":[{"kind":"reminder","content":"book the dentist"}]}}}

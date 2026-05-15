@@ -1,0 +1,1 @@
+{"name":"delete reminder","input":{"text":"Delete the reminder about calling Tom.","today":"2026-05-15","tz":"Europe/Warsaw"},"expect":{"tool":"delete_task","payload_match":{"match":{"content_contains":"calling Tom"}}}}

@@ -1,0 +1,1 @@
+{"name":"free form finance range","input":{"text":"What did I spend between May 1 and May 7?","today":"2026-05-15","tz":"Europe/Warsaw"},"expect":{"tool":"query_data","payload_match":{"module":"finance","start_date":"2026-05-01","end_date":"2026-05-07"}}}

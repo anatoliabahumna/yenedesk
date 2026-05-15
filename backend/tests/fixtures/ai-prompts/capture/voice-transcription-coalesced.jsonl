@@ -1,0 +1,1 @@
+{"name":"voice transcript workout","input":{"text":"Voice transcript: I walked 7200 steps today and did yoga for 20 minutes.","today":"2026-05-15","tz":"Europe/Warsaw"},"expect":{"tool":"log_workout","payload_match":{"date":"2026-05-15","type":"Yoga","duration_minutes":20,"steps":7200}}}

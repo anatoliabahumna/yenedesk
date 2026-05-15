@@ -1,0 +1,1 @@
+{"name":"workout expense reminder combo","input":{"text":"Ran 30 min, paid 12 for lunch, remind me to call Tom at 5pm.","today":"2026-05-15","tz":"Europe/Warsaw"},"expect":{"tool":"capture_items","payload_match":{"items":[{"kind":"reminder","content":"call Tom"}]}}}

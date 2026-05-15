@@ -1,0 +1,1 @@
+{"name":"meal plan capture","input":{"text":"Dinner tonight will be chicken soup with rice.","today":"2026-05-15","tz":"Europe/Warsaw"},"expect":{"tool":"log_meal","payload_match":{"date":"2026-05-15","type":"dinner","note":"chicken soup with rice"}}}

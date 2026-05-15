@@ -1,0 +1,1 @@
+{"name":"single lunch expense","input":{"text":"Paid 18.50 for lunch today at the cafe.","today":"2026-05-15","tz":"Europe/Warsaw"},"expect":{"tool":"log_expense","payload_match":{"amount":18.5,"category_kind":"expense","date":"2026-05-15"}}}
