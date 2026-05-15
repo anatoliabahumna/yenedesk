@@ -1,60 +1,74 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback } from 'react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { apiJson, apiJsonRequest } from '@/lib/api'
 
-export function useInboxData(toast) {
-  const [pending, setPending] = useState([])
-  const [recent, setRecent] = useState([])
-  const [isLoading, setIsLoading] = useState(true)
+const inboxQueryKey = ['inbox']
 
-  const fetchInbox = useCallback(async (signal) => {
-    try {
-      setIsLoading(true)
-      const data = await apiJson('/api/inbox', { signal }, 'Failed to load inbox')
-      setPending(Array.isArray(data?.pending) ? data.pending : [])
-      setRecent(Array.isArray(data?.recent) ? data.recent : [])
-    } catch (error) {
-      if (error.name !== 'AbortError') {
-        toast.error('Inbox load failed', error.message)
-      }
-    } finally {
-      setIsLoading(false)
-    }
-  }, [toast])
+export function useInboxData() {
+  const queryClient = useQueryClient()
+  const inboxQuery = useQuery({
+    queryKey: inboxQueryKey,
+    queryFn: ({ signal }) => apiJson('/api/inbox', { signal }, 'Failed to load inbox'),
+  })
 
-  useEffect(() => {
-    const controller = new AbortController()
-    fetchInbox(controller.signal)
-    return () => controller.abort()
-  }, [fetchInbox])
+  const invalidateInbox = useCallback(
+    () => queryClient.invalidateQueries({ queryKey: inboxQueryKey }),
+    [queryClient],
+  )
 
-  const confirmIngestion = async (ingestionId) => {
-    await apiJsonRequest(`/api/inbox/${ingestionId}/confirm`, { method: 'POST' }, 'Failed to confirm capture')
-    await fetchInbox()
-  }
+  const confirmMutation = useMutation({
+    mutationFn: (ingestionId) =>
+      apiJsonRequest(`/api/inbox/${ingestionId}/confirm`, { method: 'POST' }, 'Failed to confirm capture'),
+    onSuccess: invalidateInbox,
+  })
 
-  const cancelIngestion = async (ingestionId) => {
-    await apiJsonRequest(`/api/inbox/${ingestionId}/cancel`, { method: 'POST' }, 'Failed to cancel capture')
-    await fetchInbox()
-  }
+  const cancelMutation = useMutation({
+    mutationFn: (ingestionId) =>
+      apiJsonRequest(`/api/inbox/${ingestionId}/cancel`, { method: 'POST' }, 'Failed to cancel capture'),
+    onSuccess: invalidateInbox,
+  })
 
-  const updateIngestion = async (ingestionId, draftActions) => {
-    await apiJsonRequest(
-      `/api/inbox/${ingestionId}`,
-      {
-        method: 'PATCH',
-        body: {
-          draft_actions: draftActions,
+  const updateMutation = useMutation({
+    mutationFn: ({ ingestionId, draftActions }) =>
+      apiJsonRequest(
+        `/api/inbox/${ingestionId}`,
+        {
+          method: 'PATCH',
+          body: {
+            draft_actions: draftActions,
+          },
         },
-      },
-      'Failed to update capture',
-    )
-    await fetchInbox()
-  }
+        'Failed to update capture',
+      ),
+    onSuccess: invalidateInbox,
+  })
+
+  const fetchInbox = useCallback(
+    () => inboxQuery.refetch(),
+    [inboxQuery],
+  )
+
+  const confirmIngestion = useCallback(
+    (ingestionId) => confirmMutation.mutateAsync(ingestionId),
+    [confirmMutation],
+  )
+
+  const cancelIngestion = useCallback(
+    (ingestionId) => cancelMutation.mutateAsync(ingestionId),
+    [cancelMutation],
+  )
+
+  const updateIngestion = useCallback(
+    (ingestionId, draftActions) => updateMutation.mutateAsync({ ingestionId, draftActions }),
+    [updateMutation],
+  )
+
+  const data = inboxQuery.data || {}
 
   return {
-    pending,
-    recent,
-    isLoading,
+    pending: Array.isArray(data.pending) ? data.pending : [],
+    recent: Array.isArray(data.recent) ? data.recent : [],
+    isLoading: inboxQuery.isLoading,
     fetchInbox,
     confirmIngestion,
     cancelIngestion,
