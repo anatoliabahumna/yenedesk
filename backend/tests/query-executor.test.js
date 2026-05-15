@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const queryTool = require('../lib/ai/tools/query');
 
 function clearBackendModules() {
   for (const key of Object.keys(require.cache)) {
@@ -65,31 +66,6 @@ function loadTestContext() {
   };
 }
 
-function withMockedNow(isoString, run) {
-  const RealDate = Date;
-  const fixedTime = new RealDate(isoString).getTime();
-
-  global.Date = class MockDate extends RealDate {
-    constructor(...args) {
-      if (args.length === 0) {
-        super(fixedTime);
-      } else {
-        super(...args);
-      }
-    }
-
-    static now() {
-      return fixedTime;
-    }
-  };
-
-  try {
-    run();
-  } finally {
-    global.Date = RealDate;
-  }
-}
-
 // ---------------------------------------------------------------------------
 // resolveDateRange tests
 // ---------------------------------------------------------------------------
@@ -97,32 +73,23 @@ function withMockedNow(isoString, run) {
 test('resolveDateRange returns same start and end for today', () => {
   const ctx = loadTestContext();
   try {
-    const range = ctx.resolveDateRange('today');
-    assert.ok(range.start);
-    assert.ok(range.end);
-    // Today should be a valid date string
-    assert.ok(/^\d{4}-\d{2}-\d{2}$/.test(range.start));
+    const range = ctx.resolveDateRange('today', { today: '2026-03-30' });
+    assert.deepEqual(range, { start: '2026-03-30', end: '2026-03-30' });
   } finally {
     ctx.teardown();
   }
 });
 
-test('resolveDateRange computes today from the saved user timezone', () => {
+test('resolveDateRange uses caller-provided timezone date context', () => {
   const ctx = loadTestContext();
   try {
     process.env.TZ = 'UTC';
-    ctx.db
-      .prepare(
-        `INSERT INTO app_settings (key, value, updated_at)
-         VALUES (?, ?, datetime('now'))`,
-      )
-      .run('user.timezone', 'Asia/Tokyo');
-
-    withMockedNow('2025-01-01T15:30:00.000Z', () => {
-      assert.deepEqual(ctx.resolveDateRange('today'), {
-        start: '2025-01-02',
-        end: '2025-01-02',
-      });
+    assert.deepEqual(ctx.resolveDateRange('today', {
+      tz: 'Asia/Tokyo',
+      today: '2025-01-02',
+    }), {
+      start: '2025-01-02',
+      end: '2025-01-02',
     });
   } finally {
     ctx.teardown();
@@ -132,9 +99,10 @@ test('resolveDateRange computes today from the saved user timezone', () => {
 test('resolveDateRange returns same start and end for yesterday', () => {
   const ctx = loadTestContext();
   try {
-    const range = ctx.resolveDateRange('yesterday');
+    const range = ctx.resolveDateRange('yesterday', { today: '2026-03-30' });
     assert.ok(range.start);
     assert.equal(range.start, range.end);
+    assert.equal(range.start, '2026-03-29');
   } finally {
     ctx.teardown();
   }
@@ -143,9 +111,10 @@ test('resolveDateRange returns same start and end for yesterday', () => {
 test('resolveDateRange returns same start and end for tomorrow', () => {
   const ctx = loadTestContext();
   try {
-    const range = ctx.resolveDateRange('tomorrow');
+    const range = ctx.resolveDateRange('tomorrow', { today: '2026-03-30' });
     assert.ok(range.start);
     assert.equal(range.start, range.end);
+    assert.equal(range.start, '2026-03-31');
   } finally {
     ctx.teardown();
   }
@@ -154,7 +123,7 @@ test('resolveDateRange returns same start and end for tomorrow', () => {
 test('resolveDateRange returns week range for this_week', () => {
   const ctx = loadTestContext();
   try {
-    const range = ctx.resolveDateRange('this_week');
+    const range = ctx.resolveDateRange('this_week', { today: '2026-04-01' });
     assert.ok(range.start);
     assert.ok(range.end);
     assert.ok(range.start <= range.end);
@@ -171,11 +140,10 @@ test('resolveDateRange returns week range for this_week', () => {
 test('resolveDateRange returns month range for this_month', () => {
   const ctx = loadTestContext();
   try {
-    const range = ctx.resolveDateRange('this_month');
+    const range = ctx.resolveDateRange('this_month', { today: '2026-02-14' });
     assert.ok(range.start);
     assert.ok(range.end);
-    // Start should be first of month
-    assert.ok(range.start.endsWith('-01'));
+    assert.deepEqual(range, { start: '2026-02-01', end: '2026-02-28' });
   } finally {
     ctx.teardown();
   }
@@ -184,12 +152,25 @@ test('resolveDateRange returns month range for this_month', () => {
 test('resolveDateRange returns nulls for all', () => {
   const ctx = loadTestContext();
   try {
-    const range = ctx.resolveDateRange('all');
+    const range = ctx.resolveDateRange('all', { today: '2026-03-30' });
     assert.equal(range.start, null);
     assert.equal(range.end, null);
   } finally {
     ctx.teardown();
   }
+});
+
+test('query_data tool schema accepts explicit start and end dates', () => {
+  const result = queryTool.zodSchema.safeParse({
+    module: 'tasks',
+    period: 'all',
+    start_date: '2026-04-01',
+    end_date: '2026-04-30',
+  });
+
+  assert.equal(result.success, true);
+  assert.equal(result.data.start_date, '2026-04-01');
+  assert.equal(result.data.end_date, '2026-04-30');
 });
 
 // ---------------------------------------------------------------------------
@@ -256,19 +237,15 @@ test('queryTasks filters by type', () => {
 test('queryTasks matches reminder keywords and uses due_date for tomorrow filtering', () => {
   const ctx = loadTestContext();
   try {
-    const tomorrow = new Date();
-    tomorrow.setDate(tomorrow.getDate() + 1);
-    tomorrow.setHours(8, 0, 0, 0);
-
     ctx.db
       .prepare("INSERT INTO tasks (content, type, due_date, is_completed) VALUES (?, ?, ?, ?)")
-      .run('Doctor appointment', 'reminder', tomorrow.toISOString(), 0);
+      .run('Doctor appointment', 'reminder', '2026-03-31T08:00:00.000Z', 0);
 
     ctx.db
       .prepare("INSERT INTO tasks (content, type, due_date, is_completed) VALUES (?, ?, ?, ?)")
       .run('Buy groceries', 'general', null, 0);
 
-    const result = ctx.queryTasks({ period: 'tomorrow', filter: 'doctor' });
+    const result = ctx.queryTasks({ period: 'tomorrow', filter: 'doctor', today: '2026-03-30' });
     assert.equal(result.total, 1);
     assert.equal(result.items[0].content, 'Doctor appointment');
   } finally {
@@ -494,6 +471,56 @@ test('queryMeals excludes plans linked to soft-deleted recipes', () => {
     const result = ctx.queryMeals({ period: 'all' });
     assert.equal(result.total, 1);
     assert.equal(result.plans[0].recipe_title, 'Visible recipe');
+  } finally {
+    ctx.teardown();
+  }
+});
+
+test('executeQuery uses caller supplied today for timezone-shifted task dates', () => {
+  const ctx = loadTestContext();
+  try {
+    ctx.db
+      .prepare("INSERT INTO tasks (content, type, due_date, is_completed) VALUES (?, ?, ?, ?)")
+      .run('Tokyo morning reminder', 'reminder', '2025-01-02T08:00:00.000Z', 0);
+
+    const utcResult = ctx.executeQuery({
+      module: 'tasks',
+      period: 'today',
+      today: '2025-01-01',
+      tz: 'UTC',
+    });
+    const tokyoResult = ctx.executeQuery({
+      module: 'tasks',
+      period: 'today',
+      today: '2025-01-02',
+      tz: 'Asia/Tokyo',
+    });
+
+    assert.equal(utcResult.total, 0);
+    assert.equal(tokyoResult.total, 1);
+    assert.equal(tokyoResult.items[0].content, 'Tokyo morning reminder');
+  } finally {
+    ctx.teardown();
+  }
+});
+
+test('executeQuery start_date and end_date override period', () => {
+  const ctx = loadTestContext();
+  try {
+    ctx.db
+      .prepare("INSERT INTO tasks (content, type, due_date, is_completed) VALUES (?, ?, ?, ?)")
+      .run('Custom range task', 'general', '2026-04-15T09:00:00.000Z', 0);
+
+    const result = ctx.executeQuery({
+      module: 'tasks',
+      period: 'today',
+      start_date: '2026-04-15',
+      end_date: '2026-04-15',
+      today: '2026-03-30',
+    });
+
+    assert.equal(result.total, 1);
+    assert.equal(result.items[0].content, 'Custom range task');
   } finally {
     ctx.teardown();
   }

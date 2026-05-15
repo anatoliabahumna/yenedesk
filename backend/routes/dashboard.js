@@ -535,13 +535,19 @@ router.post('/ask', askLimiter, validate(askQuestionSchema), asyncRoute(async (r
 
   if (parseResult.isQuery) {
     const queryPayload = normalizeQueryPayloadForMessage(question, parseResult.payload);
-    const data = executeQuery(queryPayload);
+    const timezone = getUserTimezone();
+    const queryWithDateContext = {
+      ...queryPayload,
+      tz: timezone,
+      today: nowInTimezone(timezone),
+    };
+    const data = executeQuery(queryWithDateContext);
 
     let reply;
     try {
       reply = await answerWorkspaceQueryWithFireworks({
         question,
-        query: queryPayload,
+        query: queryWithDateContext,
         data,
       });
     } catch {

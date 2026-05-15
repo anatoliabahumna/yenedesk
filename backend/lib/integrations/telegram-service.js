@@ -22,6 +22,7 @@ const {
   sendTelegramMessage,
 } = require('./telegram-api');
 const { assertTelegramConfig, getTelegramConfig } = require('./config');
+const { nowInTimezone, getUserTimezone } = require('../dates');
 const db = require('../../database');
 
 const RECENT_QUERY_WINDOW_MS = 15 * 60 * 1000;
@@ -335,13 +336,19 @@ async function handleTelegramMessage(message, dependencies) {
     // Query — respond immediately, no confirmation needed
     if (parseResults.length === 1 && firstResult.isQuery) {
       const queryPayload = normalizeQueryPayloadForMessage(message.text, firstResult.payload);
-      const data = dependencies.executeQuery(queryPayload);
+      const timezone = getUserTimezone();
+      const queryWithDateContext = {
+        ...queryPayload,
+        tz: timezone,
+        today: nowInTimezone(timezone),
+      };
+      const data = dependencies.executeQuery(queryWithDateContext);
       let text;
 
       try {
         text = await dependencies.answerWorkspaceQuery({
           question: message.text,
-          query: queryPayload,
+          query: queryWithDateContext,
           data,
           history: recentQuery
             ? {
@@ -356,7 +363,7 @@ async function handleTelegramMessage(message, dependencies) {
 
       rememberQueryContext(message.chat.id, {
         question: message.text,
-        query: queryPayload,
+        query: queryWithDateContext,
         data,
         answer: text,
       });
@@ -365,7 +372,7 @@ async function handleTelegramMessage(message, dependencies) {
         chatId: message.chat.id,
         text,
       });
-      return { query: true, module: queryPayload.module };
+      return { query: true, module: queryWithDateContext.module };
     }
 
     // Write operation — confirm/cancel flow

@@ -1,13 +1,19 @@
 const db = require('../../database');
-const { getLocalDateString, addDays, getUserTimezone } = require('../dates');
+const { nowInTimezone, addDays } = require('../dates');
 
 /**
  * Resolve a period string into { start, end } date strings (YYYY-MM-DD).
  * Returns nulls for "all" (no date filtering).
  */
-function resolveDateRange(period) {
-  const timezone = getUserTimezone();
-  const today = getLocalDateString(new Date(), timezone);
+function resolveToday({ tz, today } = {}) {
+  if (typeof today === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(today)) {
+    return today;
+  }
+  return nowInTimezone(tz || 'UTC');
+}
+
+function resolveDateRange(period, options = {}) {
+  const today = resolveToday(options);
   const [year, month] = today.split('-').map(Number);
 
   switch (period) {
@@ -46,6 +52,17 @@ function resolveDateRange(period) {
   }
 }
 
+function resolveQueryDateRange(payload, defaultPeriod) {
+  if (payload.start_date && payload.end_date) {
+    return { start: payload.start_date, end: payload.end_date };
+  }
+
+  return resolveDateRange(payload.period || defaultPeriod, {
+    tz: payload.tz,
+    today: payload.today,
+  });
+}
+
 function buildDateClause(column, start, end) {
   if (!start && !end) return { clause: '', params: [] };
   if (start === end) return { clause: `AND ${column} = ?`, params: [start] };
@@ -56,8 +73,9 @@ function buildDateClause(column, start, end) {
 // Module queries
 // ---------------------------------------------------------------------------
 
-function queryTasks({ period, filter }) {
-  const { start, end } = resolveDateRange(period || 'all');
+function queryTasks(payload = {}) {
+  const { filter } = payload;
+  const { start, end } = resolveQueryDateRange(payload, 'all');
 
   let typeClause = '';
   let searchClause = '';
@@ -101,8 +119,9 @@ function queryTasks({ period, filter }) {
   };
 }
 
-function queryNotes({ period, filter }) {
-  const { start, end } = resolveDateRange(period || 'all');
+function queryNotes(payload = {}) {
+  const { filter } = payload;
+  const { start, end } = resolveQueryDateRange(payload, 'all');
 
   let kindClause = '';
   let searchClause = '';
@@ -135,8 +154,8 @@ function queryNotes({ period, filter }) {
   return { total: items.length, items };
 }
 
-function queryFitness({ period }) {
-  const { start, end } = resolveDateRange(period || 'this_week');
+function queryFitness(payload = {}) {
+  const { start, end } = resolveQueryDateRange(payload, 'this_week');
 
   const dateFilter = start ? 'AND date BETWEEN ? AND ?' : '';
   const dateFilterParams = start ? [start, end] : [];
@@ -162,8 +181,9 @@ function queryFitness({ period }) {
   return { ...stats, workouts };
 }
 
-function queryFinance({ period, filter }) {
-  const { start, end } = resolveDateRange(period || 'this_week');
+function queryFinance(payload = {}) {
+  const { filter } = payload;
+  const { start, end } = resolveQueryDateRange(payload, 'this_week');
 
   const dateFilter = start ? 'AND t.date BETWEEN ? AND ?' : '';
   const dateFilterParams = start ? [start, end] : [];
@@ -206,8 +226,8 @@ function queryFinance({ period, filter }) {
   };
 }
 
-function queryMeals({ period }) {
-  const { start, end } = resolveDateRange(period || 'this_week');
+function queryMeals(payload = {}) {
+  const { start, end } = resolveQueryDateRange(payload, 'this_week');
 
   const dateFilter = start ? 'AND date BETWEEN ? AND ?' : '';
   const dateFilterParams = start ? [start, end] : [];
