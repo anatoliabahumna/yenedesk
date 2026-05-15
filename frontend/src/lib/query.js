@@ -6,6 +6,10 @@ export const queryKeys = {
   dashboardOpenLoops: ['dashboard', 'open-loops'],
   mealRecipes: ['meals', 'recipes'],
   mealPlans: ['meals', 'plans'],
+  notesRoot: ['notes'],
+  notes: ({ tag = '' } = {}) => ['notes', { tag: tag.trim() }],
+  notesSearch: ({ q = '', limit = 50 } = {}) => ['notes', 'search', { q: q.trim(), limit }],
+  noteTags: ['notes', 'tags'],
   tasksRoot: ['tasks'],
   tasks: ({ view = 'today', search = '' } = {}) => [
     'tasks',

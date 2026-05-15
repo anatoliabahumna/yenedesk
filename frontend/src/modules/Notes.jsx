@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   Edit,
   History,
@@ -25,8 +26,12 @@ import { RichEditor } from '@/components/ui/rich-editor'
 import { useToast } from '@/components/ui/use-toast'
 import { PageHeader } from '@/components/app/PageHeader'
 import { formatDateTime } from '@/lib/formatters'
-import { apiFetch } from '@/lib/api'
+import { apiJson, apiJsonRequest, apiRequest } from '@/lib/api'
+import { queryKeys } from '@/lib/query'
 import { sanitizeRichHtml, stripRichText } from '@/lib/sanitize'
+import { useDebouncedValue } from '@/hooks/useDebouncedValue'
+
+const EMPTY_ARRAY = []
 
 function stripHtml(html) {
   return stripRichText(html)
@@ -39,9 +44,6 @@ function wordCount(text) {
 }
 
 export default function Notes() {
-  const [notes, setNotes] = useState([])
-  const [tags, setTags] = useState([])
-  const [isLoading, setIsLoading] = useState(true)
   const [searchQuery, setSearchQuery] = useState('')
   const [kindFilter, setKindFilter] = useState('all')
   const [tagFilter, setTagFilter] = useState('')
@@ -62,28 +64,44 @@ export default function Notes() {
   const [isFullscreen, setIsFullscreen] = useState(false)
   const originalFormData = useRef({ title: '', content: '' })
   const { toast } = useToast()
+  const queryClient = useQueryClient()
+  const debouncedSearchQuery = useDebouncedValue(searchQuery, 250)
+  const trimmedSearchQuery = debouncedSearchQuery.trim()
 
-  const fetchNotes = useCallback(async () => {
-    try {
-      setIsLoading(true)
+  const notesQuery = useQuery({
+    queryKey: queryKeys.notes({ tag: tagFilter }),
+    queryFn: ({ signal }) => {
       const params = new URLSearchParams()
       if (tagFilter) params.set('tag', tagFilter)
-      const [notesResponse, tagsResponse] = await Promise.all([
-        apiFetch(`/api/notes${params.toString() ? `?${params.toString()}` : ''}`),
-        apiFetch('/api/notes/tags'),
-      ])
-      if (!notesResponse.ok) throw new Error('Failed to fetch notes')
-      if (!tagsResponse.ok) throw new Error('Failed to fetch tags')
-      setNotes(await notesResponse.json())
-      setTags(await tagsResponse.json())
-    } catch (error) {
-      toast.error('Failed to load notes', error.message)
-    } finally {
-      setIsLoading(false)
-    }
-  }, [tagFilter, toast])
+      return apiJson(`/api/notes${params.toString() ? `?${params.toString()}` : ''}`, { signal }, 'Failed to fetch notes')
+    },
+  })
 
-  useEffect(() => { fetchNotes() }, [fetchNotes])
+  const tagsQuery = useQuery({
+    queryKey: queryKeys.noteTags,
+    queryFn: ({ signal }) => apiJson('/api/notes/tags', { signal }, 'Failed to fetch tags'),
+  })
+
+  const notesSearchQuery = useQuery({
+    queryKey: queryKeys.notesSearch({ q: trimmedSearchQuery, limit: 50 }),
+    queryFn: ({ signal }) =>
+      apiJson(
+        `/api/notes/search?${new URLSearchParams({ q: trimmedSearchQuery, limit: '50' }).toString()}`,
+        { signal },
+        'Failed to search notes',
+      ),
+    enabled: Boolean(trimmedSearchQuery),
+  })
+
+  const invalidateNotes = useCallback(
+    () => queryClient.invalidateQueries({ queryKey: queryKeys.notesRoot }),
+    [queryClient],
+  )
+
+  useEffect(() => {
+    const error = notesQuery.error || tagsQuery.error || notesSearchQuery.error
+    if (error) toast.error('Failed to load notes', error.message)
+  }, [notesQuery.error, notesSearchQuery.error, tagsQuery.error, toast])
 
   useEffect(() => {
     const normalizeContent = (content) => (!content || content === '<p></p>' ? '' : content)
@@ -93,33 +111,81 @@ export default function Notes() {
     )
   }, [formData])
 
-  const filteredNotes = useMemo(() => {
-    const query = searchQuery.trim().toLowerCase()
-    const scopedNotes =
+  const notes = notesQuery.data || EMPTY_ARRAY
+  const tags = tagsQuery.data || EMPTY_ARRAY
+  const searchResults = notesSearchQuery.data?.results || EMPTY_ARRAY
+
+  const notesById = useMemo(
+    () => new Map(notes.map((note) => [note.id, note])),
+    [notes],
+  )
+
+  const visibleNotes = useMemo(() => {
+    if (!trimmedSearchQuery) return notes
+
+    return searchResults
+      .map((result) => notesById.get(result.id))
+      .filter(Boolean)
+  }, [notes, notesById, searchResults, trimmedSearchQuery])
+
+  const filteredNotes = useMemo(
+    () =>
       kindFilter === 'all'
-        ? notes
-        : notes.filter((note) => String(note.kind || 'note') === kindFilter)
+        ? visibleNotes
+        : visibleNotes.filter((note) => String(note.kind || 'note') === kindFilter),
+    [kindFilter, visibleNotes],
+  )
 
-    if (!query) return scopedNotes
-
-    return scopedNotes.filter(
-      (note) =>
-        String(note.title || '').toLowerCase().includes(query) ||
-        stripHtml(note.content).toLowerCase().includes(query),
-    )
-  }, [kindFilter, notes, searchQuery])
+  const isLoading =
+    notesQuery.isLoading ||
+    tagsQuery.isLoading ||
+    (Boolean(trimmedSearchQuery) && notesSearchQuery.isLoading)
 
   const pinnedNotes = useMemo(() => filteredNotes.filter((n) => n.is_pinned), [filteredNotes])
   const unpinnedNotes = useMemo(() => filteredNotes.filter((n) => !n.is_pinned), [filteredNotes])
 
   const filterItems = useMemo(
     () => [
-      { id: 'all', label: `All (${notes.length})` },
-      { id: 'note', label: `Notes (${notes.filter((n) => String(n.kind || 'note') === 'note').length})` },
-      { id: 'journal', label: `Journals (${notes.filter((n) => String(n.kind || 'note') === 'journal').length})` },
+      { id: 'all', label: `All (${visibleNotes.length})` },
+      { id: 'note', label: `Notes (${visibleNotes.filter((n) => String(n.kind || 'note') === 'note').length})` },
+      { id: 'journal', label: `Journals (${visibleNotes.filter((n) => String(n.kind || 'note') === 'journal').length})` },
     ],
-    [notes],
+    [visibleNotes],
   )
+
+  const saveNoteMutation = useMutation({
+    mutationFn: ({ currentNote, payload }) => {
+      const url = currentNote ? `/api/notes/${currentNote.id}` : '/api/notes'
+      const method = currentNote ? 'PATCH' : 'POST'
+      return apiJsonRequest(url, { method, body: payload }, currentNote ? 'Failed to update note' : 'Failed to create note')
+    },
+    onSuccess: invalidateNotes,
+  })
+
+  const deleteNoteMutation = useMutation({
+    mutationFn: (note) => apiRequest(`/api/notes/${note.id}`, { method: 'DELETE' }, 'Failed to delete note'),
+    onSuccess: invalidateNotes,
+  })
+
+  const toggleNoteMutation = useMutation({
+    mutationFn: ({ note, body }) => apiJsonRequest(`/api/notes/${note.id}`, { method: 'PATCH', body }, 'Failed to update note'),
+    onSuccess: invalidateNotes,
+  })
+
+  const revisionsMutation = useMutation({
+    mutationFn: (note) => apiJsonRequest(`/api/notes/${note.id}/revisions`, {}, 'Failed to load revisions'),
+  })
+
+  const restoreRevisionMutation = useMutation({
+    mutationFn: ({ historyNote, revision }) =>
+      apiJsonRequest(`/api/notes/${historyNote.id}/revisions/${revision.id}/restore`, { method: 'POST' }, 'Failed to restore revision'),
+    onSuccess: invalidateNotes,
+  })
+
+  const todayJournalMutation = useMutation({
+    mutationFn: () => apiJsonRequest('/api/journal/today', { method: 'POST' }, 'Failed to open today journal'),
+    onSuccess: invalidateNotes,
+  })
 
   const validateForm = () => {
     const errors = {}
@@ -135,22 +201,14 @@ export default function Notes() {
 
     setIsSubmitting(true)
     try {
-      const url = currentNote ? `/api/notes/${currentNote.id}` : '/api/notes'
-      const method = currentNote ? 'PATCH' : 'POST'
       const payload = {
         ...formData,
         content: sanitizeRichHtml(formData.content),
         tags: tagInput.split(',').map((tag) => tag.trim()).filter(Boolean),
         is_dashboard_pinned: dashboardPinned ? 1 : 0,
       }
-      const response = await apiFetch(url, {
-        method,
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-      })
-      if (!response.ok) throw new Error(currentNote ? 'Failed to update note' : 'Failed to create note')
 
-      await fetchNotes()
+      await saveNoteMutation.mutateAsync({ currentNote, payload })
       setIsDialogOpen(false)
       setFormData({ title: '', content: '' })
       setTagInput('')
@@ -169,12 +227,10 @@ export default function Notes() {
   const handleDelete = async () => {
     setIsDeleting(true)
     try {
-      const response = await apiFetch(`/api/notes/${noteToDelete.id}`, { method: 'DELETE' })
-      if (!response.ok) throw new Error('Failed to delete note')
+      await deleteNoteMutation.mutateAsync(noteToDelete)
       setIsDeleteDialogOpen(false)
       setNoteToDelete(null)
       toast.success('Note deleted')
-      await fetchNotes()
     } catch (error) {
       toast.error('Failed to delete note', error.message)
     } finally {
@@ -184,13 +240,7 @@ export default function Notes() {
 
   const handleTogglePin = async (note) => {
     try {
-      const response = await apiFetch(`/api/notes/${note.id}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ is_pinned: note.is_pinned ? 0 : 1 }),
-      })
-      if (!response.ok) throw new Error('Failed to update pin')
-      await fetchNotes()
+      await toggleNoteMutation.mutateAsync({ note, body: { is_pinned: note.is_pinned ? 0 : 1 } })
       toast.success(note.is_pinned ? 'Unpinned' : 'Pinned')
     } catch (error) {
       toast.error('Failed to update note', error.message)
@@ -199,13 +249,10 @@ export default function Notes() {
 
   const handleToggleDashboardPin = async (note) => {
     try {
-      const response = await apiFetch(`/api/notes/${note.id}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ is_dashboard_pinned: note.is_dashboard_pinned ? 0 : 1 }),
+      await toggleNoteMutation.mutateAsync({
+        note,
+        body: { is_dashboard_pinned: note.is_dashboard_pinned ? 0 : 1 },
       })
-      if (!response.ok) throw new Error('Failed to update dashboard pin')
-      await fetchNotes()
       toast.success(note.is_dashboard_pinned ? 'Removed from dashboard' : 'Pinned to dashboard')
     } catch (error) {
       toast.error('Failed to update note', error.message)
@@ -215,9 +262,7 @@ export default function Notes() {
   const openHistory = async (note) => {
     try {
       setHistoryNote(note)
-      const response = await apiFetch(`/api/notes/${note.id}/revisions`)
-      if (!response.ok) throw new Error('Failed to load revisions')
-      setRevisions(await response.json())
+      setRevisions(await revisionsMutation.mutateAsync(note))
     } catch (error) {
       toast.error('Failed to load history', error.message)
     }
@@ -226,14 +271,10 @@ export default function Notes() {
   const restoreRevision = async (revision) => {
     if (!historyNote) return
     try {
-      const response = await apiFetch(`/api/notes/${historyNote.id}/revisions/${revision.id}/restore`, {
-        method: 'POST',
-      })
-      if (!response.ok) throw new Error('Failed to restore revision')
+      await restoreRevisionMutation.mutateAsync({ historyNote, revision })
       toast.success('Revision restored')
       setHistoryNote(null)
       setRevisions([])
-      await fetchNotes()
     } catch (error) {
       toast.error('Restore failed', error.message)
     }
@@ -241,10 +282,7 @@ export default function Notes() {
 
   const openTodayJournal = async () => {
     try {
-      const response = await apiFetch('/api/journal/today', { method: 'POST' })
-      if (!response.ok) throw new Error('Failed to open today journal')
-      const note = await response.json()
-      await fetchNotes()
+      const note = await todayJournalMutation.mutateAsync()
       handleEdit(note)
     } catch (error) {
       toast.error('Journal failed', error.message)
