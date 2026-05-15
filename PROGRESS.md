@@ -8,9 +8,9 @@ BLOCKED     failed twice; see BLOCKED-<id>.md
 DEFERRED    intentionally not addressed; see §7 of IMPLEMENTATION_PLAN.md
 
 ## Last verification
-Timestamp: 2026-05-15T15:54:17Z
-Command:   npm -w @yenedesk/backend test -- tests/fireworks.test.js tests/telegram-service.test.js; npm test; npm -w @yenedesk/backend run lint
-Result:    PASS for T-703 verification, full regression, and backend lint
+Timestamp: 2026-05-15T15:55:56Z
+Command:   grep -rn "require.*fireworks" backend/; npm test; npm -w @yenedesk/backend run lint
+Result:    PASS for T-704 verification, full regression, and backend lint
 Tests:     backend 208/208, frontend 25/25, ops 16/16
 Audit:     0 critical/high for T-101 audit scope; moderate advisories deferred to T-1002
 
@@ -69,7 +69,7 @@ Audit:     0 critical/high for T-101 audit scope; moderate advisories deferred t
 - [x] T-701 DONE (commit de115ed) fetchWithTimeout helper (I-18)
 - [x] T-702 DONE (commit a7fc997) Backup scheduler (I-16)
 - [x] T-703 DONE (commit a7f24ff) Multi tool-call parser (I-17)
-- [ ] T-704  TODO  Rename fireworks.js → ai-workspace.js (I-26)
+- [x] T-704 DONE (commit b9b776d) Rename fireworks.js → ai-workspace.js (I-26)
 
 ### Milestone 8 — Cleanup
 - [ ] T-801  TODO  Delete shared/schemas (I-07, I-19)
