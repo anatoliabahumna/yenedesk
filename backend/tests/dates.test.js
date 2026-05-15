@@ -35,7 +35,8 @@ function loadSettingsContext() {
   clearBackendModules();
 
   const db = require('../database');
-  const { getUserTimezone, saveSettings } = require('../lib/settings-store');
+  const { getUserTimezone } = require('../lib/dates');
+  const { saveSettings } = require('../lib/settings-store');
 
   return {
     db,

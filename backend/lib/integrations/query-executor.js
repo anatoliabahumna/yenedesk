@@ -1,6 +1,5 @@
 const db = require('../../database');
-const { getLocalDateString, addDays } = require('../dates');
-const { getUserTimezone } = require('../settings-store');
+const { getLocalDateString, addDays, getUserTimezone } = require('../dates');
 
 /**
  * Resolve a period string into { start, end } date strings (YYYY-MM-DD).

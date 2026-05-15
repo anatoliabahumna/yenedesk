@@ -32,4 +32,9 @@ function addDays(dateString, days) {
   return `${ny}-${nm}-${nd}`;
 }
 
-module.exports = { getLocalDateString, nowInTimezone, addDays };
+function getUserTimezone() {
+  const { getUserTimezone: resolveUserTimezone } = require('./settings-store');
+  return resolveUserTimezone();
+}
+
+module.exports = { getLocalDateString, nowInTimezone, addDays, getUserTimezone };

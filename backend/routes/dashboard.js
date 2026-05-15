@@ -1,7 +1,7 @@
 const express = require('express');
 const rateLimit = require('express-rate-limit');
 const { asyncRoute } = require('../lib/http-errors');
-const { getSavedSetting, getUserTimezone, saveSettings } = require('../lib/settings-store');
+const { getSavedSetting, saveSettings } = require('../lib/settings-store');
 const {
   answerWorkspaceQueryWithFireworks,
   parseMessageWithFireworks,
@@ -12,7 +12,7 @@ const { normalizeQueryPayloadForMessage } = require('../lib/integrations/telegra
 const { validate } = require('../validators/middleware');
 const { askQuestionSchema, weatherLocationSchema } = require('../validators/dashboard');
 const db = require('../database');
-const { nowInTimezone, addDays } = require('../lib/dates');
+const { nowInTimezone, addDays, getUserTimezone } = require('../lib/dates');
 const { listIngestions } = require('../lib/integrations/message-ingestions');
 const { logger } = require('../lib/logger');
 const { fetchWithTimeout } = require('../lib/http-client');
