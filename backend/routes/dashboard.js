@@ -99,6 +99,10 @@ function getWeatherLabel(code) {
   return 'Conditions Unavailable';
 }
 
+function rowsByDate(rows) {
+  return new Map(rows.map((row) => [row.date, row]));
+}
+
 async function fetchJson(url) {
   const response = await fetch(url, {
     headers: { Accept: 'application/json' },
@@ -251,6 +255,7 @@ router.put('/weather-location', validate(weatherLocationSchema), (req, res) => {
 router.get('/summary', asyncRoute(async (_req, res) => {
   const today = nowInTimezone(getUserTimezone());
   const weekStart = addDays(today, -6);
+  const dailyDates = Array.from({ length: 7 }, (_, index) => addDays(weekStart, index));
 
   const [weatherResult, quoteResult] = await Promise.allSettled([
     getWeather(),
@@ -290,8 +295,87 @@ router.get('/summary', asyncRoute(async (_req, res) => {
       COUNT(*) AS transaction_count
     FROM finance_transactions t
     JOIN finance_categories c ON c.id = t.category_id
-    WHERE t.date >= ? AND t.date <= ?
+    WHERE t.deleted_at IS NULL
+      AND t.date >= ? AND t.date <= ?
   `).get(weekStart, today);
+
+  const dailySpendRows = rowsByDate(db.prepare(`
+    SELECT
+      t.date AS date,
+      COALESCE(SUM(CASE WHEN c.kind = 'expense' THEN t.amount ELSE 0 END), 0) AS expense,
+      COALESCE(SUM(CASE WHEN c.kind = 'income' THEN t.amount ELSE 0 END), 0) AS income
+    FROM finance_transactions t
+    JOIN finance_categories c ON c.id = t.category_id
+    WHERE t.deleted_at IS NULL
+      AND t.date >= ? AND t.date <= ?
+    GROUP BY t.date
+  `).all(weekStart, today));
+
+  const dailyWorkoutRows = rowsByDate(db.prepare(`
+    SELECT
+      date,
+      COUNT(*) AS count,
+      COALESCE(SUM(duration_minutes), 0) AS minutes
+    FROM fitness_workouts
+    WHERE date >= ? AND date <= ?
+    GROUP BY date
+  `).all(weekStart, today));
+
+  const dailyMealRows = rowsByDate(db.prepare(`
+    SELECT date, COUNT(*) AS count
+    FROM meal_plans
+    WHERE date >= ? AND date <= ?
+    GROUP BY date
+  `).all(weekStart, today));
+
+  const dailyTaskCreatedRows = rowsByDate(db.prepare(`
+    SELECT substr(created_at, 1, 10) AS date, COUNT(*) AS created
+    FROM tasks
+    WHERE deleted_at IS NULL
+      AND substr(created_at, 1, 10) >= ?
+      AND substr(created_at, 1, 10) <= ?
+    GROUP BY substr(created_at, 1, 10)
+  `).all(weekStart, today));
+
+  const dailyTaskCompletedRows = rowsByDate(db.prepare(`
+    SELECT substr(completed_at, 1, 10) AS date, COUNT(*) AS completed
+    FROM tasks
+    WHERE deleted_at IS NULL
+      AND is_completed = 1
+      AND completed_at IS NOT NULL
+      AND substr(completed_at, 1, 10) >= ?
+      AND substr(completed_at, 1, 10) <= ?
+    GROUP BY substr(completed_at, 1, 10)
+  `).all(weekStart, today));
+
+  const dailySpend = dailyDates.map((date) => {
+    const row = dailySpendRows.get(date);
+    return {
+      date,
+      expense: Number(row?.expense) || 0,
+      income: Number(row?.income) || 0,
+    };
+  });
+  const dailyWorkouts = dailyDates.map((date) => {
+    const row = dailyWorkoutRows.get(date);
+    return {
+      date,
+      count: Number(row?.count) || 0,
+      minutes: Number(row?.minutes) || 0,
+    };
+  });
+  const dailyMealCount = dailyDates.map((date) => {
+    const row = dailyMealRows.get(date);
+    return {
+      date,
+      count: Number(row?.count) || 0,
+    };
+  });
+  const dailyTaskCounts = dailyDates.map((date) => ({
+    date,
+    completed: Number(dailyTaskCompletedRows.get(date)?.completed) || 0,
+    created: Number(dailyTaskCreatedRows.get(date)?.created) || 0,
+  }));
 
   const month = today.slice(0, 7);
   const monthStart = `${month}-01`;
@@ -394,6 +478,10 @@ router.get('/summary', asyncRoute(async (_req, res) => {
     },
     openInbox,
     recentNotes,
+    dailySpend,
+    dailyWorkouts,
+    dailyMealCount,
+    dailyTaskCounts,
     weekly: {
       spend: {
         expense: Number(weeklySpendRow.expense_total) || 0,

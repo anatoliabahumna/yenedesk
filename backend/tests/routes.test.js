@@ -611,6 +611,62 @@ describe('dashboard configuration', () => {
     assert.equal(response.body.today, '2025-01-01');
     assert.equal(response.body.weather.location, 'Tokyo, JP');
   });
+
+  it('returns seven-day dashboard summary series with deleted finance rows filtered', async () => {
+    const restoreFetch = mockDashboardFetch();
+    cleanups.push(restoreFetch);
+
+    const { request, db } = setupTestApp();
+    db.prepare(
+      `INSERT INTO app_settings (key, value, updated_at)
+       VALUES (?, ?, datetime('now'))`,
+    ).run('user.timezone', 'UTC');
+
+    const expenseCategory = db
+      .prepare("INSERT INTO finance_categories (name, kind) VALUES (?, ?)")
+      .run('Food', 'expense');
+    const incomeCategory = db
+      .prepare("INSERT INTO finance_categories (name, kind) VALUES (?, ?)")
+      .run('Salary', 'income');
+
+    db.prepare("INSERT INTO finance_transactions (category_id, amount, date, note) VALUES (?, ?, ?, ?)")
+      .run(expenseCategory.lastInsertRowid, 12.5, '2025-01-03', 'Lunch');
+    db.prepare("INSERT INTO finance_transactions (category_id, amount, date, note, deleted_at) VALUES (?, ?, ?, ?, datetime('now'))")
+      .run(expenseCategory.lastInsertRowid, 99, '2025-01-03', 'Deleted lunch');
+    db.prepare("INSERT INTO finance_transactions (category_id, amount, date, note) VALUES (?, ?, ?, ?)")
+      .run(incomeCategory.lastInsertRowid, 50, '2025-01-04', 'Bonus');
+
+    db.prepare("INSERT INTO fitness_workouts (date, type, duration_minutes) VALUES (?, ?, ?)")
+      .run('2025-01-05', 'Run', 30);
+    db.prepare("INSERT INTO fitness_workouts (date, type, duration_minutes) VALUES (?, ?, ?)")
+      .run('2025-01-05', 'Gym', 45);
+
+    db.prepare("INSERT INTO meal_plans (date, type, note) VALUES (?, ?, ?)")
+      .run('2025-01-06', 'lunch', 'Soup');
+    db.prepare("INSERT INTO meal_plans (date, type, note) VALUES (?, ?, ?)")
+      .run('2025-01-06', 'dinner', 'Pasta');
+
+    db.prepare("INSERT INTO tasks (content, is_completed, completed_at, created_at) VALUES (?, ?, ?, ?)")
+      .run('Done task', 1, '2025-01-07T10:00:00.000Z', '2025-01-07T08:00:00.000Z');
+    db.prepare("INSERT INTO tasks (content, is_completed, created_at) VALUES (?, ?, ?)")
+      .run('Created task', 0, '2025-01-07T09:00:00.000Z');
+
+    const response = await withMockedNow('2025-01-08T12:00:00.000Z', () => request.get('/api/dashboard/summary'));
+
+    assert.equal(response.status, 200);
+    assert.equal(response.body.dailySpend.length, 7);
+    assert.equal(response.body.dailyWorkouts.length, 7);
+    assert.equal(response.body.dailyMealCount.length, 7);
+    assert.equal(response.body.dailyTaskCounts.length, 7);
+    assert.equal(response.body.dailySpend[0].date, '2025-01-02');
+    assert.equal(response.body.dailySpend[6].date, '2025-01-08');
+    assert.deepEqual(response.body.dailySpend[1], { date: '2025-01-03', expense: 12.5, income: 0 });
+    assert.deepEqual(response.body.dailySpend[2], { date: '2025-01-04', expense: 0, income: 50 });
+    assert.deepEqual(response.body.dailyWorkouts[3], { date: '2025-01-05', count: 2, minutes: 75 });
+    assert.deepEqual(response.body.dailyMealCount[4], { date: '2025-01-06', count: 2 });
+    assert.deepEqual(response.body.dailyTaskCounts[5], { date: '2025-01-07', completed: 1, created: 2 });
+    assert.equal(response.body.weekly.spend.expense, 12.5);
+  });
 });
 
 describe('inbox workflows', () => {
