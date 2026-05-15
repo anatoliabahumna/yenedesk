@@ -147,6 +147,7 @@ async function completeStep({
   options,
   surface,
   toolChoice,
+  attachments,
 }) {
   return chatComplete({
     system: parsePrompt.systemPrefix,
@@ -155,6 +156,7 @@ async function completeStep({
     toolChoice,
     temperature: 0.1,
     maxTokens: 700,
+    attachments,
   }, providerOptions(options, surface));
 }
 
@@ -170,6 +172,7 @@ async function runAgent({
 
   const chatComplete = options.chatComplete || defaultChatComplete;
   const text = inputText(input);
+  const attachments = Array.isArray(inputValue(input, 'attachments')) ? inputValue(input, 'attachments') : [];
   const today = inputValue(input, 'today') || options.today || getLocalDateString();
   const messages = [
     ...loadThread(conversationId).map(messageFromRow),
@@ -179,12 +182,14 @@ async function runAgent({
   let requiredRetryUsed = false;
 
   for (let step = 1; step <= MAX_STEPS; step += 1) {
+    const stepAttachments = step === 1 ? attachments : [];
     let message = await completeStep({
       chatComplete,
       messages,
       options,
       surface,
       toolChoice: 'auto',
+      attachments: stepAttachments,
     });
     let toolCalls = getToolCalls(message);
     calls.push({ step, tool_calls: toolCalls.map((call) => call.name).filter(Boolean) });
@@ -198,6 +203,7 @@ async function runAgent({
           options,
           surface,
           toolChoice: 'required',
+          attachments: stepAttachments,
         });
         toolCalls = getToolCalls(message);
         calls.push({

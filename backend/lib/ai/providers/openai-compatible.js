@@ -6,6 +6,12 @@
 // `message.tool_calls[]`.
 
 const ADAPTER_ID = 'openai-compatible';
+const CAPABILITIES = Object.freeze({
+  vision: true,
+  audio: false,
+  prompt_cache: false,
+  streaming: true,
+});
 
 function endpointPath() {
   return '/chat/completions';
@@ -44,6 +50,45 @@ function normalizeResponseFormat(responseFormat) {
   };
 }
 
+function attachmentBase64(attachment) {
+  if (Buffer.isBuffer(attachment.data)) return attachment.data.toString('base64');
+  if (attachment.data instanceof Uint8Array) return Buffer.from(attachment.data).toString('base64');
+  return String(attachment.data || '');
+}
+
+function imageAttachments(attachments) {
+  return Array.isArray(attachments)
+    ? attachments.filter((attachment) => attachment?.type === 'image' && attachment.data)
+    : [];
+}
+
+function contentBlocks(content) {
+  if (Array.isArray(content)) return content;
+  return [{ type: 'text', text: String(content || '') }];
+}
+
+function withImageAttachments(messages, attachments) {
+  const images = imageAttachments(attachments);
+  if (!images.length) return messages;
+
+  const nextMessages = messages.map((message) => ({ ...message }));
+  for (let index = nextMessages.length - 1; index >= 0; index -= 1) {
+    if (nextMessages[index].role !== 'user') continue;
+    nextMessages[index].content = [
+      ...contentBlocks(nextMessages[index].content),
+      ...images.map((attachment) => ({
+        type: 'image_url',
+        image_url: {
+          url: `data:${attachment.mime || 'application/octet-stream'};base64,${attachmentBase64(attachment)}`,
+        },
+      })),
+    ];
+    return nextMessages;
+  }
+
+  return nextMessages;
+}
+
 function buildRequestBody({
   model,
   system,
@@ -54,10 +99,12 @@ function buildRequestBody({
   temperature,
   maxTokens,
   stream,
+  attachments,
 }) {
+  const requestMessages = withImageAttachments(messages, attachments);
   const fullMessages = system
-    ? [{ role: 'system', content: system }, ...messages]
-    : messages;
+    ? [{ role: 'system', content: system }, ...requestMessages]
+    : requestMessages;
 
   const body = {
     model,
@@ -210,6 +257,7 @@ async function* parseStream(response) {
 
 module.exports = {
   ADAPTER_ID,
+  CAPABILITIES,
   endpointPath,
   buildHeaders,
   buildRequestBody,

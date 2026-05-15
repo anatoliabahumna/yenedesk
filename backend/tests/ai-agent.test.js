@@ -19,6 +19,12 @@ function createChatStub(responses) {
   return { calls, chatComplete };
 }
 
+const IMAGE_ATTACHMENT = {
+  type: 'image',
+  mime: 'image/jpeg',
+  data: Buffer.from([1, 2, 3]),
+};
+
 test('runAgent returns a terminal answer_query reply', async () => {
   const context = createTestApp();
   try {
@@ -43,6 +49,30 @@ test('runAgent returns a terminal answer_query reply', async () => {
       chat.calls[0].request.tools.some((tool) => tool.function.name === 'answer_query'),
       true,
     );
+  } finally {
+    context.cleanup();
+  }
+});
+
+test('runAgent passes normalized attachments to the first model step', async () => {
+  const context = createTestApp();
+  try {
+    const { getOrCreateConversation } = require('../lib/ai/conversations');
+    const { runAgent } = require('../lib/ai/agent');
+    const conversation = getOrCreateConversation({ surface: 'telegram', externalKey: 'chat-vision' });
+    const chat = createChatStub([
+      { content: 'A receipt photo.', toolCalls: [] },
+    ]);
+
+    const result = await runAgent({
+      surface: 'telegram',
+      conversationId: conversation.id,
+      input: { text: 'what is this?', attachments: [IMAGE_ATTACHMENT] },
+      options: { chatComplete: chat.chatComplete, requestId: 'agent-vision' },
+    });
+
+    assert.equal(result.reply, 'A receipt photo.');
+    assert.deepEqual(chat.calls[0].request.attachments, [IMAGE_ATTACHMENT]);
   } finally {
     context.cleanup();
   }

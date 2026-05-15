@@ -9,6 +9,7 @@
 //     temperature,   // default 0.1
 //     maxTokens,     // default 700
 //     stream,        // optional, returns async iterator of normalized events
+//     attachments,   // optional normalized [{ type:'image', mime, data }]
 //   })
 //   → { content: string|null, toolCalls: [{ name, arguments(JSON-string) }] }
 //
@@ -30,6 +31,7 @@ const LEGACY_OPENAI_COMPATIBLE_DEFAULTS = {
   adapter: 'openai-compatible',
   baseURL: 'https://api.fireworks.ai/inference/v1',
 };
+const VISION_DROPPED_NOTICE = '[image attachment dropped — vision disabled]';
 
 function getAdapter(adapterId) {
   const adapter = ADAPTERS[adapterId];
@@ -118,6 +120,50 @@ function rememberToolCall(toolCallMap, toolCall) {
   });
 }
 
+function normalizeAttachments(attachments) {
+  return Array.isArray(attachments)
+    ? attachments.filter((attachment) => attachment && typeof attachment === 'object')
+    : [];
+}
+
+function hasImageAttachment(attachments) {
+  return attachments.some((attachment) => attachment.type === 'image' && attachment.data);
+}
+
+function appendVisionDroppedNotice(messages) {
+  const nextMessages = Array.isArray(messages) ? messages.map((message) => ({ ...message })) : [];
+  for (let index = nextMessages.length - 1; index >= 0; index -= 1) {
+    if (nextMessages[index].role !== 'user') continue;
+
+    const content = nextMessages[index].content;
+    nextMessages[index].content = Array.isArray(content)
+      ? [...content, { type: 'text', text: VISION_DROPPED_NOTICE }]
+      : `${String(content || '').trim()}\n\n${VISION_DROPPED_NOTICE}`.trim();
+    return nextMessages;
+  }
+
+  nextMessages.push({ role: 'user', content: VISION_DROPPED_NOTICE });
+  return nextMessages;
+}
+
+function prepareVisionInput({ adapter, messages, attachments }) {
+  const normalizedAttachments = normalizeAttachments(attachments);
+  if (
+    hasImageAttachment(normalizedAttachments) &&
+    adapter.CAPABILITIES?.vision === false
+  ) {
+    return {
+      messages: appendVisionDroppedNotice(messages),
+      attachments: normalizedAttachments.filter((attachment) => attachment.type !== 'image'),
+    };
+  }
+
+  return {
+    messages,
+    attachments: normalizedAttachments,
+  };
+}
+
 function observeStream({
   events,
   observer,
@@ -182,6 +228,7 @@ async function chatComplete({
   temperature = 0.1,
   maxTokens = 700,
   stream = false,
+  attachments,
 } = {}, options = {}) {
   const fetchImpl = options.fetchImpl || fetchWithTimeout;
   const requestId = options.requestId || 'unknown';
@@ -191,19 +238,21 @@ async function chatComplete({
     ? { ...LEGACY_OPENAI_COMPATIBLE_DEFAULTS, ...options.config }
     : assertAIConfig();
   const adapter = getAdapter(config.adapter);
+  const visionInput = prepareVisionInput({ adapter, messages, attachments });
 
   const url = `${config.baseURL}${adapter.endpointPath({ model: config.model, apiKey: config.apiKey, stream })}`;
   const headers = adapter.buildHeaders({ apiKey: config.apiKey });
   const body = adapter.buildRequestBody({
     model: config.model,
     system,
-    messages,
+    messages: visionInput.messages,
     tools,
     toolChoice,
     responseFormat,
     temperature,
     maxTokens,
     stream,
+    attachments: visionInput.attachments,
   });
 
   const startedAt = Date.now();

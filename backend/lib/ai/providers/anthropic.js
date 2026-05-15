@@ -15,6 +15,12 @@
 const ADAPTER_ID = 'anthropic';
 const API_VERSION = '2023-06-01';
 const PROMPT_CACHING_BETA = 'prompt-caching-2024-07-31';
+const CAPABILITIES = Object.freeze({
+  vision: true,
+  audio: false,
+  prompt_cache: true,
+  streaming: true,
+});
 
 function endpointPath() {
   return '/messages';
@@ -54,9 +60,50 @@ function convertToolChoice(toolChoice) {
   return { type: 'auto', disable_parallel_tool_use: false };
 }
 
-function buildRequestBody({ model, system, messages, tools, toolChoice, temperature, maxTokens, stream }) {
+function attachmentBase64(attachment) {
+  if (Buffer.isBuffer(attachment.data)) return attachment.data.toString('base64');
+  if (attachment.data instanceof Uint8Array) return Buffer.from(attachment.data).toString('base64');
+  return String(attachment.data || '');
+}
+
+function imageAttachments(attachments) {
+  return Array.isArray(attachments)
+    ? attachments.filter((attachment) => attachment?.type === 'image' && attachment.data)
+    : [];
+}
+
+function contentBlocks(content) {
+  if (Array.isArray(content)) return content;
+  return [{ type: 'text', text: String(content || '') }];
+}
+
+function withImageAttachments(messages, attachments) {
+  const images = imageAttachments(attachments);
+  if (!images.length) return messages;
+
+  const nextMessages = messages.map((message) => ({ ...message }));
+  for (let index = nextMessages.length - 1; index >= 0; index -= 1) {
+    if (nextMessages[index].role !== 'user') continue;
+    nextMessages[index].content = [
+      ...contentBlocks(nextMessages[index].content),
+      ...images.map((attachment) => ({
+        type: 'image',
+        source: {
+          type: 'base64',
+          media_type: attachment.mime || 'application/octet-stream',
+          data: attachmentBase64(attachment),
+        },
+      })),
+    ];
+    return nextMessages;
+  }
+
+  return nextMessages;
+}
+
+function buildRequestBody({ model, system, messages, tools, toolChoice, temperature, maxTokens, stream, attachments }) {
   // Anthropic only accepts user/assistant roles in `messages` — system goes top-level.
-  const filtered = messages.filter((m) => m.role !== 'system');
+  const filtered = withImageAttachments(messages, attachments).filter((m) => m.role !== 'system');
   const body = {
     model,
     max_tokens: maxTokens,
@@ -222,6 +269,7 @@ async function* parseStream(response) {
 
 module.exports = {
   ADAPTER_ID,
+  CAPABILITIES,
   endpointPath,
   buildHeaders,
   buildRequestBody,

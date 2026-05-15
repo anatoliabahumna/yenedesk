@@ -13,7 +13,7 @@ const assert = require('node:assert');
 const openaiCompatible = require('../lib/ai/providers/openai-compatible');
 const anthropic = require('../lib/ai/providers/anthropic');
 const gemini = require('../lib/ai/providers/gemini');
-const { chatComplete } = require('../lib/ai/client');
+const { chatComplete, ADAPTERS } = require('../lib/ai/client');
 const { createTestApp } = require('./helpers/test-app');
 
 const SAMPLE_TOOLS = [
@@ -34,6 +34,11 @@ const COMMON_REQUEST = {
   toolChoice: 'auto',
   temperature: 0.1,
   maxTokens: 200,
+};
+const IMAGE_ATTACHMENT = {
+  type: 'image',
+  mime: 'image/jpeg',
+  data: Buffer.from([1, 2, 3]),
 };
 
 const NOOP_OBSERVER = Object.freeze({ record() {} });
@@ -168,6 +173,19 @@ test('openai-compatible: maps strict function choice shorthand and response_form
   assert.equal(captured.body.response_format.json_schema.name, 'answer_query_response');
   assert.equal(captured.body.response_format.json_schema.strict, true);
   assert.deepEqual(captured.body.response_format.json_schema.schema.required, ['reply']);
+});
+
+test('openai-compatible: inserts image attachments as image_url content blocks', () => {
+  const body = openaiCompatible.buildRequestBody({
+    ...COMMON_REQUEST,
+    model: 'gpt-test',
+    attachments: [IMAGE_ATTACHMENT],
+  });
+
+  assert.deepEqual(body.messages[1].content, [
+    { type: 'text', text: 'hello' },
+    { type: 'image_url', image_url: { url: 'data:image/jpeg;base64,AQID' } },
+  ]);
 });
 
 test('openai-compatible: streams normalized events and records observer totals', async () => {
@@ -307,6 +325,26 @@ test('anthropic: maps explicit-function tool_choice to { type: tool, name }', as
   });
 });
 
+test('anthropic: inserts image attachments as base64 image blocks', () => {
+  const body = anthropic.buildRequestBody({
+    ...COMMON_REQUEST,
+    model: 'claude-test',
+    attachments: [IMAGE_ATTACHMENT],
+  });
+
+  assert.deepEqual(body.messages[0].content, [
+    { type: 'text', text: 'hello' },
+    {
+      type: 'image',
+      source: {
+        type: 'base64',
+        media_type: 'image/jpeg',
+        data: 'AQID',
+      },
+    },
+  ]);
+});
+
 test('anthropic: cache usage fields populate observer row', async () => {
   const context = createTestApp();
   try {
@@ -400,7 +438,56 @@ test('gemini: model in URL, key in query, system in systemInstruction, parses fu
   assert.equal(JSON.parse(result.toolCalls[0].arguments).items[0].kind, 'note');
 });
 
+test('gemini: inserts image attachments as inline_data parts', () => {
+  const body = gemini.buildRequestBody({
+    ...COMMON_REQUEST,
+    model: 'gemini-test',
+    attachments: [IMAGE_ATTACHMENT],
+  });
+
+  assert.deepEqual(body.contents[0].parts, [
+    { text: 'hello' },
+    { inline_data: { mime_type: 'image/jpeg', data: 'AQID' } },
+  ]);
+});
+
 // ---------- error path ----------
+
+test('client: drops image attachments when adapter vision is disabled', async () => {
+  const original = ADAPTERS['openai-compatible'];
+  ADAPTERS['openai-compatible'] = {
+    ...original,
+    CAPABILITIES: { ...original.CAPABILITIES, vision: false },
+  };
+
+  try {
+    const captured = {};
+    await chatComplete(
+      { ...COMMON_REQUEST, attachments: [IMAGE_ATTACHMENT] },
+      {
+        fetchImpl: fakeFetch(captured, {
+          choices: [{ message: { content: 'text-only fallback', tool_calls: [] } }],
+        }),
+        observer: NOOP_OBSERVER,
+        retryOptions: FAST_RETRY_OPTIONS,
+        config: {
+          provider: 'openai',
+          adapter: 'openai-compatible',
+          baseURL: 'https://api.example.com/v1',
+          model: 'gpt-test',
+          apiKey: 'sk-test',
+          apiKeyEnvName: 'OPENAI_API_KEY',
+        },
+      },
+    );
+
+    assert.match(captured.body.messages[1].content, /image attachment dropped/);
+    assert.match(captured.body.messages[1].content, /vision disabled/);
+    assert.equal(JSON.stringify(captured.body).includes('image_url'), false);
+  } finally {
+    ADAPTERS['openai-compatible'] = original;
+  }
+});
 
 test('client: surfaces non-2xx as Error with status', async () => {
   const errorFetch = async () => ({
@@ -528,6 +615,8 @@ test('gemini: sanitizes the real tool definitions to Gemini-accepted subset', ()
 
 test('every adapter exposes the required surface', () => {
   for (const adapter of [openaiCompatible, anthropic, gemini]) {
+    assert.deepEqual(Object.keys(adapter.CAPABILITIES).sort(), ['audio', 'prompt_cache', 'streaming', 'vision']);
+    assert.equal(typeof adapter.CAPABILITIES.vision, 'boolean');
     assert.equal(typeof adapter.endpointPath, 'function');
     assert.equal(typeof adapter.buildHeaders, 'function');
     assert.equal(typeof adapter.buildRequestBody, 'function');

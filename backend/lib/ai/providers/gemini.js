@@ -10,6 +10,12 @@
 //   - Tool calls in response: candidates[0].content.parts[i].functionCall
 
 const ADAPTER_ID = 'gemini';
+const CAPABILITIES = Object.freeze({
+  vision: true,
+  audio: false,
+  prompt_cache: false,
+  streaming: true,
+});
 
 // Gemini uses the model in the URL path, so endpointPath is dynamic.
 function endpointPath({ model, apiKey, stream }) {
@@ -24,12 +30,57 @@ function buildHeaders() {
   return { 'Content-Type': 'application/json' };
 }
 
-function convertMessages(messages) {
-  return messages
+function attachmentBase64(attachment) {
+  if (Buffer.isBuffer(attachment.data)) return attachment.data.toString('base64');
+  if (attachment.data instanceof Uint8Array) return Buffer.from(attachment.data).toString('base64');
+  return String(attachment.data || '');
+}
+
+function imageAttachments(attachments) {
+  return Array.isArray(attachments)
+    ? attachments.filter((attachment) => attachment?.type === 'image' && attachment.data)
+    : [];
+}
+
+function contentParts(content) {
+  if (Array.isArray(content)) {
+    return content.map((part) => {
+      if (part.text || part.inline_data) return part;
+      if (part.type === 'text') return { text: String(part.text || '') };
+      return { text: JSON.stringify(part) };
+    });
+  }
+  return [{ text: typeof content === 'string' ? content : JSON.stringify(content) }];
+}
+
+function withImageAttachments(messages, attachments) {
+  const images = imageAttachments(attachments);
+  if (!images.length) return messages;
+
+  const nextMessages = messages.map((message) => ({ ...message }));
+  for (let index = nextMessages.length - 1; index >= 0; index -= 1) {
+    if (nextMessages[index].role !== 'user') continue;
+    nextMessages[index].content = [
+      ...contentParts(nextMessages[index].content),
+      ...images.map((attachment) => ({
+        inline_data: {
+          mime_type: attachment.mime || 'application/octet-stream',
+          data: attachmentBase64(attachment),
+        },
+      })),
+    ];
+    return nextMessages;
+  }
+
+  return nextMessages;
+}
+
+function convertMessages(messages, attachments) {
+  return withImageAttachments(messages, attachments)
     .filter((m) => m.role !== 'system')
     .map((m) => ({
       role: m.role === 'assistant' ? 'model' : 'user',
-      parts: [{ text: typeof m.content === 'string' ? m.content : JSON.stringify(m.content) }],
+      parts: contentParts(m.content),
     }));
 }
 
@@ -113,9 +164,9 @@ function convertToolConfig(toolChoice) {
   return { functionCallingConfig: { mode: 'AUTO' } };
 }
 
-function buildRequestBody({ system, messages, tools, toolChoice, temperature, maxTokens }) {
+function buildRequestBody({ system, messages, tools, toolChoice, temperature, maxTokens, attachments }) {
   const body = {
-    contents: convertMessages(messages),
+    contents: convertMessages(messages, attachments),
     generationConfig: {
       temperature,
       maxOutputTokens: maxTokens,
@@ -249,6 +300,7 @@ async function* parseStream(response) {
 
 module.exports = {
   ADAPTER_ID,
+  CAPABILITIES,
   endpointPath,
   buildHeaders,
   buildRequestBody,
