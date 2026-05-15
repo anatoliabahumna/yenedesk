@@ -1,0 +1,219 @@
+const { chatComplete: defaultChatComplete } = require('./client');
+const { loadThread } = require('./conversations');
+const { getToolDefinitions } = require('./tools/registry');
+const answerTool = require('./tools/answer');
+const parsePrompt = require('./prompts/parse');
+const { getLocalDateString, getUserTimezone, nowInTimezone } = require('../dates');
+const { normalizeToolPayload, getToolCalls } = require('../integrations/ai-workspace');
+const { executeQuery } = require('../integrations/query-executor');
+const { createIngestion } = require('../integrations/message-ingestions');
+const crypto = require('node:crypto');
+
+const MAX_STEPS = 4; // max_steps
+const FALLBACK_REPLY = 'I could not complete that request. Please try again with a more direct message.';
+const AGENT_TOOLS = [
+  ...getToolDefinitions({ purpose: 'parse' }),
+  ...getToolDefinitions({ purpose: 'answer' }),
+];
+
+function inputText(input) {
+  if (typeof input === 'string') return input;
+  return String(input?.text || '');
+}
+
+function inputValue(input, key) {
+  if (input && typeof input === 'object') return input[key];
+  return undefined;
+}
+
+function messageFromRow(row) {
+  return {
+    role: row.role === 'tool' ? 'user' : row.role,
+    content: row.role === 'tool'
+      ? `Tool result for ${row.tool_name || 'tool'}: ${row.tool_result_json || row.content || ''}`
+      : String(row.content || ''),
+  };
+}
+
+function providerOptions(options, surface) {
+  const rest = { ...(options || {}) };
+  delete rest.chatComplete;
+  delete rest.providerUserId;
+  delete rest.providerChatId;
+  delete rest.providerMessageId;
+  delete rest.today;
+  delete rest.tz;
+  const requestId = rest.requestId;
+
+  return {
+    ...rest,
+    surface,
+    requestId: requestId || 'agent',
+    callPurpose: 'parse',
+  };
+}
+
+function parseArguments(call) {
+  try {
+    return JSON.parse(call.arguments || '{}');
+  } catch {
+    return null;
+  }
+}
+
+function parseAnswer(call) {
+  const parsed = answerTool.zodSchema.safeParse(parseArguments(call));
+  return parsed.success ? parsed.data.reply : '';
+}
+
+function withDateContext(payload, input, options) {
+  const tz = inputValue(input, 'tz') || options?.tz || getUserTimezone();
+  return {
+    ...payload,
+    tz,
+    today: inputValue(input, 'today') || options?.today || nowInTimezone(tz),
+  };
+}
+
+function toolResultMessage(name, payload, data) {
+  return {
+    role: 'user',
+    content: `Tool result for ${name}: ${JSON.stringify({ query: payload, data })}`,
+  };
+}
+
+function normalizeCall(call) {
+  const args = parseArguments(call);
+  if (!args) return null;
+  return normalizeToolPayload(call.name, args);
+}
+
+function draftActionsForResult(result) {
+  if (!result) return [];
+  if (result.tool === 'capture_items') return result.payload;
+  if (result.tool === 'create_note') return [{ ...result.payload }];
+
+  const kindByTool = {
+    log_workout: 'workout',
+    log_expense: 'expense',
+    log_meal: 'meal',
+    create_task: 'task',
+    set_budget: 'budget',
+  };
+  const kind = kindByTool[result.tool];
+  return kind ? [{ kind, ...result.payload }] : [];
+}
+
+function createPreviewText(actions) {
+  return `Preview ready for ${actions.length} item${actions.length === 1 ? '' : 's'}.`;
+}
+
+function fallbackProviderMessageId(surface, conversationId, input) {
+  const hash = crypto
+    .createHash('sha256')
+    .update(JSON.stringify({ surface, conversationId, text: inputText(input) }))
+    .digest('hex')
+    .slice(0, 16);
+  return `${conversationId}:${hash}`;
+}
+
+function stageMutation({ surface, conversationId, input, options, actions }) {
+  return createIngestion({
+    provider: surface,
+    providerUserId: options.providerUserId || surface,
+    providerChatId: options.providerChatId || conversationId,
+    providerMessageId: options.providerMessageId || options.requestId || fallbackProviderMessageId(surface, conversationId, input),
+    rawText: inputText(input),
+    draftActions: actions,
+  });
+}
+
+async function runAgent({
+  surface = 'system',
+  conversationId,
+  input,
+  options = {},
+} = {}) {
+  if (!conversationId) {
+    throw new Error('conversationId is required');
+  }
+
+  const chatComplete = options.chatComplete || defaultChatComplete;
+  const text = inputText(input);
+  const today = inputValue(input, 'today') || options.today || getLocalDateString();
+  const messages = [
+    ...loadThread(conversationId).map(messageFromRow),
+    { role: 'user', content: `${parsePrompt.todaySuffix(today)}\n\n${text}` },
+  ];
+  const calls = [];
+
+  for (let step = 1; step <= MAX_STEPS; step += 1) {
+    const message = await chatComplete({
+      system: parsePrompt.systemPrefix,
+      messages,
+      tools: AGENT_TOOLS,
+      toolChoice: 'auto',
+      temperature: 0.1,
+      maxTokens: 700,
+    }, providerOptions(options, surface));
+    const toolCalls = getToolCalls(message);
+    calls.push({ step, tool_calls: toolCalls.map((call) => call.name).filter(Boolean) });
+
+    if (!toolCalls.length) {
+      return { reply: String(message.content || '').trim() || FALLBACK_REPLY, calls };
+    }
+
+    const draftActions = [];
+
+    for (const call of toolCalls) {
+      if (call.name === 'answer_query') {
+        const reply = parseAnswer(call);
+        return { reply: reply || FALLBACK_REPLY, calls };
+      }
+
+      if (call.name === 'query_data') {
+        const normalized = normalizeCall(call);
+        if (!normalized) {
+          messages.push(toolResultMessage(call.name, {}, { error: 'Invalid query_data arguments' }));
+          continue;
+        }
+
+        const query = withDateContext(normalized.payload, input, options);
+        const data = executeQuery(query);
+        messages.push(toolResultMessage(call.name, query, data));
+        continue;
+      }
+
+      if (call.name === 'search_notes_semantic') {
+        messages.push(toolResultMessage(call.name, parseArguments(call) || {}, {
+          error: 'search_notes_semantic is not available yet',
+        }));
+        continue;
+      }
+
+      draftActions.push(...draftActionsForResult(normalizeCall(call)));
+    }
+
+    if (draftActions.length) {
+      const ingestion = stageMutation({
+        surface,
+        conversationId,
+        input,
+        options,
+        actions: draftActions,
+      });
+      return {
+        reply: createPreviewText(draftActions),
+        ingestionId: ingestion.id,
+        draftActions,
+        calls,
+      };
+    }
+  }
+
+  return { reply: FALLBACK_REPLY, calls };
+}
+
+module.exports = {
+  runAgent,
+};

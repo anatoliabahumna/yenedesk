@@ -1,0 +1,157 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { createTestApp } = require('./helpers/test-app');
+
+function toolCall(name, args) {
+  return {
+    name,
+    arguments: JSON.stringify(args),
+  };
+}
+
+function createChatStub(responses) {
+  const calls = [];
+  const queue = [...responses];
+  const chatComplete = async (request, options) => {
+    calls.push({ request, options });
+    return queue.shift() || { content: '', toolCalls: [] };
+  };
+  return { calls, chatComplete };
+}
+
+test('runAgent returns a terminal answer_query reply', async () => {
+  const context = createTestApp();
+  try {
+    const { getOrCreateConversation } = require('../lib/ai/conversations');
+    const { runAgent } = require('../lib/ai/agent');
+    const conversation = getOrCreateConversation({ surface: 'telegram', externalKey: 'chat-1' });
+    const chat = createChatStub([
+      { content: null, toolCalls: [toolCall('answer_query', { reply: 'Hello from the agent.' })] },
+    ]);
+
+    const result = await runAgent({
+      surface: 'telegram',
+      conversationId: conversation.id,
+      input: 'hello',
+      options: { chatComplete: chat.chatComplete, requestId: 'agent-answer' },
+    });
+
+    assert.equal(result.reply, 'Hello from the agent.');
+    assert.deepEqual(result.calls.map((call) => call.tool_calls), [['answer_query']]);
+    assert.equal(chat.calls[0].options.callPurpose, 'parse');
+    assert.equal(
+      chat.calls[0].request.tools.some((tool) => tool.function.name === 'answer_query'),
+      true,
+    );
+  } finally {
+    context.cleanup();
+  }
+});
+
+test('runAgent executes query_data then answers with query result context', async () => {
+  const context = createTestApp();
+  try {
+    const { getOrCreateConversation } = require('../lib/ai/conversations');
+    const { runAgent } = require('../lib/ai/agent');
+    const conversation = getOrCreateConversation({ surface: 'web', externalKey: 'device-1' });
+    context.db
+      .prepare("INSERT INTO tasks (content, type, due_date, is_completed) VALUES (?, ?, ?, ?)")
+      .run('Send the report', 'focus', '2026-05-15', 0);
+
+    const chat = createChatStub([
+      { content: null, toolCalls: [toolCall('query_data', { module: 'tasks', period: 'today', filter: 'report' })] },
+      { content: null, toolCalls: [toolCall('answer_query', { reply: 'Send the report is due today.' })] },
+    ]);
+
+    const result = await runAgent({
+      surface: 'web',
+      conversationId: conversation.id,
+      input: { text: 'what is due today?', today: '2026-05-15', tz: 'UTC' },
+      options: { chatComplete: chat.chatComplete, requestId: 'agent-query' },
+    });
+
+    assert.equal(result.reply, 'Send the report is due today.');
+    assert.deepEqual(result.calls.map((call) => call.tool_calls), [['query_data'], ['answer_query']]);
+    assert.equal(chat.calls.length, 2);
+    assert.ok(chat.calls[1].request.messages.at(-1).content.includes('Send the report'));
+  } finally {
+    context.cleanup();
+  }
+});
+
+test('runAgent stages multiple mutation tool calls into one ingestion', async () => {
+  const context = createTestApp();
+  try {
+    const { getOrCreateConversation } = require('../lib/ai/conversations');
+    const { runAgent } = require('../lib/ai/agent');
+    const conversation = getOrCreateConversation({ surface: 'telegram', externalKey: 'chat-2' });
+    const chat = createChatStub([
+      {
+        content: null,
+        toolCalls: [
+          toolCall('create_task', { content: 'Submit reimbursement', type: 'focus' }),
+          toolCall('log_expense', {
+            amount: 18.75,
+            date: '2026-05-15',
+            category_name: 'Food',
+            category_kind: 'expense',
+            note: 'Lunch',
+          }),
+        ],
+      },
+    ]);
+
+    const result = await runAgent({
+      surface: 'telegram',
+      conversationId: conversation.id,
+      input: 'submit reimbursement and log lunch',
+      options: {
+        chatComplete: chat.chatComplete,
+        providerUserId: '12345',
+        providerChatId: '555',
+        providerMessageId: '9001',
+        requestId: 'agent-mutation',
+      },
+    });
+
+    const ingestion = context.db
+      .prepare('SELECT * FROM message_ingestions WHERE id = ?')
+      .get(result.ingestionId);
+    const actions = JSON.parse(ingestion.draft_actions_json);
+
+    assert.equal(result.reply, 'Preview ready for 2 items.');
+    assert.equal(ingestion.status, 'pending');
+    assert.equal(ingestion.provider, 'telegram');
+    assert.deepEqual(actions.map((action) => action.kind), ['task', 'expense']);
+    assert.equal(actions[0].content, 'Submit reimbursement');
+    assert.equal(actions[1].amount, 18.75);
+  } finally {
+    context.cleanup();
+  }
+});
+
+test('runAgent stops after the bounded loop limit', async () => {
+  const context = createTestApp();
+  try {
+    const { getOrCreateConversation } = require('../lib/ai/conversations');
+    const { runAgent } = require('../lib/ai/agent');
+    const conversation = getOrCreateConversation({ surface: 'web', externalKey: 'device-2' });
+    const chat = createChatStub(Array.from({ length: 5 }, () => ({
+      content: null,
+      toolCalls: [toolCall('query_data', { module: 'tasks', period: 'all', filter: '' })],
+    })));
+
+    const result = await runAgent({
+      surface: 'web',
+      conversationId: conversation.id,
+      input: { text: 'loop forever', today: '2026-05-15', tz: 'UTC' },
+      options: { chatComplete: chat.chatComplete, requestId: 'agent-bound' },
+    });
+
+    assert.equal(chat.calls.length, 4);
+    assert.equal(result.calls.length, 4);
+    assert.match(result.reply, /could not complete/i);
+  } finally {
+    context.cleanup();
+  }
+});

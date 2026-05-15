@@ -300,6 +300,7 @@ module.exports = {
   normalizeDueDate,
   normalizeParsedItems,
   normalizeToolPayload,
+  getToolCalls,
   parseMessage,
   parseMessageWithFireworks, // alias, kept for back-compat
   parseToolResponse,
