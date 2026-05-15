@@ -358,6 +358,28 @@ test('queryFinance aggregates income and expenses', () => {
   }
 });
 
+test('queryFinance excludes soft-deleted transactions', () => {
+  const ctx = loadTestContext();
+  try {
+    const today = new Date().toISOString().split('T')[0];
+    const category = ctx.db
+      .prepare("INSERT INTO finance_categories (name, kind) VALUES (?, ?)")
+      .run('Food', 'expense');
+
+    ctx.db
+      .prepare(
+        "INSERT INTO finance_transactions (category_id, amount, date, note, deleted_at) VALUES (?, ?, ?, ?, datetime('now'))",
+      )
+      .run(category.lastInsertRowid, 100, today, 'Deleted lunch');
+
+    const result = ctx.queryFinance({ period: 'all' });
+    assert.equal(result.totalExpense, 0);
+    assert.deepEqual(result.byCategory, []);
+  } finally {
+    ctx.teardown();
+  }
+});
+
 test('queryFinance filters by category name', () => {
   const ctx = loadTestContext();
   try {

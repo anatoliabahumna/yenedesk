@@ -192,7 +192,7 @@ function queryFinance({ period, filter }) {
         COUNT(*) as count
       FROM finance_transactions t
       JOIN finance_categories c ON t.category_id = c.id
-      WHERE 1=1 ${dateFilter} ${categoryClause}
+      WHERE t.deleted_at IS NULL ${dateFilter} ${categoryClause}
       GROUP BY c.id
       ORDER BY SUM(t.amount) DESC
       LIMIT 10`,
