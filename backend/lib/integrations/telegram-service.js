@@ -7,62 +7,17 @@ const {
   applyIngestion,
 } = require('./message-ingestions');
 const {
-  answerWorkspaceQueryWithFireworks,
-  parseMessageWithFireworks,
-} = require('./ai-workspace');
-const { executeQuery } = require('./query-executor');
-const {
-  formatNaturalQueryFallback,
-  formatQueryResponse,
-} = require('./response-formatter');
-const {
   answerTelegramCallbackQuery,
   buildPreviewKeyboard,
   editTelegramMessageText,
   sendTelegramMessage,
 } = require('./telegram-api');
-const { assertTelegramConfig, getTelegramConfig } = require('./config');
-const { nowInTimezone, getUserTimezone } = require('../dates');
+const { assertTelegramConfig } = require('./config');
+const { runAgent } = require('../ai/agent');
 const {
   appendMessage,
   getOrCreateConversation,
-  loadThread,
 } = require('../ai/conversations');
-
-function mentionsReminder(text) {
-  return /\breminder(s)?\b/i.test(String(text || ''));
-}
-
-function mentionsExplicitPeriod(text) {
-  return /\b(today|tomorrow|yesterday|this week|this month|all time|all reminders|all of them)\b/i.test(
-    String(text || ''),
-  );
-}
-
-function normalizeQueryPayloadForMessage(text, payload) {
-  if (!payload || payload.module !== 'notes' && payload.module !== 'tasks') {
-    return payload;
-  }
-
-  if (!mentionsReminder(text)) {
-    return payload;
-  }
-
-  const normalized = {
-    ...payload,
-    module: 'tasks',
-  };
-
-  if (!String(normalized.filter || '').trim()) {
-    normalized.filter = 'reminder';
-  }
-
-  if (normalized.period === 'this_week' && !mentionsExplicitPeriod(text)) {
-    normalized.period = 'all';
-  }
-
-  return normalized;
-}
 
 function isAuthorizedUser(userId) {
   if (userId === undefined || userId === null) return false;
@@ -153,39 +108,6 @@ function parseCallbackData(value) {
   };
 }
 
-/**
- * Convert a parsed tool result into the draftActions array format used by ingestions.
- */
-function normalizeToDraftActions(parseResult) {
-  if (Array.isArray(parseResult)) {
-    return parseResult.flatMap((result) => normalizeToDraftActions(result));
-  }
-
-  if (parseResult.tool === 'capture_items') {
-    // payload is already the items array
-    return parseResult.payload;
-  }
-
-  // Map tool name to action kind
-  const kindMap = {
-    create_note: null,
-    log_workout: 'workout',
-    log_expense: 'expense',
-    log_meal: 'meal',
-    create_task: 'task',
-    set_budget: 'budget',
-  };
-
-  if (parseResult.tool === 'create_note') {
-    return [{ ...parseResult.payload }];
-  }
-
-  const kind = kindMap[parseResult.tool];
-  if (!kind) return [];
-
-  return [{ kind, ...parseResult.payload }];
-}
-
 async function replyTextOnly(message, dependencies) {
   await dependencies.sendMessage({
     chatId: message.chat.id,
@@ -200,6 +122,10 @@ async function sendAndRememberAssistant(dependencies, conversation, payload) {
     content: payload.text,
   });
   return sent;
+}
+
+function hasToolCall(result, name) {
+  return (result.calls || []).some((call) => (call.tool_calls || []).includes(name));
 }
 
 async function handleTelegramMessage(message, dependencies) {
@@ -219,90 +145,49 @@ async function handleTelegramMessage(message, dependencies) {
       surface: 'telegram',
       externalKey: message.chat.id,
     });
-    const priorThread = dependencies.loadThread(conversation.id);
-    const userMessage = dependencies.appendMessage(conversation.id, {
+    dependencies.appendMessage(conversation.id, {
       role: 'user',
       content: message.text,
     });
-    const history = [...priorThread, userMessage];
+    const result = await dependencies.runAgent({
+      surface: 'telegram',
+      conversationId: conversation.id,
+      input: { text: message.text },
+      options: dependencies.agentOptions(message),
+    });
 
-    const parseResult = await dependencies.parseMessage(message.text);
-    const parseResults = Array.isArray(parseResult) ? parseResult : [parseResult];
-    const firstResult = parseResults[0] || { tool: null, payload: null, isQuery: false };
-
-    // Conversational message — no tool called
-    if (parseResults.every((result) => result.tool === null)) {
-      const reply = firstResult.textContent || 'I could not turn that into an action. Rephrase it more directly and try again.';
+    if (!result.ingestionId) {
+      const reply = result.reply || 'I could not complete that request.';
       await sendAndRememberAssistant(dependencies, conversation, {
         chatId: message.chat.id,
         text: reply,
       });
-      return { ignored: true, reason: 'conversational' };
+      return hasToolCall(result, 'query_data')
+        ? { query: true }
+        : { ignored: true, reason: 'conversational' };
     }
 
-    // Query — respond immediately, no confirmation needed
-    if (parseResults.length === 1 && firstResult.isQuery) {
-      const queryPayload = normalizeQueryPayloadForMessage(message.text, firstResult.payload);
-      const timezone = getUserTimezone();
-      const queryWithDateContext = {
-        ...queryPayload,
-        tz: timezone,
-        today: nowInTimezone(timezone),
-      };
-      const data = dependencies.executeQuery(queryWithDateContext);
-      let text;
-
-      try {
-        text = await dependencies.answerWorkspaceQuery({
-          question: message.text,
-          query: queryWithDateContext,
-          data,
-          history,
-        });
-      } catch {
-        text = dependencies.formatNaturalQueryFallback(firstResult.payload, data);
-      }
-
-      await sendAndRememberAssistant(dependencies, conversation, {
-        chatId: message.chat.id,
-        text,
-      });
-      return { query: true, module: queryWithDateContext.module };
+    const ingestion = dependencies.getIngestionById(result.ingestionId);
+    if (!ingestion) {
+      throw new Error(`Agent returned unknown ingestion ${result.ingestionId}`);
     }
 
-    // Write operation — confirm/cancel flow
-    const actions = normalizeToDraftActions(parseResults.filter((result) => !result.isQuery));
-    if (!actions.length) {
-      await sendAndRememberAssistant(dependencies, conversation, {
-        chatId: message.chat.id,
-        text: 'I could not turn that into an action. Rephrase it more directly and try again.',
-      });
-      return { ignored: true, reason: 'no_actions' };
-    }
-
-    const ingestion = createIngestion({
-      provider: 'telegram',
-      providerUserId: message.from.id,
-      providerChatId: message.chat.id,
-      providerMessageId: message.message_id,
-      rawText: message.text,
-      draftActions: actions,
-    });
+    const actions = result.draftActions || ingestion?.draft_actions || [];
 
     if (ingestion.preview_message_id) {
       return { ignored: true, reason: 'duplicate', ingestionId: ingestion.id };
     }
 
-    const previewText = formatPreviewMessage(actions);
+    const previewText = actions.length ? formatPreviewMessage(actions) : result.reply;
     const previewMessage = await sendAndRememberAssistant(dependencies, conversation, {
       chatId: message.chat.id,
       text: previewText,
-      replyMarkup: buildPreviewKeyboard(ingestion.id),
+      replyMarkup: buildPreviewKeyboard(result.ingestionId),
     });
 
-    setPreviewMessageId(ingestion.id, previewMessage.message_id);
+    dependencies.setPreviewMessageId(result.ingestionId, previewMessage.message_id);
 
-    return { ingestionId: ingestion.id, status: 'pending' };
+    return { ingestionId: result.ingestionId, status: 'pending' };
   } catch (error) {
     createIngestion({
       provider: 'telegram',
@@ -449,20 +334,24 @@ async function handleTelegramCallback(callbackQuery, dependencies) {
 }
 
 async function handleTelegramUpdate(update, overrides = {}) {
+  const { runAgent: runAgentOverride, ...agentOverrides } = overrides;
   const dependencies = {
-    parseMessage: (text) => parseMessageWithFireworks(text, overrides),
-    answerWorkspaceQuery: ({ question, query, data, history }) =>
-      answerWorkspaceQueryWithFireworks({ question, query, data, history }, overrides),
+    runAgent: runAgentOverride || runAgent,
+    agentOptions: (message) => ({
+      ...agentOverrides,
+      providerUserId: message.from.id,
+      providerChatId: message.chat.id,
+      providerMessageId: message.message_id,
+      requestId: `telegram:${message.chat.id}:${message.message_id}`,
+    }),
     sendMessage: (payload) => sendTelegramMessage({ ...payload, options: overrides }),
     editMessageText: (payload) => editTelegramMessageText({ ...payload, options: overrides }),
     answerCallbackQuery: (payload) =>
       answerTelegramCallbackQuery({ ...payload, options: overrides }),
-    executeQuery,
-    formatNaturalQueryFallback,
-    formatQueryResponse,
     appendMessage,
     getOrCreateConversation,
-    loadThread,
+    getIngestionById,
+    setPreviewMessageId,
   };
 
   if (update.message) {
@@ -481,7 +370,5 @@ module.exports = {
   formatPreviewMessage,
   handleTelegramUpdate,
   isAuthorizedUser,
-  normalizeQueryPayloadForMessage,
-  normalizeToDraftActions,
   parseCallbackData,
 };

@@ -3,17 +3,10 @@ const rateLimit = require('express-rate-limit');
 const { asyncRoute } = require('../lib/http-errors');
 const { getSavedSetting, saveSettings } = require('../lib/settings-store');
 const {
-  answerWorkspaceQueryWithFireworks,
-  parseMessageWithFireworks,
-} = require('../lib/integrations/ai-workspace');
-const { executeQuery } = require('../lib/integrations/query-executor');
-const { formatNaturalQueryFallback } = require('../lib/integrations/response-formatter');
-const { normalizeQueryPayloadForMessage } = require('../lib/integrations/telegram-service');
-const {
   appendMessage,
   getOrCreateConversation,
-  loadThread,
 } = require('../lib/ai/conversations');
+const { runAgent } = require('../lib/ai/agent');
 const { validate } = require('../validators/middleware');
 const { askQuestionSchema, weatherLocationSchema } = require('../validators/dashboard');
 const db = require('../database');
@@ -51,6 +44,10 @@ function getAskConversationExternalKey(req) {
   }
 
   return `${req.auth?.type || 'web'}:default`;
+}
+
+function hasAgentTool(result, name) {
+  return (result.calls || []).some((call) => (call.tool_calls || []).includes(name));
 }
 
 function getWeatherLocation() {
@@ -544,79 +541,34 @@ router.get('/open-loops', (_req, res) => {
 
 router.post('/ask', askLimiter, validate(askQuestionSchema), asyncRoute(async (req, res) => {
   const question = req.body.question;
-
   const conversation = getOrCreateConversation({
     surface: 'web',
     externalKey: getAskConversationExternalKey(req),
   });
-  const priorThread = loadThread(conversation.id);
-  const userMessage = appendMessage(conversation.id, {
+  appendMessage(conversation.id, {
     role: 'user',
     content: question,
   });
-  const history = [...priorThread, userMessage];
-
-  const parseResult = await parseMessageWithFireworks(question);
-  const parseResults = Array.isArray(parseResult) ? parseResult : [parseResult];
-  const firstResult = parseResults[0] || { tool: null, payload: null, isQuery: false };
-
-  res.set('Cache-Control', 'no-store');
-
-  if (parseResults.length === 1 && firstResult.isQuery) {
-    const queryPayload = normalizeQueryPayloadForMessage(question, firstResult.payload);
-    const timezone = getUserTimezone();
-    const queryWithDateContext = {
-      ...queryPayload,
-      tz: timezone,
-      today: nowInTimezone(timezone),
-    };
-    const data = executeQuery(queryWithDateContext);
-
-    let reply;
-    try {
-      reply = await answerWorkspaceQueryWithFireworks({
-        question,
-        query: queryWithDateContext,
-        data,
-        history,
-      });
-    } catch {
-      reply = formatNaturalQueryFallback(queryPayload, data);
-    }
-
-    appendMessage(conversation.id, {
-      role: 'assistant',
-      content: reply,
-    });
-
-    return res.json({
-      mode: 'query',
-      module: queryPayload.module,
-      reply,
-    });
-  }
-
-  if (parseResults.every((result) => result.tool === null)) {
-    const reply = firstResult.textContent || 'I could not find an answer.';
-    appendMessage(conversation.id, {
-      role: 'assistant',
-      content: reply,
-    });
-
-    return res.json({
-      mode: 'assistant',
-      reply,
-    });
-  }
-
-  const reply = 'Ask a question instead of creating a new record.';
+  const result = await runAgent({
+    surface: 'web',
+    conversationId: conversation.id,
+    input: { text: question },
+    options: {
+      requestId: `web:${conversation.id}:${Date.now()}`,
+    },
+  });
+  const reply = result.reply || 'I could not complete that request.';
   appendMessage(conversation.id, {
     role: 'assistant',
     content: reply,
   });
 
-  return res.status(400).json({
-    error: reply,
+  res.set('Cache-Control', 'no-store');
+  return res.json({
+    mode: result.ingestionId ? 'action' : hasAgentTool(result, 'query_data') ? 'query' : 'assistant',
+    reply,
+    ingestionId: result.ingestionId,
+    draftActions: result.draftActions,
   });
 }));
 

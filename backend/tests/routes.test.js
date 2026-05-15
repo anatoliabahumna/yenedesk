@@ -1,6 +1,6 @@
 const { afterEach, describe, it } = require('node:test');
 const assert = require('node:assert/strict');
-const { createTestApp, getSavedSettingValue } = require('./helpers/test-app');
+const { createTestApp } = require('./helpers/test-app');
 
 const cleanups = [];
 
@@ -761,9 +761,7 @@ describe('dashboard configuration', () => {
     assert.equal(messages[0].external_key, 'device:ios-device-1');
 
     const answerRequest = JSON.parse(aiFetch.calls[1].options.body);
-    const [, answerContextJson] = answerRequest.messages[1].content.split('\n\n');
-    const answerContext = JSON.parse(answerContextJson);
-    assert.equal(answerContext.history[0].content, 'what are my tasks?');
+    assert.equal(answerRequest.messages.at(-1).content.includes('Review launch checklist'), true);
   });
 });
 
