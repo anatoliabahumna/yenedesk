@@ -2,6 +2,7 @@
 
 const { nextOccurrence, parseRule } = require('./recurrence');
 const { createRequestId, requestContext } = require('./logger');
+const { createBackup } = require('./backup');
 
 const DEFAULT_LIMIT = 50;
 
@@ -21,6 +22,64 @@ function hasColumns(columns, names) {
 
 function iso(value) {
   return value instanceof Date ? value.toISOString() : new Date(value).toISOString();
+}
+
+function readSetting(db, key) {
+  const row = db.prepare('SELECT value FROM app_settings WHERE key = ?').get(key);
+  return row ? String(row.value || '').trim() : '';
+}
+
+function writeSetting(db, key, value) {
+  db.prepare(`
+    INSERT INTO app_settings (key, value, updated_at)
+    VALUES (?, ?, datetime('now'))
+    ON CONFLICT(key) DO UPDATE SET
+      value = excluded.value,
+      updated_at = datetime('now')
+  `).run(key, value);
+}
+
+function localDateParts(date, timezone) {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: timezone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(date);
+  const value = (type) => Number(parts.find((part) => part.type === type).value);
+  return {
+    year: value('year'),
+    month: value('month'),
+    day: value('day'),
+  };
+}
+
+function localDayNumber(date, timezone) {
+  const parts = localDateParts(date, timezone);
+  return Math.floor(Date.UTC(parts.year, parts.month - 1, parts.day) / 86400000);
+}
+
+function isBackupDue(schedule, lastBackupAt, reference, timezone) {
+  if (!lastBackupAt) return true;
+
+  const last = new Date(lastBackupAt);
+  if (Number.isNaN(last.getTime())) return true;
+
+  if (schedule === 'daily') {
+    return localDayNumber(reference, timezone) - localDayNumber(last, timezone) >= 1;
+  }
+
+  if (schedule === 'weekly') {
+    return localDayNumber(reference, timezone) - localDayNumber(last, timezone) >= 7;
+  }
+
+  if (schedule === 'monthly') {
+    const current = localDateParts(reference, timezone);
+    const previous = localDateParts(last, timezone);
+    return (current.year - previous.year) * 12 + current.month - previous.month >= 1;
+  }
+
+  return false;
 }
 
 function createScheduler(options) {
@@ -206,6 +265,28 @@ function createScheduler(options) {
     return totalGenerated;
   }
 
+  function materializeBackups(reference, errors) {
+    if (!tableExists(db, 'app_settings') || !tableExists(db, 'backup_snapshots')) return 0;
+
+    const schedule = readSetting(db, 'backup.schedule') || 'off';
+    if (schedule === 'off') return 0;
+
+    const lastBackupAt = readSetting(db, 'last_backup_at');
+    if (!isBackupDue(schedule, lastBackupAt, reference, timezone)) return 0;
+
+    try {
+      createBackup({ label: 'scheduled', database: db });
+      writeSetting(db, 'last_backup_at', reference.toISOString());
+      writeSetting(db, 'last_backup_status', 'ok');
+      return 1;
+    } catch (error) {
+      writeSetting(db, 'last_backup_status', 'error');
+      errors.push({ source: 'backup', message: error.message });
+      logger.error({ err: error }, 'scheduler backup failed');
+      return 0;
+    }
+  }
+
   function tick() {
     if (isTicking) {
       logger.warn('scheduler tick skipped because another tick is running');
@@ -216,7 +297,7 @@ function createScheduler(options) {
     const tickId = createRequestId();
     const startedAt = now();
     const errors = [];
-    const counts = { tasks: 0, transactions: 0 };
+    const counts = { tasks: 0, transactions: 0, backups: 0 };
 
     try {
       return requestContext.run({ request_id: tickId }, () => {
@@ -224,11 +305,18 @@ function createScheduler(options) {
           pruneRuns(startedAt);
           counts.tasks = materializeTasks(startedAt, errors);
           counts.transactions = materializeTransactions(startedAt, errors);
+          counts.backups = materializeBackups(startedAt, errors);
           recordRun(startedAt, now(), counts, errors);
         });
         run();
-        logger.info({ tasks: counts.tasks, transactions: counts.transactions }, 'scheduler tick completed');
-        return { skipped: false, tasksGenerated: counts.tasks, transactionsGenerated: counts.transactions, errors };
+        logger.info({ tasks: counts.tasks, transactions: counts.transactions, backups: counts.backups }, 'scheduler tick completed');
+        return {
+          skipped: false,
+          tasksGenerated: counts.tasks,
+          transactionsGenerated: counts.transactions,
+          backupsGenerated: counts.backups,
+          errors,
+        };
       });
     } finally {
       isTicking = false;

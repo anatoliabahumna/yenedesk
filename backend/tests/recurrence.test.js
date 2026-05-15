@@ -23,6 +23,14 @@ function cleanupDatabaseFiles(dbPath) {
   }
 }
 
+function cleanupDirectory(dirPath) {
+  try {
+    fs.rmSync(dirPath, { recursive: true, force: true });
+  } catch {
+    // Ignore missing temporary backup directories.
+  }
+}
+
 function loadSchedulerContext() {
   const dbPath = path.join(
     os.tmpdir(),
@@ -168,6 +176,106 @@ describe('humanize', () => {
     assert.equal(humanize(parseRule('weekdays@12:00')), 'Every weekday at noon');
     assert.equal(humanize(parseRule('monthly:1')), 'On the 1st of each month');
     assert.equal(humanize(parseRule('yearly:12-25@10:00')), 'Every year on December 25th at 10:00 AM');
+  });
+});
+
+describe('scheduler backups', () => {
+  it('generates daily backups once per local-day tick', () => {
+    const backupDir = path.join(os.tmpdir(), `yenedesk-backups-${process.pid}-${Date.now()}`);
+    process.env.BACKUP_DIR = backupDir;
+    process.env.ALLOW_UNENCRYPTED_BACKUPS = 'true';
+
+    const ctx = loadSchedulerContext();
+    try {
+      ctx.db.prepare(`
+        INSERT INTO app_settings (key, value, updated_at)
+        VALUES (?, ?, datetime('now'))
+      `).run('backup.schedule', 'daily');
+
+      let now = new Date('2026-03-01T12:00:00.000Z');
+      const scheduler = ctx.createScheduler({
+        db: ctx.db,
+        now: () => now,
+        timezone: 'UTC',
+      });
+
+      const first = scheduler.tick();
+      const sameDay = scheduler.tick();
+      now = new Date('2026-03-02T12:00:00.000Z');
+      const nextDay = scheduler.tick();
+      const snapshotCount = ctx.db.prepare('SELECT COUNT(*) AS count FROM backup_snapshots').get().count;
+      const lastBackupAt = ctx.db.prepare("SELECT value FROM app_settings WHERE key = 'last_backup_at'").get();
+      const lastStatus = ctx.db.prepare("SELECT value FROM app_settings WHERE key = 'last_backup_status'").get();
+
+      assert.equal(first.backupsGenerated, 1);
+      assert.equal(sameDay.backupsGenerated, 0);
+      assert.equal(nextDay.backupsGenerated, 1);
+      assert.equal(snapshotCount, 2);
+      assert.equal(lastBackupAt.value, '2026-03-02T12:00:00.000Z');
+      assert.equal(lastStatus.value, 'ok');
+    } finally {
+      ctx.teardown();
+      cleanupDirectory(backupDir);
+      delete process.env.BACKUP_DIR;
+      delete process.env.ALLOW_UNENCRYPTED_BACKUPS;
+    }
+  });
+
+  it('does not generate backups when schedule is off', () => {
+    const backupDir = path.join(os.tmpdir(), `yenedesk-backups-off-${process.pid}-${Date.now()}`);
+    process.env.BACKUP_DIR = backupDir;
+    process.env.ALLOW_UNENCRYPTED_BACKUPS = 'true';
+
+    const ctx = loadSchedulerContext();
+    try {
+      const scheduler = ctx.createScheduler({
+        db: ctx.db,
+        now: () => new Date('2026-03-01T12:00:00.000Z'),
+        timezone: 'UTC',
+      });
+
+      const result = scheduler.tick();
+      const snapshotCount = ctx.db.prepare('SELECT COUNT(*) AS count FROM backup_snapshots').get().count;
+
+      assert.equal(result.backupsGenerated, 0);
+      assert.equal(snapshotCount, 0);
+    } finally {
+      ctx.teardown();
+      cleanupDirectory(backupDir);
+      delete process.env.BACKUP_DIR;
+      delete process.env.ALLOW_UNENCRYPTED_BACKUPS;
+    }
+  });
+
+  it('records error status when scheduled backup creation fails', () => {
+    const backupDir = path.join(os.tmpdir(), `yenedesk-backups-error-${process.pid}-${Date.now()}`);
+    process.env.BACKUP_DIR = backupDir;
+    delete process.env.ALLOW_UNENCRYPTED_BACKUPS;
+
+    const ctx = loadSchedulerContext();
+    try {
+      ctx.db.prepare(`
+        INSERT INTO app_settings (key, value, updated_at)
+        VALUES (?, ?, datetime('now'))
+      `).run('backup.schedule', 'daily');
+
+      const scheduler = ctx.createScheduler({
+        db: ctx.db,
+        now: () => new Date('2026-03-01T12:00:00.000Z'),
+        timezone: 'UTC',
+      });
+
+      const result = scheduler.tick();
+      const lastStatus = ctx.db.prepare("SELECT value FROM app_settings WHERE key = 'last_backup_status'").get();
+
+      assert.equal(result.backupsGenerated, 0);
+      assert.equal(result.errors.some((error) => error.source === 'backup'), true);
+      assert.equal(lastStatus.value, 'error');
+    } finally {
+      ctx.teardown();
+      cleanupDirectory(backupDir);
+      delete process.env.BACKUP_DIR;
+    }
   });
 });
 

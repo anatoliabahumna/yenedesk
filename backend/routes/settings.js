@@ -40,6 +40,8 @@ function defaultSettings() {
     'backup.schedule': 'off',
     'backup.cloud_provider': null,
     'backup.cloud_config_json': null,
+    last_backup_at: null,
+    last_backup_status: null,
     log_retention_days: Number(process.env.LOG_RETENTION_DAYS || 30),
     max_upload_bytes: Number(process.env.MAX_UPLOAD_BYTES || 5242880),
   };
