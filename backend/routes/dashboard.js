@@ -2,13 +2,8 @@ const express = require('express');
 const rateLimit = require('express-rate-limit');
 const { asyncRoute } = require('../lib/http-errors');
 const { getSavedSetting, saveSettings } = require('../lib/settings-store');
-const {
-  appendMessage,
-  getOrCreateConversation,
-} = require('../lib/ai/conversations');
-const { runAgent } = require('../lib/ai/agent');
 const { validate } = require('../validators/middleware');
-const { askQuestionSchema, weatherLocationSchema } = require('../validators/dashboard');
+const { weatherLocationSchema } = require('../validators/dashboard');
 const db = require('../database');
 const { nowInTimezone, addDays, getUserTimezone } = require('../lib/dates');
 const { listIngestions } = require('../lib/integrations/message-ingestions');
@@ -34,21 +29,6 @@ const DEFAULT_LOCATION = {
   location: 'Warsaw, PL',
   timezone: 'Europe/Warsaw',
 };
-
-function getAskConversationExternalKey(req) {
-  const explicitKey = req.get('X-YeneDesk-Device-Id') || req.get('X-Device-Id') || req.get('X-Session-Id');
-  if (explicitKey && explicitKey.trim()) return `device:${explicitKey.trim()}`;
-
-  if (req.auth?.type === 'session' && req.auth.csrf) {
-    return `session:${req.auth.csrf}`;
-  }
-
-  return `${req.auth?.type || 'web'}:default`;
-}
-
-function hasAgentTool(result, name) {
-  return (result.calls || []).some((call) => (call.tool_calls || []).includes(name));
-}
 
 function getWeatherLocation() {
   const saved = getSavedSetting('WEATHER_LOCATION');
@@ -539,37 +519,6 @@ router.get('/open-loops', (_req, res) => {
   res.json({ overdueTasks, staleNotes, unprocessedInbox });
 });
 
-router.post('/ask', askLimiter, validate(askQuestionSchema), asyncRoute(async (req, res) => {
-  const question = req.body.question;
-  const conversation = getOrCreateConversation({
-    surface: 'web',
-    externalKey: getAskConversationExternalKey(req),
-  });
-  appendMessage(conversation.id, {
-    role: 'user',
-    content: question,
-  });
-  const result = await runAgent({
-    surface: 'web',
-    conversationId: conversation.id,
-    input: { text: question },
-    options: {
-      requestId: `web:${conversation.id}:${Date.now()}`,
-    },
-  });
-  const reply = result.reply || 'I could not complete that request.';
-  appendMessage(conversation.id, {
-    role: 'assistant',
-    content: reply,
-  });
-
-  res.set('Cache-Control', 'no-store');
-  return res.json({
-    mode: result.ingestionId ? 'action' : hasAgentTool(result, 'query_data') ? 'query' : 'assistant',
-    reply,
-    ingestionId: result.ingestionId,
-    draftActions: result.draftActions,
-  });
-}));
+router.post('/ask', askLimiter, (_req, res) => res.redirect(308, '/api/ai/ask'));
 
 module.exports = router;

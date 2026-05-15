@@ -120,6 +120,63 @@ function mockAiFetch(responses) {
   };
 }
 
+function sseData(payload) {
+  return `data: ${typeof payload === 'string' ? payload : JSON.stringify(payload)}\n\n`;
+}
+
+function mockAiStreamFetch(responses) {
+  const originalFetch = global.fetch;
+  const calls = [];
+  const queued = responses.map((chunks) => [...chunks]);
+
+  global.fetch = async (url, options = {}) => {
+    calls.push({ url, options });
+
+    if (!String(url).includes('api.fireworks.ai')) {
+      throw new Error(`Unhandled fetch URL in test: ${url}`);
+    }
+
+    const chunks = queued.shift() || [];
+    return {
+      ok: true,
+      status: 200,
+      body: new ReadableStream({
+        start(controller) {
+          const encoder = new TextEncoder();
+          for (const chunk of chunks) {
+            controller.enqueue(encoder.encode(chunk));
+          }
+          controller.close();
+        },
+      }),
+      text: async () => chunks.join(''),
+    };
+  };
+
+  return {
+    calls,
+    restore() {
+      global.fetch = originalFetch;
+    },
+  };
+}
+
+function parseSseEvents(text) {
+  return String(text || '')
+    .trim()
+    .split(/\n\n/)
+    .filter(Boolean)
+    .map((block) => {
+      const lines = block.split('\n');
+      const event = lines.find((line) => line.startsWith('event:'))?.slice(6).trim();
+      const data = lines.find((line) => line.startsWith('data:'))?.slice(5).trim();
+      return {
+        event,
+        data: data ? JSON.parse(data) : null,
+      };
+    });
+}
+
 describe('route validation', () => {
   it('rejects invalid notes payloads with structured details', async () => {
     const { request } = setupTestApp();
@@ -708,7 +765,7 @@ describe('dashboard configuration', () => {
     assert.equal(response.body.weekly.spend.expense, 12.5);
   });
 
-  it('persists dashboard ask messages by device id', async () => {
+  it('persists AI ask messages by device id', async () => {
     const aiFetch = mockAiFetch([
       {
         toolCall: {
@@ -735,7 +792,7 @@ describe('dashboard configuration', () => {
     db.prepare("INSERT INTO tasks (content, type, is_completed) VALUES (?, ?, ?)")
       .run('Review launch checklist', 'focus', 0);
 
-    const response = await request.post('/api/dashboard/ask', {
+    const response = await request.post('/api/ai/ask', {
       headers: { 'X-YeneDesk-Device-Id': 'ios-device-1' },
       body: { question: 'what are my tasks?' },
     });
@@ -762,6 +819,77 @@ describe('dashboard configuration', () => {
 
     const answerRequest = JSON.parse(aiFetch.calls[1].options.body);
     assert.equal(answerRequest.messages.at(-1).content.includes('Review launch checklist'), true);
+  });
+
+  it('redirects deprecated dashboard ask to the AI ask route', async () => {
+    const { request } = setupTestApp();
+    const response = await request.post('/api/dashboard/ask', {
+      body: { question: 'what are my tasks?' },
+    });
+
+    assert.equal(response.status, 308);
+    assert.equal(response.headers.location, '/api/ai/ask');
+  });
+
+  it('streams AI ask events over SSE', async () => {
+    const aiFetch = mockAiStreamFetch([
+      [
+        sseData({
+          choices: [{
+            delta: {
+              tool_calls: [{
+                index: 0,
+                id: 'call_query',
+                function: {
+                  name: 'query_data',
+                  arguments: JSON.stringify({ module: 'tasks', period: 'all', filter: '' }),
+                },
+              }],
+            },
+          }],
+        }),
+        sseData('[DONE]'),
+      ],
+      [
+        sseData({ choices: [{ delta: { content: 'You have one open task.' }, finish_reason: 'stop' }] }),
+        sseData('[DONE]'),
+      ],
+    ]);
+    cleanups.push(aiFetch.restore);
+
+    const { request, db } = setupTestApp({
+      env: {
+        FIREWORKS_API_KEY: 'test-key',
+        FIREWORKS_MODEL: 'test-model',
+      },
+    });
+
+    db.prepare("INSERT INTO tasks (content, type, is_completed) VALUES (?, ?, ?)")
+      .run('Review launch checklist', 'focus', 0);
+
+    const response = await request.post('/api/ai/ask', {
+      headers: {
+        Accept: 'text/event-stream',
+        'X-YeneDesk-Device-Id': 'ios-device-1',
+      },
+      body: { question: 'what are my tasks?' },
+    });
+    const events = parseSseEvents(response.text);
+
+    assert.equal(response.status, 200);
+    assert.equal(String(response.headers['content-type']).includes('text/event-stream'), true);
+    assert.equal(JSON.parse(aiFetch.calls[0].options.body).stream, true);
+    assert.equal(events.some((event) => event.event === 'tool_call'), true);
+    assert.deepEqual(events.filter((event) => event.event === 'token').map((event) => event.data.delta), [
+      'You have one open task.',
+    ]);
+    assert.deepEqual(events.at(-1), {
+      event: 'done',
+      data: {
+        mode: 'query',
+        reply: 'You have one open task.',
+      },
+    });
   });
 });
 
