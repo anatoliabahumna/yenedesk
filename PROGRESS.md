@@ -8,9 +8,9 @@ BLOCKED     failed twice; see BLOCKED-<id>.md
 DEFERRED    intentionally not addressed; see §7 of IMPLEMENTATION_PLAN.md
 
 ## Last verification
-Timestamp: 2026-05-15T15:36:05Z
-Command:   npm -w @yenedesk/backend test; npm test; npm -w @yenedesk/backend run lint; manual POST /api/auth/login smoke on temporary backend
-Result:    PASS for T-601 verification, full regression, backend lint, and manual login smoke
+Timestamp: 2026-05-15T15:41:32Z
+Command:   npm -w @yenedesk/backend test; npm -w @yenedesk/backend run lint; manual login CSRF cookie smoke on temporary backend; npm test
+Result:    PASS for T-602 verification, full regression, backend lint, and manual CSRF cookie smoke
 Tests:     backend 199/199, frontend 25/25, ops 16/16
 Audit:     0 critical/high for T-101 audit scope; moderate advisories deferred to T-1002
 
@@ -62,7 +62,7 @@ Audit:     0 critical/high for T-101 audit scope; moderate advisories deferred t
 
 ### Milestone 6 — Auth + CSRF
 - [x] T-601 DONE (commit e9f0440) PBKDF2 admin password (I-21)
-- [ ] T-602  TODO  CSRF token issuance (I-22)
+- [x] T-602 DONE (commit 11dad93) CSRF token issuance (I-22)
 - [ ] T-603  TODO  CSRF header required (I-22)
 
 ### Milestone 7 — Infrastructure
