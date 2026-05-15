@@ -5,7 +5,7 @@ const answerTool = require('./tools/answer');
 const parsePrompt = require('./prompts/parse');
 const { getLocalDateString, getUserTimezone, nowInTimezone } = require('../dates');
 const { normalizeToolPayload, getToolCalls } = require('../integrations/ai-workspace');
-const { executeQuery } = require('../integrations/query-executor');
+const { executeQuery, executeNotesSemantic } = require('../integrations/query-executor');
 const { createIngestion } = require('../integrations/message-ingestions');
 const crypto = require('node:crypto');
 
@@ -243,9 +243,9 @@ async function runAgent({
       }
 
       if (call.name === 'search_notes_semantic') {
-        messages.push(toolResultMessage(call.name, parseArguments(call) || {}, {
-          error: 'search_notes_semantic is not available yet',
-        }));
+        const query = parseArguments(call) || {};
+        const data = await executeNotesSemantic(query);
+        messages.push(toolResultMessage(call.name, query, data));
         continue;
       }
 

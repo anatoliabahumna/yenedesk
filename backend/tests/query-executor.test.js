@@ -36,6 +36,7 @@ function loadTestContext() {
   const {
     resolveDateRange,
     executeQuery,
+    executeNotesSemantic,
     queryTasks,
     queryNotes,
     queryFitness,
@@ -48,6 +49,7 @@ function loadTestContext() {
     dbPath,
     resolveDateRange,
     executeQuery,
+    executeNotesSemantic,
     queryTasks,
     queryNotes,
     queryFitness,
@@ -64,6 +66,19 @@ function loadTestContext() {
       }
     },
   };
+}
+
+const EMBED_CONFIG = Object.freeze({
+  provider: 'openai',
+  adapter: 'openai-compatible',
+  baseURL: 'https://api.example.com/v1',
+  model: 'text-embedding-3-small',
+  apiKey: 'sk-test',
+  apiKeyEnvName: 'OPENAI_API_KEY',
+});
+
+function sampleEmbedding(value) {
+  return Array.from({ length: 1536 }, () => value);
 }
 
 // ---------------------------------------------------------------------------
@@ -360,6 +375,94 @@ test('queryNotes payload size drops by at least 90 percent for large notes', () 
     const previewPayload = JSON.stringify(ctx.queryNotes({ period: 'all' }));
 
     assert.ok(previewPayload.length <= fullPayload.length * 0.1);
+  } finally {
+    ctx.teardown();
+  }
+});
+
+test('executeNotesSemantic returns semantic_disabled when sqlite-vec is unavailable', async () => {
+  const ctx = loadTestContext();
+  try {
+    const result = await ctx.executeNotesSemantic(
+      { query: 'project memory' },
+      { db: { isSemanticEnabled: () => false } },
+    );
+
+    assert.deepEqual(result, { error: 'semantic_disabled' });
+  } finally {
+    ctx.teardown();
+  }
+});
+
+test('executeNotesSemantic embeds a query and returns ordered narrow note rows', async () => {
+  const ctx = loadTestContext();
+  try {
+    const insertNote = ctx.db.prepare(`
+      INSERT INTO notes (title, content, content_text, kind, created_at, deleted_at)
+      VALUES (?, ?, ?, ?, ?, ?)
+    `);
+    const far = insertNote.run(
+      'Far note',
+      '<p>archive policy</p>',
+      'archive policy '.repeat(40),
+      'note',
+      '2026-03-01T10:00:00.000Z',
+      null,
+    ).lastInsertRowid;
+    const middle = insertNote.run(
+      'Middle note',
+      '<p>roadmap beta</p>',
+      'roadmap beta',
+      'note',
+      '2026-03-02T10:00:00.000Z',
+      null,
+    ).lastInsertRowid;
+    const near = insertNote.run(
+      'Near note',
+      '<p>semantic project alpha</p>',
+      'semantic project alpha',
+      'journal',
+      '2026-03-03T10:00:00.000Z',
+      null,
+    ).lastInsertRowid;
+    const deleted = insertNote.run(
+      'Deleted exact note',
+      '<p>deleted semantic project</p>',
+      'deleted semantic project',
+      'note',
+      '2026-03-04T10:00:00.000Z',
+      '2026-03-05T10:00:00.000Z',
+    ).lastInsertRowid;
+
+    const insertVector = ctx.db.prepare('INSERT INTO notes_vec (note_id, embedding) VALUES (?, ?)');
+    insertVector.run(BigInt(far), JSON.stringify(sampleEmbedding(0.1)));
+    insertVector.run(BigInt(middle), JSON.stringify(sampleEmbedding(0.5)));
+    insertVector.run(BigInt(near), JSON.stringify(sampleEmbedding(1)));
+    insertVector.run(BigInt(deleted), JSON.stringify(sampleEmbedding(0.9)));
+
+    const calls = [];
+    const result = await ctx.executeNotesSemantic({
+      query: 'semantic project',
+      top_k: 4,
+    }, {
+      chatComplete: async (request, options) => {
+        calls.push({ request, options });
+        return { embedding: sampleEmbedding(0.9) };
+      },
+      config: EMBED_CONFIG,
+      requestId: 'semantic-test',
+    });
+
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].request.purpose, 'embed');
+    assert.equal(calls[0].request.input, 'semantic project');
+    assert.equal(calls[0].options.callPurpose, 'embed');
+    assert.equal(result.total, 3);
+    assert.deepEqual(result.items.map((item) => item.title), ['Near note', 'Middle note', 'Far note']);
+    assert.equal(result.items[0].kind, 'journal');
+    assert.equal(result.items[0].content_preview, 'semantic project alpha');
+    assert.equal(Object.prototype.hasOwnProperty.call(result.items[0], 'content'), false);
+    assert.equal(typeof result.items[0].distance, 'number');
   } finally {
     ctx.teardown();
   }

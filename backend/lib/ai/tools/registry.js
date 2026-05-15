@@ -9,7 +9,8 @@ const answer = require('./answer');
 
 const TOOL_ENTRIES = [
   { ...capture, purposes: ['parse'] },
-  { ...notes, purposes: ['parse'] },
+  { ...notes.createNote, purposes: ['parse'] },
+  { ...notes.searchSemantic, purposes: ['parse'] },
   { ...fitness, purposes: ['parse'] },
   { ...finance.logExpense, purposes: ['parse'] },
   { ...meals, purposes: ['parse'] },

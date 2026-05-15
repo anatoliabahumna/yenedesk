@@ -1,4 +1,6 @@
 const db = require('../../database');
+const { chatComplete } = require('../ai/client');
+const { assertEmbeddingConfig } = require('../ai/config');
 const { nowInTimezone, addDays } = require('../dates');
 
 /**
@@ -67,6 +69,53 @@ function buildDateClause(column, start, end) {
   if (!start && !end) return { clause: '', params: [] };
   if (start === end) return { clause: `AND ${column} = ?`, params: [start] };
   return { clause: `AND ${column} BETWEEN ? AND ?`, params: [start, end] };
+}
+
+function tableExists(activeDb, name) {
+  return Boolean(
+    activeDb
+      .prepare("SELECT name FROM sqlite_master WHERE type IN ('table', 'view') AND name = ?")
+      .get(name),
+  );
+}
+
+function isSemanticAvailable(activeDb = db) {
+  if (typeof activeDb.isSemanticEnabled === 'function') {
+    return activeDb.isSemanticEnabled();
+  }
+  if (typeof db.isSemanticEnabled === 'function') {
+    return db.isSemanticEnabled();
+  }
+  return typeof globalThis.isSemanticEnabled === 'function' && globalThis.isSemanticEnabled();
+}
+
+function normalizeTopK(value) {
+  const numeric = Number(value ?? 5);
+  if (!Number.isFinite(numeric)) return 5;
+  return Math.min(20, Math.max(1, Math.trunc(numeric)));
+}
+
+function vectorLiteral(embedding) {
+  if (!Array.isArray(embedding) || embedding.length === 0) {
+    throw new Error('AI embedding request returned no vector');
+  }
+  return JSON.stringify(embedding.map((value) => Number(value)));
+}
+
+async function embedSemanticQuery(query, options = {}) {
+  const complete = options.chatComplete || chatComplete;
+  const config = options.config || assertEmbeddingConfig();
+  const result = await complete({
+    purpose: 'embed',
+    input: query,
+  }, {
+    ...options,
+    config,
+    surface: 'notes',
+    callPurpose: 'embed',
+    requestId: options.requestId || `semantic-query:${Date.now()}`,
+  });
+  return result.embedding;
 }
 
 // ---------------------------------------------------------------------------
@@ -161,6 +210,59 @@ function queryNotes(payload = {}) {
        LIMIT 20`,
     )
     .all(...params, ...dateFilterParams);
+
+  return { total: items.length, items };
+}
+
+async function executeNotesSemantic(payload = {}, options = {}) {
+  const activeDb = options.db || db;
+  if (!isSemanticAvailable(activeDb) || !tableExists(activeDb, 'notes_vec')) {
+    return { error: 'semantic_disabled' };
+  }
+
+  const query = String(payload.query || '').trim();
+  if (!query) return { error: 'empty_query' };
+
+  const topK = normalizeTopK(payload.top_k);
+  let embedding;
+  try {
+    embedding = await embedSemanticQuery(query, options);
+  } catch (error) {
+    if (error?.status === 400 && error?.expose) {
+      return { error: 'semantic_disabled' };
+    }
+    throw error;
+  }
+
+  const matches = activeDb
+    .prepare(`
+      SELECT note_id, distance
+      FROM notes_vec
+      WHERE embedding MATCH ? AND k = ?
+      ORDER BY distance
+    `)
+    .all(vectorLiteral(embedding), topK);
+
+  if (!matches.length) return { total: 0, items: [] };
+
+  const ids = matches.map((match) => Number(match.note_id));
+  const placeholders = ids.map(() => '?').join(', ');
+  const noteRows = activeDb
+    .prepare(`
+      SELECT id, title, kind, substr(content_text, 1, 240) AS content_preview, created_at
+      FROM notes
+      WHERE deleted_at IS NULL
+        AND id IN (${placeholders})
+    `)
+    .all(...ids);
+
+  const byId = new Map(noteRows.map((row) => [Number(row.id), row]));
+  const items = matches
+    .map((match) => {
+      const row = byId.get(Number(match.note_id));
+      return row ? { ...row, distance: Number(match.distance) } : null;
+    })
+    .filter(Boolean);
 
   return { total: items.length, items };
 }
@@ -281,6 +383,7 @@ function executeQuery(payload) {
 module.exports = {
   resolveDateRange,
   executeQuery,
+  executeNotesSemantic,
   queryTasks,
   queryNotes,
   queryFitness,

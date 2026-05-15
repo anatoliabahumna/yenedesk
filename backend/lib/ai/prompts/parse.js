@@ -31,6 +31,7 @@ QUERIES - Use query_data:
 - Reminder questions always use the tasks module because reminders are stored in tasks with type "reminder".
 - Default period: this_week for finance and fitness, all for tasks and notes.
 - For questions about a specific task or reminder, query the tasks module and put the distinctive keyword in filter.
+- Use search_notes_semantic for broad conceptual note searches. If it returns semantic_disabled or no useful results, fall back to query_data with module "notes".
 - Example: "When do I go to the doctor?" -> module: tasks, period: all, filter: "doctor".
 - Example: "What are my reminders?" -> module: tasks, period: all, filter: "reminder".
 - Example: "What reminders do I have tomorrow?" -> module: tasks, period: tomorrow, filter: "reminder".

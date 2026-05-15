@@ -23,7 +23,7 @@ test('tool registry parse purpose includes parse tools and excludes answer_query
     .map((tool) => tool.function.name)
     .sort();
 
-  assert.equal(names.length, 8);
+  assert.equal(names.length, 9);
   assert.deepEqual(names, [
     'capture_items',
     'create_note',
@@ -32,6 +32,7 @@ test('tool registry parse purpose includes parse tools and excludes answer_query
     'log_meal',
     'log_workout',
     'query_data',
+    'search_notes_semantic',
     'set_budget',
   ]);
   assert.equal(names.includes('answer_query'), false);
