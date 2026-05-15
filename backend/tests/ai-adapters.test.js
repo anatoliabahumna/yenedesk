@@ -14,6 +14,7 @@ const openaiCompatible = require('../lib/ai/providers/openai-compatible');
 const anthropic = require('../lib/ai/providers/anthropic');
 const gemini = require('../lib/ai/providers/gemini');
 const { chatComplete } = require('../lib/ai/client');
+const { createTestApp } = require('./helpers/test-app');
 
 const SAMPLE_TOOLS = [
   {
@@ -34,6 +35,13 @@ const COMMON_REQUEST = {
   temperature: 0.1,
   maxTokens: 200,
 };
+
+const NOOP_OBSERVER = Object.freeze({ record() {} });
+const FAST_RETRY_OPTIONS = Object.freeze({
+  baseMs: 0,
+  sleep: async () => {},
+  random: () => 0.5,
+});
 
 function fakeFetch(captured, responseJson) {
   return async (url, init) => {
@@ -65,6 +73,8 @@ test('openai-compatible: builds correct request shape and parses tool calls', as
         },
       }],
     }),
+    observer: NOOP_OBSERVER,
+    retryOptions: FAST_RETRY_OPTIONS,
     config: {
       provider: 'openai',
       adapter: 'openai-compatible',
@@ -100,6 +110,8 @@ test('anthropic: lifts system to top-level, converts tools, parses tool_use bloc
         { type: 'tool_use', id: 'tu_1', name: 'capture_items', input: { items: [{ kind: 'note' }] } },
       ],
     }),
+    observer: NOOP_OBSERVER,
+    retryOptions: FAST_RETRY_OPTIONS,
     config: {
       provider: 'anthropic',
       adapter: 'anthropic',
@@ -134,6 +146,8 @@ test('anthropic: maps explicit-function tool_choice to { type: tool, name }', as
     { ...COMMON_REQUEST, toolChoice: { type: 'function', function: { name: 'answer_query' } } },
     {
       fetchImpl: fakeFetch(captured, { content: [{ type: 'text', text: '' }] }),
+      observer: NOOP_OBSERVER,
+      retryOptions: FAST_RETRY_OPTIONS,
       config: {
         provider: 'anthropic', adapter: 'anthropic',
         baseURL: 'https://api.anthropic.com/v1', model: 'claude-test',
@@ -159,6 +173,8 @@ test('gemini: model in URL, key in query, system in systemInstruction, parses fu
         },
       }],
     }),
+    observer: NOOP_OBSERVER,
+    retryOptions: FAST_RETRY_OPTIONS,
     config: {
       provider: 'gemini',
       adapter: 'gemini',
@@ -196,6 +212,8 @@ test('client: surfaces non-2xx as Error with status', async () => {
   await assert.rejects(
     chatComplete(COMMON_REQUEST, {
       fetchImpl: errorFetch,
+      observer: NOOP_OBSERVER,
+      retryOptions: FAST_RETRY_OPTIONS,
       config: {
         provider: 'openai', adapter: 'openai-compatible',
         baseURL: 'https://api.example.com/v1', model: 'm', apiKey: 'k',
@@ -209,6 +227,74 @@ test('client: surfaces non-2xx as Error with status', async () => {
       /openai/.test(err.message) &&
       /rate limited/.test(err.message),
   );
+});
+
+test('client: retries transient failures and records one observer row', async () => {
+  const context = createTestApp();
+  try {
+    const { chatComplete: observedChatComplete } = require('../lib/ai/client');
+    let calls = 0;
+
+    const result = await observedChatComplete(COMMON_REQUEST, {
+      requestId: 'req-ai-adapter-retry',
+      surface: 'test',
+      callPurpose: 'ai-adapter-test',
+      retryOptions: FAST_RETRY_OPTIONS,
+      fetchImpl: async () => {
+        calls += 1;
+        if (calls === 1) {
+          return {
+            ok: false,
+            status: 502,
+            text: async () => 'temporary gateway error',
+            json: async () => ({}),
+          };
+        }
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            choices: [{
+              message: {
+                content: 'recovered',
+                tool_calls: [],
+              },
+            }],
+          }),
+          text: async () => '{}',
+        };
+      },
+      config: {
+        provider: 'openai',
+        adapter: 'openai-compatible',
+        baseURL: 'https://api.example.com/v1',
+        model: 'gpt-test',
+        apiKey: 'sk-test',
+        apiKeyEnvName: 'OPENAI_API_KEY',
+      },
+    });
+
+    assert.equal(result.content, 'recovered');
+    assert.equal(calls, 2);
+
+    const rows = context.db.prepare(`
+      SELECT request_id, surface, call_purpose, provider, adapter, model, status_code, retry_count, error_message
+      FROM ai_calls
+      WHERE request_id = ?
+    `).all('req-ai-adapter-retry');
+
+    assert.equal(rows.length, 1);
+    assert.equal(rows[0].surface, 'test');
+    assert.equal(rows[0].call_purpose, 'ai-adapter-test');
+    assert.equal(rows[0].provider, 'openai');
+    assert.equal(rows[0].adapter, 'openai-compatible');
+    assert.equal(rows[0].model, 'gpt-test');
+    assert.equal(rows[0].status_code, 200);
+    assert.equal(rows[0].retry_count, 1);
+    assert.equal(rows[0].error_message, null);
+  } finally {
+    context.cleanup();
+  }
 });
 
 // ---------- gemini schema sanitizer ----------
@@ -246,5 +332,6 @@ test('every adapter exposes the required surface', () => {
     assert.equal(typeof adapter.buildHeaders, 'function');
     assert.equal(typeof adapter.buildRequestBody, 'function');
     assert.equal(typeof adapter.parseResponse, 'function');
+    assert.equal(typeof adapter.parseUsage, 'function');
   }
 });

@@ -90,10 +90,15 @@ function parseResponse(json) {
   };
 }
 
+function parseUsage() {
+  return null;
+}
+
 module.exports = {
   ADAPTER_ID,
   endpointPath,
   buildHeaders,
   buildRequestBody,
   parseResponse,
+  parseUsage,
 };

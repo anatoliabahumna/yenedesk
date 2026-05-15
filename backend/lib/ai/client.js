@@ -15,6 +15,7 @@
 // Adding a new provider = drop a new file there + register in config.js.
 
 const { assertAIConfig } = require('./config');
+const { withRetry } = require('./retry');
 const { fetchWithTimeout } = require('../http-client');
 
 const ADAPTERS = {
@@ -42,6 +43,24 @@ function getAiTimeoutMs() {
   return Number.isFinite(timeoutMs) && timeoutMs > 0 ? timeoutMs : 20000;
 }
 
+function getObserver(options) {
+  if (Object.prototype.hasOwnProperty.call(options, 'observer')) {
+    return options.observer;
+  }
+  return require('./observer');
+}
+
+function buildUpstreamError({ config, response, text }) {
+  const err = new Error(`AI request to ${config.provider} failed (${response.status})${text ? `: ${text.slice(0, 300)}` : ''}`);
+  // 502 = upstream gateway error. Marking expose=true so the iOS app sees
+  // the real provider message (bad model, bad key, rate limit, etc.)
+  // instead of a useless generic 500.
+  err.status = 502;
+  err.expose = true;
+  err.upstreamStatus = response.status;
+  return err;
+}
+
 async function chatComplete({
   system,
   messages,
@@ -51,6 +70,9 @@ async function chatComplete({
   maxTokens = 700,
 } = {}, options = {}) {
   const fetchImpl = options.fetchImpl || fetchWithTimeout;
+  const requestId = options.requestId || 'unknown';
+  const surface = options.surface || 'system';
+  const callPurpose = options.callPurpose || 'unspecified';
   const config = options.config
     ? { ...LEGACY_OPENAI_COMPATIBLE_DEFAULTS, ...options.config }
     : assertAIConfig();
@@ -68,28 +90,60 @@ async function chatComplete({
     maxTokens,
   });
 
-  const response = await fetchImpl(url, {
-    method: 'POST',
-    headers,
-    body: JSON.stringify(body),
-  }, {
-    timeoutMs: getAiTimeoutMs(),
-  });
+  const startedAt = Date.now();
+  let retryCount = 0;
+  let observedResponse = null;
+  let observedError = null;
 
-  if (!response.ok) {
-    const text = await response.text().catch(() => '');
-    const err = new Error(`AI request to ${config.provider} failed (${response.status})${text ? `: ${text.slice(0, 300)}` : ''}`);
-    // 502 = upstream gateway error. Marking expose=true so the iOS app sees
-    // the real provider message (bad model, bad key, rate limit, etc.)
-    // instead of a useless generic 500.
-    err.status = 502;
-    err.expose = true;
-    err.upstreamStatus = response.status;
+  try {
+    const response = await withRetry(async () => {
+      const upstreamResponse = await fetchImpl(url, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify(body),
+      }, {
+        timeoutMs: getAiTimeoutMs(),
+      });
+
+      if (!upstreamResponse.ok) {
+        const text = await upstreamResponse.text().catch(() => '');
+        throw buildUpstreamError({ config, response: upstreamResponse, text });
+      }
+
+      return upstreamResponse;
+    }, options.retryOptions);
+
+    retryCount = response.retry_count || 0;
+    const json = await response.json();
+    const parsed = adapter.parseResponse(json);
+    observedResponse = {
+      ...parsed,
+      usage: typeof adapter.parseUsage === 'function' ? adapter.parseUsage(json) : null,
+      status_code: response.status,
+    };
+    return parsed;
+  } catch (err) {
+    retryCount = err.retry_count || 0;
+    observedError = err;
     throw err;
+  } finally {
+    const observer = getObserver(options);
+    if (observer && typeof observer.record === 'function') {
+      observer.record({
+        request_id: requestId,
+        surface,
+        call_purpose: callPurpose,
+        provider: config.provider,
+        adapter: config.adapter,
+        model: config.model,
+        started_at: startedAt,
+        finished_at: Date.now(),
+        response: observedResponse,
+        error: observedError,
+        retry_count: retryCount,
+      });
+    }
   }
-
-  const json = await response.json();
-  return adapter.parseResponse(json);
 }
 
 module.exports = { chatComplete, ADAPTERS };
