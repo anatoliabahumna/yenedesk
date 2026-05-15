@@ -57,6 +57,32 @@ function fakeFetch(captured, responseJson) {
   };
 }
 
+function sseData(payload) {
+  return `data: ${typeof payload === 'string' ? payload : JSON.stringify(payload)}\n\n`;
+}
+
+function fakeStreamFetch(captured, chunks) {
+  return async (url, init) => {
+    captured.url = url;
+    captured.headers = init.headers;
+    captured.body = JSON.parse(init.body);
+    return {
+      ok: true,
+      status: 200,
+      body: new ReadableStream({
+        start(controller) {
+          const encoder = new TextEncoder();
+          for (const chunk of chunks) {
+            controller.enqueue(encoder.encode(chunk));
+          }
+          controller.close();
+        },
+      }),
+      text: async () => chunks.join(''),
+    };
+  };
+}
+
 // ---------- openai-compatible ----------
 
 test('openai-compatible: builds correct request shape and parses tool calls', async () => {
@@ -142,6 +168,75 @@ test('openai-compatible: maps strict function choice shorthand and response_form
   assert.equal(captured.body.response_format.json_schema.name, 'answer_query_response');
   assert.equal(captured.body.response_format.json_schema.strict, true);
   assert.deepEqual(captured.body.response_format.json_schema.schema.required, ['reply']);
+});
+
+test('openai-compatible: streams normalized events and records observer totals', async () => {
+  const context = createTestApp();
+  try {
+    const { chatComplete: observedChatComplete } = require('../lib/ai/client');
+    const captured = {};
+    const iterator = await observedChatComplete(
+      {
+        ...COMMON_REQUEST,
+        stream: true,
+      },
+      {
+        requestId: 'req-openai-stream',
+        surface: 'test',
+        callPurpose: 'stream-test',
+        retryOptions: FAST_RETRY_OPTIONS,
+        fetchImpl: fakeStreamFetch(captured, [
+          sseData({ choices: [{ delta: { content: 'Hel' } }] }),
+          sseData({
+            choices: [{
+              delta: {
+                tool_calls: [{
+                  index: 0,
+                  id: 'call_1',
+                  function: { name: 'capture_items', arguments: '{"items":[]}' },
+                }],
+              },
+            }],
+          }),
+          sseData({
+            choices: [{ delta: { content: 'lo' }, finish_reason: 'stop' }],
+            usage: { prompt_tokens: 8, completion_tokens: 3 },
+          }),
+          sseData('[DONE]'),
+        ]),
+        config: {
+          provider: 'openai',
+          adapter: 'openai-compatible',
+          baseURL: 'https://api.example.com/v1',
+          model: 'gpt-test',
+          apiKey: 'sk-test',
+          apiKeyEnvName: 'OPENAI_API_KEY',
+        },
+      },
+    );
+
+    const events = [];
+    for await (const event of iterator) events.push(event);
+
+    assert.equal(captured.body.stream, true);
+    assert.deepEqual(captured.body.stream_options, { include_usage: true });
+    assert.deepEqual(events.filter((event) => event.delta).map((event) => event.delta), ['Hel', 'lo']);
+    assert.equal(events.find((event) => event.tool_call)?.tool_call.name, 'capture_items');
+    assert.equal(events.at(-1).done, true);
+
+    const row = context.db.prepare(`
+      SELECT prompt_tokens, completion_tokens, tool_calls_count, finish_reason
+      FROM ai_calls
+      WHERE request_id = ?
+    `).get('req-openai-stream');
+
+    assert.equal(row.prompt_tokens, 8);
+    assert.equal(row.completion_tokens, 3);
+    assert.equal(row.tool_calls_count, 1);
+    assert.equal(row.finish_reason, 'stop');
+  } finally {
+    context.cleanup();
+  }
 });
 
 // ---------- anthropic ----------
@@ -437,6 +532,7 @@ test('every adapter exposes the required surface', () => {
     assert.equal(typeof adapter.buildHeaders, 'function');
     assert.equal(typeof adapter.buildRequestBody, 'function');
     assert.equal(typeof adapter.parseResponse, 'function');
+    assert.equal(typeof adapter.parseStream, 'function');
     assert.equal(typeof adapter.parseUsage, 'function');
   }
 });

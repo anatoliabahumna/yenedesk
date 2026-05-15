@@ -12,8 +12,12 @@
 const ADAPTER_ID = 'gemini';
 
 // Gemini uses the model in the URL path, so endpointPath is dynamic.
-function endpointPath({ model, apiKey }) {
-  return `/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+function endpointPath({ model, apiKey, stream }) {
+  const method = stream ? 'streamGenerateContent' : 'generateContent';
+  const query = stream
+    ? `alt=sse&key=${encodeURIComponent(apiKey)}`
+    : `key=${encodeURIComponent(apiKey)}`;
+  return `/models/${encodeURIComponent(model)}:${method}?${query}`;
 }
 
 function buildHeaders() {
@@ -148,11 +152,107 @@ function parseUsage() {
   return null;
 }
 
+async function* readTextChunks(response) {
+  const body = response.body;
+  if (!body) return;
+
+  const decoder = new TextDecoder();
+  if (typeof body.getReader === 'function') {
+    const reader = body.getReader();
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        yield decoder.decode(value, { stream: true });
+      }
+    } finally {
+      reader.releaseLock();
+    }
+    const tail = decoder.decode();
+    if (tail) yield tail;
+    return;
+  }
+
+  if (typeof body[Symbol.asyncIterator] === 'function') {
+    for await (const chunk of body) {
+      yield typeof chunk === 'string' ? chunk : decoder.decode(chunk, { stream: true });
+    }
+    const tail = decoder.decode();
+    if (tail) yield tail;
+  }
+}
+
+async function* readSseData(response) {
+  let buffer = '';
+  for await (const chunk of readTextChunks(response)) {
+    buffer = `${buffer}${chunk}`.replace(/\r\n/g, '\n');
+    let separatorIndex = buffer.indexOf('\n\n');
+    while (separatorIndex !== -1) {
+      const rawEvent = buffer.slice(0, separatorIndex);
+      buffer = buffer.slice(separatorIndex + 2);
+      const data = rawEvent
+        .split('\n')
+        .filter((line) => line.startsWith('data:'))
+        .map((line) => line.slice(5).trimStart())
+        .join('\n');
+      if (data) yield data;
+      separatorIndex = buffer.indexOf('\n\n');
+    }
+  }
+
+  const data = buffer
+    .split('\n')
+    .filter((line) => line.startsWith('data:'))
+    .map((line) => line.slice(5).trimStart())
+    .join('\n');
+  if (data) yield data;
+}
+
+function normalizeUsage(usageMetadata) {
+  if (!usageMetadata) return null;
+  return {
+    prompt_tokens: usageMetadata.promptTokenCount ?? null,
+    completion_tokens: usageMetadata.candidatesTokenCount ?? null,
+    cache_read_tokens: usageMetadata.cachedContentTokenCount ?? null,
+    cache_write_tokens: null,
+  };
+}
+
+async function* parseStream(response) {
+  for await (const payload of readSseData(response)) {
+    const json = JSON.parse(payload);
+    const parts = json?.candidates?.[0]?.content?.parts || [];
+    for (const part of parts) {
+      if (typeof part.text === 'string' && part.text) {
+        yield { delta: part.text };
+      }
+      if (part.functionCall?.name) {
+        yield {
+          tool_call: {
+            id: null,
+            index: null,
+            name: part.functionCall.name,
+            arguments: JSON.stringify(part.functionCall.args || {}),
+          },
+        };
+      }
+    }
+
+    const finishReason = json?.candidates?.[0]?.finishReason;
+    if (finishReason) yield { finish_reason: finishReason };
+    const usage = normalizeUsage(json.usageMetadata);
+    if (usage) yield { usage };
+  }
+
+  yield { done: true };
+}
+
 module.exports = {
   ADAPTER_ID,
   endpointPath,
   buildHeaders,
   buildRequestBody,
   parseResponse,
+  parseStream,
   parseUsage,
 };

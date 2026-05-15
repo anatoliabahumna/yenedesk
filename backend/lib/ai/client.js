@@ -8,6 +8,7 @@
 //     toolChoice,    // 'auto' | 'required' | { type:'function', function:{name} }
 //     temperature,   // default 0.1
 //     maxTokens,     // default 700
+//     stream,        // optional, returns async iterator of normalized events
 //   })
 //   → { content: string|null, toolCalls: [{ name, arguments(JSON-string) }] }
 //
@@ -61,6 +62,117 @@ function buildUpstreamError({ config, response, text }) {
   return err;
 }
 
+function recordAiCall(observer, {
+  requestId,
+  surface,
+  callPurpose,
+  config,
+  startedAt,
+  finishedAt,
+  response,
+  error,
+  retryCount,
+}) {
+  if (!observer || typeof observer.record !== 'function') return;
+
+  observer.record({
+    request_id: requestId,
+    surface,
+    call_purpose: callPurpose,
+    provider: config.provider,
+    adapter: config.adapter,
+    model: config.model,
+    started_at: startedAt,
+    finished_at: finishedAt,
+    response,
+    error,
+    retry_count: retryCount,
+  });
+}
+
+function mergeUsage(current, next) {
+  if (!next) return current;
+  const merged = { ...(current || {}) };
+  for (const [key, value] of Object.entries(next)) {
+    if (value !== null && value !== undefined) merged[key] = value;
+  }
+  return Object.keys(merged).length ? merged : null;
+}
+
+function rememberToolCall(toolCallMap, toolCall) {
+  if (!toolCall) return;
+
+  const key = toolCall.id ?? toolCall.index ?? `tool_${toolCallMap.size}`;
+  const current = toolCallMap.get(key) || {
+    id: toolCall.id ?? null,
+    index: toolCall.index ?? null,
+    name: null,
+    arguments: '',
+  };
+
+  toolCallMap.set(key, {
+    id: toolCall.id ?? current.id,
+    index: toolCall.index ?? current.index,
+    name: toolCall.name || current.name,
+    arguments: `${current.arguments || ''}${toolCall.arguments || ''}`,
+  });
+}
+
+function observeStream({
+  events,
+  observer,
+  requestId,
+  surface,
+  callPurpose,
+  config,
+  startedAt,
+  retryCount,
+  statusCode,
+}) {
+  return (async function* observedStream() {
+    const contentParts = [];
+    const toolCallMap = new Map();
+    let usage = null;
+    let finishReason = null;
+    let observedError = null;
+
+    try {
+      for await (const event of events) {
+        if (typeof event.delta === 'string') contentParts.push(event.delta);
+        if (event.tool_call) rememberToolCall(toolCallMap, event.tool_call);
+        usage = mergeUsage(usage, event.usage);
+        if (event.finish_reason) finishReason = event.finish_reason;
+        yield event;
+      }
+    } catch (err) {
+      observedError = err;
+      throw err;
+    } finally {
+      const observedResponse = observedError
+        ? null
+        : {
+            content: contentParts.join('') || null,
+            toolCalls: Array.from(toolCallMap.values()),
+            usage,
+            finish_reason: finishReason,
+            status_code: statusCode,
+          };
+
+      recordAiCall(observer, {
+        requestId,
+        surface,
+        callPurpose,
+        config,
+        startedAt,
+        finishedAt: Date.now(),
+        response: observedResponse,
+        error: observedError,
+        retryCount,
+      });
+    }
+  })();
+}
+
 async function chatComplete({
   system,
   messages,
@@ -69,6 +181,7 @@ async function chatComplete({
   responseFormat,
   temperature = 0.1,
   maxTokens = 700,
+  stream = false,
 } = {}, options = {}) {
   const fetchImpl = options.fetchImpl || fetchWithTimeout;
   const requestId = options.requestId || 'unknown';
@@ -79,7 +192,7 @@ async function chatComplete({
     : assertAIConfig();
   const adapter = getAdapter(config.adapter);
 
-  const url = `${config.baseURL}${adapter.endpointPath({ model: config.model, apiKey: config.apiKey })}`;
+  const url = `${config.baseURL}${adapter.endpointPath({ model: config.model, apiKey: config.apiKey, stream })}`;
   const headers = adapter.buildHeaders({ apiKey: config.apiKey });
   const body = adapter.buildRequestBody({
     model: config.model,
@@ -90,12 +203,14 @@ async function chatComplete({
     responseFormat,
     temperature,
     maxTokens,
+    stream,
   });
 
   const startedAt = Date.now();
   let retryCount = 0;
   let observedResponse = null;
   let observedError = null;
+  let recordInFinally = true;
 
   try {
     const response = await withRetry(async () => {
@@ -116,6 +231,25 @@ async function chatComplete({
     }, options.retryOptions);
 
     retryCount = response.retry_count || 0;
+    if (stream) {
+      if (typeof adapter.parseStream !== 'function') {
+        throw new Error(`AI adapter "${config.adapter}" does not support streaming`);
+      }
+
+      recordInFinally = false;
+      return observeStream({
+        events: adapter.parseStream(response),
+        observer: getObserver(options),
+        requestId,
+        surface,
+        callPurpose,
+        config,
+        startedAt,
+        retryCount,
+        statusCode: response.status,
+      });
+    }
+
     const json = await response.json();
     const parsed = adapter.parseResponse(json);
     observedResponse = {
@@ -129,20 +263,17 @@ async function chatComplete({
     observedError = err;
     throw err;
   } finally {
-    const observer = getObserver(options);
-    if (observer && typeof observer.record === 'function') {
-      observer.record({
-        request_id: requestId,
+    if (recordInFinally) {
+      recordAiCall(getObserver(options), {
+        requestId,
         surface,
-        call_purpose: callPurpose,
-        provider: config.provider,
-        adapter: config.adapter,
-        model: config.model,
-        started_at: startedAt,
-        finished_at: Date.now(),
+        callPurpose,
+        config,
+        startedAt,
+        finishedAt: Date.now(),
         response: observedResponse,
         error: observedError,
-        retry_count: retryCount,
+        retryCount,
       });
     }
   }

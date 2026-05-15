@@ -54,7 +54,7 @@ function convertToolChoice(toolChoice) {
   return { type: 'auto', disable_parallel_tool_use: false };
 }
 
-function buildRequestBody({ model, system, messages, tools, toolChoice, temperature, maxTokens }) {
+function buildRequestBody({ model, system, messages, tools, toolChoice, temperature, maxTokens, stream }) {
   // Anthropic only accepts user/assistant roles in `messages` — system goes top-level.
   const filtered = messages.filter((m) => m.role !== 'system');
   const body = {
@@ -74,6 +74,7 @@ function buildRequestBody({ model, system, messages, tools, toolChoice, temperat
   if (convertedTools) body.tools = convertedTools;
   const convertedChoice = convertToolChoice(toolChoice);
   if (convertedChoice) body.tool_choice = convertedChoice;
+  if (stream) body.stream = true;
   return body;
 }
 
@@ -112,11 +113,119 @@ function parseUsage(json) {
   };
 }
 
+async function* readTextChunks(response) {
+  const body = response.body;
+  if (!body) return;
+
+  const decoder = new TextDecoder();
+  if (typeof body.getReader === 'function') {
+    const reader = body.getReader();
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        yield decoder.decode(value, { stream: true });
+      }
+    } finally {
+      reader.releaseLock();
+    }
+    const tail = decoder.decode();
+    if (tail) yield tail;
+    return;
+  }
+
+  if (typeof body[Symbol.asyncIterator] === 'function') {
+    for await (const chunk of body) {
+      yield typeof chunk === 'string' ? chunk : decoder.decode(chunk, { stream: true });
+    }
+    const tail = decoder.decode();
+    if (tail) yield tail;
+  }
+}
+
+async function* readSseData(response) {
+  let buffer = '';
+  for await (const chunk of readTextChunks(response)) {
+    buffer = `${buffer}${chunk}`.replace(/\r\n/g, '\n');
+    let separatorIndex = buffer.indexOf('\n\n');
+    while (separatorIndex !== -1) {
+      const rawEvent = buffer.slice(0, separatorIndex);
+      buffer = buffer.slice(separatorIndex + 2);
+      const data = rawEvent
+        .split('\n')
+        .filter((line) => line.startsWith('data:'))
+        .map((line) => line.slice(5).trimStart())
+        .join('\n');
+      if (data) yield data;
+      separatorIndex = buffer.indexOf('\n\n');
+    }
+  }
+
+  const data = buffer
+    .split('\n')
+    .filter((line) => line.startsWith('data:'))
+    .map((line) => line.slice(5).trimStart())
+    .join('\n');
+  if (data) yield data;
+}
+
+async function* parseStream(response) {
+  for await (const payload of readSseData(response)) {
+    const json = JSON.parse(payload);
+    const usage = parseUsage({ usage: json.usage || json.message?.usage });
+    if (usage) yield { usage };
+
+    if (json.type === 'content_block_start' && json.content_block?.type === 'tool_use') {
+      yield {
+        tool_call: {
+          id: json.content_block.id || null,
+          index: json.index ?? null,
+          name: json.content_block.name,
+          arguments: '',
+        },
+      };
+      continue;
+    }
+
+    if (json.type === 'content_block_delta') {
+      if (json.delta?.type === 'text_delta' && json.delta.text) {
+        yield { delta: json.delta.text };
+      }
+      if (json.delta?.type === 'input_json_delta' && json.delta.partial_json) {
+        yield {
+          tool_call: {
+            id: null,
+            index: json.index ?? null,
+            name: null,
+            arguments: json.delta.partial_json,
+          },
+        };
+      }
+      continue;
+    }
+
+    if (json.type === 'message_delta') {
+      const deltaUsage = parseUsage({ usage: json.usage });
+      if (deltaUsage) yield { usage: deltaUsage };
+      if (json.delta?.stop_reason) yield { finish_reason: json.delta.stop_reason };
+      continue;
+    }
+
+    if (json.type === 'message_stop') {
+      yield { done: true };
+      return;
+    }
+  }
+
+  yield { done: true };
+}
+
 module.exports = {
   ADAPTER_ID,
   endpointPath,
   buildHeaders,
   buildRequestBody,
   parseResponse,
+  parseStream,
   parseUsage,
 };
