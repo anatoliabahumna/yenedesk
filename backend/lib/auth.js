@@ -1,5 +1,6 @@
 const { hasSessionAuthConfigured, readSessionFromRequest } = require('./session');
 const { logger } = require('./logger');
+const db = require('../database');
 
 const API_KEY = String(process.env.API_KEY || '').trim();
 const IS_PRODUCTION = process.env.NODE_ENV === 'production';
@@ -8,7 +9,7 @@ const IS_PRODUCTION = process.env.NODE_ENV === 'production';
 // so these paths must be relative to the mount point.
 const SKIP_PATHS = ['/health', '/ready', '/integrations/telegram/webhook'];
 
-if (!API_KEY && !hasSessionAuthConfigured()) {
+if (!API_KEY && !hasSessionAuthConfigured(db)) {
   logger.warn('api auth is not configured');
 }
 
@@ -27,12 +28,12 @@ function authMiddleware(req, res, next) {
     return next();
   }
 
-  if (!IS_PRODUCTION && !API_KEY && !hasSessionAuthConfigured()) {
+  if (!IS_PRODUCTION && !API_KEY && !hasSessionAuthConfigured(db)) {
     req.auth = { type: 'development_bypass' };
     return next();
   }
 
-  if (!API_KEY && !hasSessionAuthConfigured()) {
+  if (!API_KEY && !hasSessionAuthConfigured(db)) {
     return res.status(503).json({
       error: 'API auth is not configured.',
     });

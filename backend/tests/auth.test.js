@@ -1,5 +1,6 @@
-const { describe, it, beforeEach, afterEach } = require('node:test');
+const { describe, it, afterEach } = require('node:test');
 const assert = require('node:assert/strict');
+const Database = require('better-sqlite3');
 
 describe('authMiddleware', () => {
   const originalApiKey = process.env.API_KEY;
@@ -95,5 +96,49 @@ describe('authMiddleware', () => {
     authMiddleware(req, res, next);
     assert.equal(wasNextCalled(), false);
     assert.equal(getStatus(), 401);
+  });
+});
+
+describe('admin credential storage', () => {
+  const originalSessionSecret = process.env.SESSION_SECRET;
+
+  afterEach(() => {
+    if (originalSessionSecret !== undefined) {
+      process.env.SESSION_SECRET = originalSessionSecret;
+    } else {
+      delete process.env.SESSION_SECRET;
+    }
+  });
+
+  function createCredentialsDb() {
+    const db = new Database(':memory:');
+    db.exec(`
+      CREATE TABLE app_settings (
+        key TEXT PRIMARY KEY,
+        value TEXT NOT NULL,
+        updated_at TEXT DEFAULT (datetime('now'))
+      )
+    `);
+    return db;
+  }
+
+  it('stores and verifies PBKDF2 admin credentials', () => {
+    process.env.SESSION_SECRET = 'test-session-secret';
+    const db = createCredentialsDb();
+    const { hasSessionAuthConfigured, storeAdminCredentials, verifyAdminPassword } = require('../lib/session');
+
+    try {
+      storeAdminCredentials('correct horse battery staple', db);
+      const row = db.prepare("SELECT value FROM app_settings WHERE key = 'admin_credentials'").get();
+      const credentials = JSON.parse(row.value);
+
+      assert.equal(hasSessionAuthConfigured(db), true);
+      assert.equal(credentials.iterations, 210000);
+      assert.notEqual(credentials.password_hash, 'correct horse battery staple');
+      assert.equal(verifyAdminPassword('correct horse battery staple', db), true);
+      assert.equal(verifyAdminPassword('wrong password', db), false);
+    } finally {
+      db.close();
+    }
   });
 });

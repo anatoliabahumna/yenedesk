@@ -4,12 +4,14 @@ const { validate } = require('../validators/middleware');
 const { loginSchema } = require('../validators/auth');
 const {
   clearSessionCookie,
-  getAdminPassword,
   hasSessionAuthConfigured,
   readSessionFromRequest,
-  safeCompare,
   setSessionCookie,
+  storeAdminCredentials,
+  verifyAdminPassword,
 } = require('../lib/session');
+const db = require('../database');
+const { logger } = require('../lib/logger');
 
 const router = express.Router();
 const IS_PRODUCTION = process.env.NODE_ENV === 'production';
@@ -24,7 +26,7 @@ const loginLimiter = rateLimit({
 
 router.get('/session', (req, res) => {
   const session = readSessionFromRequest(req);
-  const authConfigured = hasSessionAuthConfigured();
+  const authConfigured = hasSessionAuthConfigured(db);
 
   res.set('Cache-Control', 'no-store');
   return res.json({
@@ -35,7 +37,7 @@ router.get('/session', (req, res) => {
 });
 
 router.post('/login', loginLimiter, validate(loginSchema), (req, res) => {
-  if (!hasSessionAuthConfigured()) {
+  if (!hasSessionAuthConfigured(db)) {
     if (!IS_PRODUCTION) {
       return res.json({
         authenticated: true,
@@ -50,7 +52,7 @@ router.post('/login', loginLimiter, validate(loginSchema), (req, res) => {
   }
 
   const { password } = req.body;
-  if (!safeCompare(password, getAdminPassword())) {
+  if (!verifyAdminPassword(password, db, logger)) {
     return res.status(401).json({ error: 'Invalid password' });
   }
 
@@ -61,6 +63,24 @@ router.post('/login', loginLimiter, validate(loginSchema), (req, res) => {
     authenticated: true,
     expiresAt: new Date(payload.exp).toISOString(),
   });
+});
+
+router.post('/change-password', (req, res) => {
+  const session = readSessionFromRequest(req);
+  if (!session) return res.status(401).json({ error: 'Authentication required' });
+
+  const currentPassword = String(req.body?.currentPassword || '');
+  const newPassword = String(req.body?.newPassword || '');
+  if (!currentPassword || !newPassword) {
+    return res.status(400).json({ error: 'Current password and new password are required.' });
+  }
+
+  if (!verifyAdminPassword(currentPassword, db, logger)) {
+    return res.status(401).json({ error: 'Invalid password' });
+  }
+
+  storeAdminCredentials(newPassword, db);
+  return res.json({ ok: true });
 });
 
 router.post('/logout', (_req, res) => {

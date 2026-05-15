@@ -2,6 +2,11 @@ const crypto = require('crypto');
 
 const SESSION_COOKIE_NAME = 'yenedesk_session';
 const DEFAULT_SESSION_TTL_HOURS = 12;
+const ADMIN_CREDENTIALS_KEY = 'admin_credentials';
+const ADMIN_PASSWORD_ITERATIONS = 210000;
+const ADMIN_PASSWORD_KEYLEN = 64;
+const ADMIN_PASSWORD_DIGEST = 'sha512';
+let bootstrapLogged = false;
 
 function base64UrlEncode(value) {
   return Buffer.from(value)
@@ -31,8 +36,76 @@ function getSessionSecret() {
   return String(process.env.SESSION_SECRET || '').trim();
 }
 
-function getAdminPassword() {
+function getBootstrapAdminPassword() {
   return String(process.env.ADMIN_PASSWORD || '').trim();
+}
+
+function getDefaultDb() {
+  return require('../database');
+}
+
+function readAdminCredentials(db = getDefaultDb()) {
+  const row = db.prepare('SELECT value FROM app_settings WHERE key = ?').get(ADMIN_CREDENTIALS_KEY);
+  if (!row?.value) return null;
+
+  try {
+    const parsed = JSON.parse(row.value);
+    if (!parsed?.password_hash || !parsed?.salt || !parsed?.iterations) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+function hashAdminPassword(plaintext, options = {}) {
+  const salt = options.salt || crypto.randomBytes(32).toString('base64url');
+  const iterations = options.iterations || ADMIN_PASSWORD_ITERATIONS;
+  const passwordHash = crypto
+    .pbkdf2Sync(String(plaintext || ''), salt, iterations, ADMIN_PASSWORD_KEYLEN, ADMIN_PASSWORD_DIGEST)
+    .toString('base64url');
+
+  return {
+    username: 'admin',
+    password_hash: passwordHash,
+    salt,
+    iterations,
+    created_at: options.createdAt || new Date().toISOString(),
+    updated_at: options.updatedAt || new Date().toISOString(),
+  };
+}
+
+function storeAdminCredentials(plaintext, db = getDefaultDb()) {
+  const existing = readAdminCredentials(db);
+  const now = new Date().toISOString();
+  const credentials = hashAdminPassword(plaintext, {
+    createdAt: existing?.created_at || now,
+    updatedAt: now,
+  });
+
+  db.prepare(`
+    INSERT INTO app_settings (key, value, updated_at)
+    VALUES (?, ?, datetime('now'))
+    ON CONFLICT(key) DO UPDATE SET
+      value = excluded.value,
+      updated_at = excluded.updated_at
+  `).run(ADMIN_CREDENTIALS_KEY, JSON.stringify(credentials));
+
+  return credentials;
+}
+
+function ensureAdminCredentials(db = getDefaultDb(), logger) {
+  const existing = readAdminCredentials(db);
+  if (existing) return existing;
+
+  const bootstrapPassword = getBootstrapAdminPassword();
+  if (!bootstrapPassword) return null;
+
+  const credentials = storeAdminCredentials(bootstrapPassword, db);
+  if (logger && !bootstrapLogged) {
+    logger.info('admin password hash bootstrapped from ADMIN_PASSWORD');
+    bootstrapLogged = true;
+  }
+  return credentials;
 }
 
 function getSessionTtlMs() {
@@ -41,8 +114,26 @@ function getSessionTtlMs() {
   return Math.round(ttlHours * 60 * 60 * 1000);
 }
 
-function hasSessionAuthConfigured() {
-  return Boolean(getAdminPassword() && getSessionSecret());
+function hasSessionAuthConfigured(db = getDefaultDb()) {
+  if (!getSessionSecret()) return false;
+  return Boolean(readAdminCredentials(db) || getBootstrapAdminPassword());
+}
+
+function verifyAdminPassword(plaintext, db = getDefaultDb(), logger) {
+  const credentials = ensureAdminCredentials(db, logger);
+  if (!credentials) return false;
+
+  const candidate = crypto
+    .pbkdf2Sync(
+      String(plaintext || ''),
+      credentials.salt,
+      Number(credentials.iterations),
+      ADMIN_PASSWORD_KEYLEN,
+      ADMIN_PASSWORD_DIGEST,
+    )
+    .toString('base64url');
+
+  return safeCompare(candidate, credentials.password_hash);
 }
 
 function parseCookieHeader(header) {
@@ -140,16 +231,20 @@ function clearSessionCookie(res) {
 
 module.exports = {
   SESSION_COOKIE_NAME,
+  ADMIN_CREDENTIALS_KEY,
   clearSessionCookie,
   createSessionPayload,
   createSessionToken,
-  getAdminPassword,
+  ensureAdminCredentials,
   getSessionSecret,
   getSessionTtlMs,
   hasSessionAuthConfigured,
+  hashAdminPassword,
   parseCookieHeader,
   readSessionFromRequest,
   safeCompare,
   setSessionCookie,
+  storeAdminCredentials,
+  verifyAdminPassword,
   verifySessionToken,
 };

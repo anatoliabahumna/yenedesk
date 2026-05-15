@@ -306,6 +306,19 @@ const MIGRATIONS = [
       db.exec("INSERT INTO notes_fts(notes_fts) VALUES('rebuild')");
     },
   },
+  {
+    id: 10,
+    name: 'admin_credentials_setting',
+    up(db) {
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS app_settings (
+          key TEXT PRIMARY KEY,
+          value TEXT NOT NULL,
+          updated_at TEXT DEFAULT (datetime('now'))
+        )
+      `);
+    },
+  },
 ];
 
 function getUserVersion(db) {
