@@ -260,6 +260,36 @@ describe('route validation', () => {
     assertValidationDetail(response.body, 'body.type');
   });
 
+  it('clears nullable meal recipe fields individually', async () => {
+    const { request } = setupTestApp();
+    const nullableFields = [
+      'ingredients',
+      'steps',
+      'prep_minutes',
+      'servings',
+      'calories',
+    ];
+
+    for (const field of nullableFields) {
+      const created = await request.post('/api/meal/recipes', {
+        body: {
+          title: `Recipe ${field}`,
+          ingredients: 'Eggs',
+          steps: 'Cook',
+          prep_minutes: 10,
+          servings: 2,
+          calories: 300,
+        },
+      });
+      const updated = await request.patch(`/api/meal/recipes/${created.body.id}`, {
+        body: { [field]: null },
+      });
+
+      assert.equal(updated.status, 200);
+      assert.equal(updated.body[field], null);
+    }
+  });
+
   it('rejects invalid inbox payloads', async () => {
     const { request } = setupTestApp();
     const response = await request.patch('/api/inbox/123', {

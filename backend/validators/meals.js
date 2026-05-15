@@ -22,8 +22,8 @@ const updateRecipeSchema = z.object({
   }),
   body: z.object({
     title: z.string().trim().min(1).optional(),
-    ingredients: z.string().optional(),
-    steps: z.string().optional(),
+    ingredients: z.string().nullable().optional(),
+    steps: z.string().nullable().optional(),
     prep_minutes: recipeIntField.optional(),
     servings: recipeIntField.optional(),
     calories: recipeIntField.optional(),

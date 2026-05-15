@@ -36,24 +36,20 @@ router.post('/recipes', validate(createRecipeSchema), (req, res) => {
 
 router.patch('/recipes/:id', validate(updateRecipeSchema), (req, res) => {
   const { id } = req.params;
-  const { title, ingredients, steps, prep_minutes, servings, calories } = req.body;
-  const stmt = db.prepare(
-    `UPDATE meal_recipes SET
-      title = COALESCE(?, title),
-      ingredients = COALESCE(?, ingredients),
-      steps = COALESCE(?, steps),
-      prep_minutes = COALESCE(?, prep_minutes),
-      servings = COALESCE(?, servings),
-      calories = COALESCE(?, calories)
-    WHERE id = ? AND deleted_at IS NULL`,
-  );
-  const result = stmt.run(
-    title ?? null,
-    ingredients ?? null,
-    steps ?? null,
-    prep_minutes === undefined ? null : prep_minutes,
-    servings === undefined ? null : servings,
-    calories === undefined ? null : calories,
+  const fields = [];
+  const values = [];
+
+  for (const key of ['title', 'ingredients', 'steps', 'prep_minutes', 'servings', 'calories']) {
+    if (req.body[key] !== undefined) {
+      fields.push(`${key} = ?`);
+      values.push(req.body[key]);
+    }
+  }
+
+  const result = db.prepare(
+    `UPDATE meal_recipes SET ${fields.join(', ')} WHERE id = ? AND deleted_at IS NULL`,
+  ).run(
+    ...values,
     id,
   );
   if (result.changes === 0) {
