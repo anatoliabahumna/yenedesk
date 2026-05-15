@@ -50,6 +50,11 @@ function saveSettings(values) {
         throw new Error(`${key} must be provided via environment variables and cannot be persisted.`);
       }
 
+      if (value === null) {
+        deleteSetting.run(key);
+        continue;
+      }
+
       const normalizedValue = String(value || '').trim();
 
       if (normalizedValue) {

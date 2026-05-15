@@ -26,4 +26,18 @@ describe('settings-store', () => {
       /cannot be persisted/i,
     );
   });
+
+  it('preserves null settings through PUT and GET', async () => {
+    const { request } = setupTestApp();
+
+    const update = await request.put('/api/settings', {
+      body: { values: { 'backup.cloud_provider': null } },
+    });
+    const response = await request.get('/api/settings');
+
+    assert.equal(update.status, 200);
+    assert.equal(update.body.values['backup.cloud_provider'], null);
+    assert.equal(response.status, 200);
+    assert.equal(response.body.values['backup.cloud_provider'], null);
+  });
 });

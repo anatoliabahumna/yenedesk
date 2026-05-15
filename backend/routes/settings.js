@@ -61,7 +61,7 @@ router.put('/', validate(settingsSchema), (req, res) => {
     if (!schema) return res.status(400).json({ error: `Unknown setting: ${key}` });
     const parsed = schema.safeParse(value);
     if (!parsed.success) return res.status(400).json({ error: `Invalid setting: ${key}` });
-    next[key] = parsed.data === null ? '' : String(parsed.data);
+    next[key] = parsed.data === null ? null : String(parsed.data);
   }
 
   saveSettings(next);
