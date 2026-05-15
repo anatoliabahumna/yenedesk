@@ -8,10 +8,10 @@ BLOCKED     failed twice; see BLOCKED-<id>.md
 DEFERRED    intentionally not addressed; see §7 of IMPLEMENTATION_PLAN.md
 
 ## Last verification
-Timestamp: 2026-05-15T14:53:57Z
-Command:   npm -w @yenedesk/backend test -- --test-name-pattern="last_generated_at"; npm test; npm -w @yenedesk/backend run lint
-Result:    PASS for T-209 verification, full regression, and backend lint
-Tests:     backend 189/189, frontend 21/21, ops 16/16
+Timestamp: 2026-05-15T14:55:19Z
+Command:   npm -w @yenedesk/backend test -- --test-name-pattern="settings"; npm test; npm -w @yenedesk/backend run lint
+Result:    PASS for T-210 verification, full regression, and backend lint
+Tests:     backend 190/190, frontend 21/21, ops 16/16
 Audit:     0 critical/high for T-101 audit scope; moderate advisories deferred to T-1002
 
 ## Tasks
@@ -40,7 +40,7 @@ Audit:     0 critical/high for T-101 audit scope; moderate advisories deferred t
 - [x] T-207 DONE (commit 790c578) Task reorder safety (I-11)
 - [x] T-208 DONE (commit 51c6a13) Task parent cycle check (I-12)
 - [x] T-209 DONE (commit 385399b) Scheduler per-row counter (I-13)
-- [ ] T-210  TODO  Settings null preservation (I-15)
+- [x] T-210 DONE (commit 63447c6) Settings null preservation (I-15)
 
 ### Milestone 3 — Timezone
 - [ ] T-301  TODO  getUserTimezone helper (I-14)
