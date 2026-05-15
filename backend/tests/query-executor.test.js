@@ -37,6 +37,10 @@ function loadTestContext() {
     resolveDateRange,
     executeQuery,
     executeNotesSemantic,
+    findRecentTransaction,
+    findRecentTask,
+    findRecentWorkout,
+    findRecentMeal,
     queryTasks,
     queryNotes,
     queryFitness,
@@ -50,6 +54,10 @@ function loadTestContext() {
     resolveDateRange,
     executeQuery,
     executeNotesSemantic,
+    findRecentTransaction,
+    findRecentTask,
+    findRecentWorkout,
+    findRecentMeal,
     queryTasks,
     queryNotes,
     queryFitness,
@@ -630,6 +638,115 @@ test('queryMeals excludes plans linked to soft-deleted recipes', () => {
     const result = ctx.queryMeals({ period: 'all' });
     assert.equal(result.total, 1);
     assert.equal(result.plans[0].recipe_title, 'Visible recipe');
+  } finally {
+    ctx.teardown();
+  }
+});
+
+// ---------------------------------------------------------------------------
+// findRecent* helper tests
+// ---------------------------------------------------------------------------
+
+test('findRecentTask returns the newest matching active task', () => {
+  const ctx = loadTestContext();
+  try {
+    ctx.db
+      .prepare("INSERT INTO tasks (content, type, due_date, created_at, deleted_at) VALUES (?, ?, ?, ?, ?)")
+      .run('Send report draft', 'general', '2026-05-10', '2026-05-09T08:00:00.000Z', null);
+    const newest = ctx.db
+      .prepare("INSERT INTO tasks (content, type, due_date, created_at, deleted_at) VALUES (?, ?, ?, ?, ?)")
+      .run('Send report final', 'focus', '2026-05-14', '2026-05-12T08:00:00.000Z', null);
+    ctx.db
+      .prepare("INSERT INTO tasks (content, type, due_date, created_at, deleted_at) VALUES (?, ?, ?, ?, datetime('now'))")
+      .run('Send report deleted', 'focus', '2026-05-15', '2026-05-13T08:00:00.000Z');
+
+    const result = ctx.findRecentTask({
+      contains: 'REPORT',
+      withinDays: 7,
+      today: '2026-05-15',
+    });
+
+    assert.equal(result.id, newest.lastInsertRowid);
+    assert.match(result.summary, /Send report final/);
+    assert.equal(ctx.findRecentTask({ contains: 'missing' }), null);
+  } finally {
+    ctx.teardown();
+  }
+});
+
+test('findRecentTransaction returns the newest matching active transaction', () => {
+  const ctx = loadTestContext();
+  try {
+    const food = ctx.db.prepare("INSERT INTO finance_categories (name, kind) VALUES (?, ?)").run('Food', 'expense');
+    const travel = ctx.db.prepare("INSERT INTO finance_categories (name, kind) VALUES (?, ?)").run('Travel', 'expense');
+    ctx.db
+      .prepare("INSERT INTO finance_transactions (category_id, amount, date, note) VALUES (?, ?, ?, ?)")
+      .run(food.lastInsertRowid, 12, '2026-05-10', 'lunch');
+    const newest = ctx.db
+      .prepare("INSERT INTO finance_transactions (category_id, amount, date, note) VALUES (?, ?, ?, ?)")
+      .run(food.lastInsertRowid, 18.5, '2026-05-14', 'team lunch');
+    ctx.db
+      .prepare("INSERT INTO finance_transactions (category_id, amount, date, note, deleted_at) VALUES (?, ?, ?, ?, datetime('now'))")
+      .run(travel.lastInsertRowid, 90, '2026-05-15', 'lunch train');
+
+    const result = ctx.findRecentTransaction({
+      contains: 'lunch',
+      withinDays: 10,
+      today: '2026-05-15',
+    });
+
+    assert.equal(result.id, newest.lastInsertRowid);
+    assert.match(result.summary, /Food/);
+    assert.match(result.summary, /18\.5/);
+  } finally {
+    ctx.teardown();
+  }
+});
+
+test('findRecentWorkout returns the newest matching workout within the window', () => {
+  const ctx = loadTestContext();
+  try {
+    ctx.db
+      .prepare("INSERT INTO fitness_workouts (date, type, duration_minutes, note) VALUES (?, ?, ?, ?)")
+      .run('2026-05-01', 'Running', 20, 'trail intervals');
+    const newest = ctx.db
+      .prepare("INSERT INTO fitness_workouts (date, type, duration_minutes, note) VALUES (?, ?, ?, ?)")
+      .run('2026-05-14', 'Running', 35, 'trail tempo');
+
+    const result = ctx.findRecentWorkout({
+      contains: 'trail',
+      withinDays: 3,
+      today: '2026-05-15',
+    });
+
+    assert.equal(result.id, newest.lastInsertRowid);
+    assert.match(result.summary, /35 min/);
+    assert.equal(ctx.findRecentWorkout({ contains: 'trail', withinDays: 1, today: '2026-05-16' }), null);
+  } finally {
+    ctx.teardown();
+  }
+});
+
+test('findRecentMeal returns the newest matching plan and ignores deleted recipes', () => {
+  const ctx = loadTestContext();
+  try {
+    const visibleRecipe = ctx.db.prepare("INSERT INTO meal_recipes (title) VALUES (?)").run('Lentil Soup');
+    const deletedRecipe = ctx.db.prepare("INSERT INTO meal_recipes (title, deleted_at) VALUES (?, datetime('now'))").run('Deleted Soup');
+    const newest = ctx.db
+      .prepare("INSERT INTO meal_plans (date, type, recipe_id, note) VALUES (?, ?, ?, ?)")
+      .run('2026-05-14', 'lunch', visibleRecipe.lastInsertRowid, 'soup with bread');
+    ctx.db
+      .prepare("INSERT INTO meal_plans (date, type, recipe_id, note) VALUES (?, ?, ?, ?)")
+      .run('2026-05-15', 'dinner', deletedRecipe.lastInsertRowid, 'soup hidden');
+
+    const result = ctx.findRecentMeal({
+      contains: 'soup',
+      withinDays: 7,
+      today: '2026-05-15',
+    });
+
+    assert.equal(result.id, newest.lastInsertRowid);
+    assert.match(result.summary, /Lentil Soup/);
   } finally {
     ctx.teardown();
   }

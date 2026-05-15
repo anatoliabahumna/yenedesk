@@ -79,6 +79,13 @@ function tableExists(activeDb, name) {
   );
 }
 
+function columnExists(activeDb, tableName, columnName) {
+  return activeDb
+    .prepare(`PRAGMA table_info(${tableName})`)
+    .all()
+    .some((column) => column.name === columnName);
+}
+
 function isSemanticAvailable(activeDb = db) {
   if (typeof activeDb.isSemanticEnabled === 'function') {
     return activeDb.isSemanticEnabled();
@@ -116,6 +123,67 @@ async function embedSemanticQuery(query, options = {}) {
     requestId: options.requestId || `semantic-query:${Date.now()}`,
   });
   return result.embedding;
+}
+
+function normalizeContains(value) {
+  return String(value || '').trim().toLowerCase();
+}
+
+function normalizeWithinDays(value) {
+  if (value === null || value === undefined || value === '') return null;
+  const numeric = Number(value);
+  if (!Number.isFinite(numeric) || numeric <= 0) return null;
+  return Math.trunc(numeric);
+}
+
+function recentCutoffDate({ withinDays, today, tz }) {
+  const days = normalizeWithinDays(withinDays);
+  if (!days) return null;
+  return addDays(today || nowInTimezone(tz || 'UTC'), -days);
+}
+
+function appendContainsClause({ clauses, params, columns, contains }) {
+  const normalized = normalizeContains(contains);
+  if (!normalized) return;
+  clauses.push(`AND (${columns.map((column) => `LOWER(COALESCE(${column}, '')) LIKE ?`).join(' OR ')})`);
+  for (let i = 0; i < columns.length; i += 1) {
+    params.push(`%${normalized}%`);
+  }
+}
+
+function appendDateClause({ clauses, params, column, date, withinDays, today, tz }) {
+  const normalizedDate = String(date || '').trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(normalizedDate)) {
+    clauses.push(`AND DATE(${column}) = ?`);
+    params.push(normalizedDate);
+    return;
+  }
+
+  const cutoff = recentCutoffDate({ withinDays, today, tz });
+  if (cutoff) {
+    clauses.push(`AND DATE(${column}) >= ?`);
+    params.push(cutoff);
+  }
+}
+
+function taskSummary(row) {
+  return [row.content, row.type, row.due_date].filter(Boolean).join(' - ');
+}
+
+function transactionSummary(row) {
+  return [row.date, row.category_name, row.amount, row.note]
+    .filter((value) => value !== null && value !== undefined && value !== '')
+    .join(' - ');
+}
+
+function workoutSummary(row) {
+  return [row.date, row.type, row.duration_minutes ? `${row.duration_minutes} min` : '', row.note]
+    .filter(Boolean)
+    .join(' - ');
+}
+
+function mealSummary(row) {
+  return [row.date, row.type, row.recipe_title, row.note].filter(Boolean).join(' - ');
 }
 
 // ---------------------------------------------------------------------------
@@ -360,6 +428,143 @@ function queryMeals(payload = {}) {
 }
 
 // ---------------------------------------------------------------------------
+// Recent row resolvers for edit/delete tools
+// ---------------------------------------------------------------------------
+
+function findRecentTask({ contains, withinDays, date, today, tz } = {}) {
+  const clauses = ['AND deleted_at IS NULL'];
+  const params = [];
+  appendContainsClause({
+    clauses,
+    params,
+    columns: ['content'],
+    contains,
+  });
+  appendDateClause({
+    clauses,
+    params,
+    column: "COALESCE(NULLIF(due_date, ''), created_at)",
+    date,
+    withinDays,
+    today,
+    tz,
+  });
+
+  const row = db
+    .prepare(`
+      SELECT id, content, type, due_date
+      FROM tasks
+      WHERE 1=1 ${clauses.join(' ')}
+      ORDER BY DATE(COALESCE(NULLIF(due_date, ''), created_at)) DESC, id DESC
+      LIMIT 1
+    `)
+    .get(...params);
+
+  return row ? { id: row.id, summary: taskSummary(row) } : null;
+}
+
+function findRecentTransaction({ contains, withinDays, date, today, tz } = {}) {
+  const clauses = ['AND t.deleted_at IS NULL'];
+  const params = [];
+  appendContainsClause({
+    clauses,
+    params,
+    columns: ['t.note', 'c.name'],
+    contains,
+  });
+  appendDateClause({
+    clauses,
+    params,
+    column: 't.date',
+    date,
+    withinDays,
+    today,
+    tz,
+  });
+
+  const row = db
+    .prepare(`
+      SELECT t.id, t.amount, t.date, t.note, c.name AS category_name
+      FROM finance_transactions t
+      JOIN finance_categories c ON t.category_id = c.id
+      WHERE 1=1 ${clauses.join(' ')}
+      ORDER BY DATE(t.date) DESC, t.id DESC
+      LIMIT 1
+    `)
+    .get(...params);
+
+  return row ? { id: row.id, summary: transactionSummary(row) } : null;
+}
+
+function findRecentWorkout({ contains, withinDays, date, today, tz } = {}) {
+  const clauses = [];
+  const params = [];
+  appendContainsClause({
+    clauses,
+    params,
+    columns: ['type', 'note'],
+    contains,
+  });
+  appendDateClause({
+    clauses,
+    params,
+    column: 'date',
+    date,
+    withinDays,
+    today,
+    tz,
+  });
+
+  const row = db
+    .prepare(`
+      SELECT id, date, type, duration_minutes, note
+      FROM fitness_workouts
+      WHERE 1=1 ${clauses.join(' ')}
+      ORDER BY DATE(date) DESC, id DESC
+      LIMIT 1
+    `)
+    .get(...params);
+
+  return row ? { id: row.id, summary: workoutSummary(row) } : null;
+}
+
+function findRecentMeal({ contains, withinDays, date, today, tz } = {}) {
+  const clauses = ['AND (mr.id IS NULL OR mr.deleted_at IS NULL)'];
+  const params = [];
+  if (columnExists(db, 'meal_plans', 'deleted_at')) {
+    clauses.push('AND mp.deleted_at IS NULL');
+  }
+  appendContainsClause({
+    clauses,
+    params,
+    columns: ['mp.type', 'mp.note', 'mr.title'],
+    contains,
+  });
+  appendDateClause({
+    clauses,
+    params,
+    column: 'mp.date',
+    date,
+    withinDays,
+    today,
+    tz,
+  });
+
+  const row = db
+    .prepare(`
+      SELECT mp.id, mp.date, mp.type, mp.note, mr.title AS recipe_title
+      FROM meal_plans mp
+      LEFT JOIN meal_recipes mr ON mp.recipe_id = mr.id
+      WHERE 1=1 ${clauses.join(' ')}
+      ORDER BY DATE(mp.date) DESC, mp.id DESC
+      LIMIT 1
+    `)
+    .get(...params);
+
+  return row ? { id: row.id, summary: mealSummary(row) } : null;
+}
+
+// ---------------------------------------------------------------------------
 // Dispatcher
 // ---------------------------------------------------------------------------
 
@@ -384,6 +589,10 @@ module.exports = {
   resolveDateRange,
   executeQuery,
   executeNotesSemantic,
+  findRecentTransaction,
+  findRecentTask,
+  findRecentWorkout,
+  findRecentMeal,
   queryTasks,
   queryNotes,
   queryFitness,
