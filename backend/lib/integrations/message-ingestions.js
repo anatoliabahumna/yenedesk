@@ -198,6 +198,43 @@ function replaceDraftActions(id, draftActions) {
 // Finance helper: find or create a category by name (case-insensitive)
 // ---------------------------------------------------------------------------
 
+const CATEGORY_SYNONYMS = Object.freeze({
+  food: ['groceries'],
+  groceries: ['food'],
+  transit: ['transport'],
+  transport: ['transit'],
+});
+
+function categorySearchTerms(name) {
+  const normalized = String(name || '').trim().toLowerCase();
+  if (!normalized) return [];
+  return [...new Set([normalized, ...(CATEGORY_SYNONYMS[normalized] || [])])];
+}
+
+function findRecentCategoryByHint(name, kind) {
+  const terms = categorySearchTerms(name);
+  if (!terms.length) return null;
+
+  const matches = new Map();
+  const stmt = db.prepare(`
+    SELECT id, name
+    FROM finance_categories
+    WHERE kind = ?
+      AND created_at >= datetime('now', '-30 days')
+      AND LOWER(name) LIKE ?
+    ORDER BY created_at DESC, id DESC
+    LIMIT 2
+  `);
+
+  for (const term of terms) {
+    for (const row of stmt.all(kind, `%${term}%`)) {
+      matches.set(row.id, row);
+    }
+  }
+
+  return matches.size === 1 ? [...matches.values()][0] : null;
+}
+
 function findOrCreateCategory(name, kind) {
   const fallbackName = kind === 'income' ? 'Income' : 'General';
   const normalizedName = String(name || fallbackName).trim() || fallbackName;
@@ -206,6 +243,9 @@ function findOrCreateCategory(name, kind) {
     .get(normalizedName, kind);
 
   if (existing) return existing.id;
+
+  const recentMatch = findRecentCategoryByHint(normalizedName, kind);
+  if (recentMatch) return recentMatch.id;
 
   const result = db
     .prepare('INSERT INTO finance_categories (name, kind) VALUES (?, ?)')

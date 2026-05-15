@@ -959,6 +959,42 @@ describe('inbox workflows', () => {
     assert.equal(note.content, 'Policy 8842');
   });
 
+  it('reuses recent synonym finance categories during expense ingestion', async () => {
+    const { request, db } = setupTestApp();
+    const { createIngestion } = require('../lib/integrations/message-ingestions');
+
+    const first = createIngestion({
+      provider: 'telegram',
+      providerUserId: '123',
+      providerChatId: '555',
+      providerMessageId: '1006-food',
+      rawText: 'Lunch',
+      draftActions: [
+        { kind: 'expense', amount: 12, date: '2026-05-14', category_name: 'Food', category_kind: 'expense' },
+      ],
+    });
+    const second = createIngestion({
+      provider: 'telegram',
+      providerUserId: '123',
+      providerChatId: '555',
+      providerMessageId: '1007-groceries',
+      rawText: 'Groceries',
+      draftActions: [
+        { kind: 'expense', amount: 25, date: '2026-05-15', category_name: 'Groceries', category_kind: 'expense' },
+      ],
+    });
+
+    assert.equal((await request.post(`/api/inbox/${first.id}/confirm`)).status, 200);
+    assert.equal((await request.post(`/api/inbox/${second.id}/confirm`)).status, 200);
+
+    const categories = db.prepare('SELECT id, name FROM finance_categories ORDER BY id').all();
+    const transactions = db.prepare('SELECT category_id FROM finance_transactions ORDER BY id').all();
+
+    assert.equal(categories.length, 1);
+    assert.equal(categories[0].name, 'Food');
+    assert.deepEqual(transactions.map((row) => row.category_id), [categories[0].id, categories[0].id]);
+  });
+
   it('applies edit and delete draft actions to the target rows only', async () => {
     const { request, db } = setupTestApp();
     const { createIngestion } = require('../lib/integrations/message-ingestions');
