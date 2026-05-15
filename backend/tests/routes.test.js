@@ -155,6 +155,49 @@ describe('route validation', () => {
     assertValidationMessage(kindResponse.body, 'body.kind', 'Category kind cannot be null');
   });
 
+  it('clears finance transaction notes with null', async () => {
+    const { request } = setupTestApp();
+    const category = await request.post('/api/finance/categories', {
+      body: { name: 'Restaurants', kind: 'expense' },
+    });
+    const created = await request.post('/api/finance/transactions', {
+      body: {
+        category_id: category.body.id,
+        amount: 45,
+        date: '2026-03-30',
+        note: 'Dinner',
+      },
+    });
+    const updated = await request.patch(`/api/finance/transactions/${created.body.id}`, {
+      body: { note: null },
+    });
+
+    assert.equal(updated.status, 200);
+    assert.equal(updated.body.note, null);
+  });
+
+  it('leaves finance transaction notes unchanged when updating amount only', async () => {
+    const { request } = setupTestApp();
+    const category = await request.post('/api/finance/categories', {
+      body: { name: 'Utilities', kind: 'expense' },
+    });
+    const created = await request.post('/api/finance/transactions', {
+      body: {
+        category_id: category.body.id,
+        amount: 120,
+        date: '2026-03-30',
+        note: 'Electricity',
+      },
+    });
+    const updated = await request.patch(`/api/finance/transactions/${created.body.id}`, {
+      body: { amount: 200 },
+    });
+
+    assert.equal(updated.status, 200);
+    assert.equal(updated.body.amount, 200);
+    assert.equal(updated.body.note, 'Electricity');
+  });
+
   it('rejects finance import commit file_id traversal payloads', async () => {
     const { request } = setupTestApp();
     const response = await request.post('/api/finance/import/commit', {

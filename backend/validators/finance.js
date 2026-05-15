@@ -51,7 +51,7 @@ const updateTransactionSchema = z.object({
     category_id: z.number().int().positive().optional(),
     amount: z.number().positive('Amount must be greater than 0').optional(),
     date: dateSchema.optional(),
-    note: z.string().optional(),
+    note: z.string().nullable().optional(),
   }).refine((data) => Object.keys(data).length > 0, {
     message: 'At least one field must be provided',
   }),
