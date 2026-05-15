@@ -9,7 +9,7 @@ const {
 const {
   answerWorkspaceQueryWithFireworks,
   parseMessageWithFireworks,
-} = require('./fireworks');
+} = require('./ai-workspace');
 const { executeQuery } = require('./query-executor');
 const {
   formatNaturalQueryFallback,

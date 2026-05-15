@@ -5,7 +5,7 @@ const { getSavedSetting, getUserTimezone, saveSettings } = require('../lib/setti
 const {
   answerWorkspaceQueryWithFireworks,
   parseMessageWithFireworks,
-} = require('../lib/integrations/fireworks');
+} = require('../lib/integrations/ai-workspace');
 const { executeQuery } = require('../lib/integrations/query-executor');
 const { formatNaturalQueryFallback } = require('../lib/integrations/response-formatter');
 const { normalizeQueryPayloadForMessage } = require('../lib/integrations/telegram-service');

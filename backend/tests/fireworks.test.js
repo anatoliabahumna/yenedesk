@@ -13,7 +13,7 @@ const {
   taskPayloadSchema,
   queryPayloadSchema,
   buildSystemPrompt,
-} = require('../lib/integrations/fireworks');
+} = require('../lib/integrations/ai-workspace');
 
 // ---------------------------------------------------------------------------
 // Existing tests: normalizeParsedItems

@@ -3,7 +3,7 @@
 // These tests use a stub `fetch` to verify each adapter:
 //   1. Sends the right URL, headers, and body shape for its provider
 //   2. Parses provider-specific responses into the neutral
-//      { content, toolCalls } shape that lib/integrations/fireworks.js expects
+//      { content, toolCalls } shape that lib/integrations/ai-workspace.js expects
 //
 // If you add a new provider, add a stanza here.
 
@@ -219,7 +219,7 @@ test('client: surfaces non-2xx as Error with status', async () => {
 // flow through the adapter and assert none of those keywords leak through.
 
 test('gemini: sanitizes the real tool definitions to Gemini-accepted subset', () => {
-  const { ALL_TOOLS } = require('../lib/integrations/fireworks');
+  const { ALL_TOOLS } = require('../lib/integrations/ai-workspace');
   const body = gemini.buildRequestBody({
     model: 'm',
     system: 'sys',
