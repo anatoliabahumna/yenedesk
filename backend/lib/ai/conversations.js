@@ -108,10 +108,6 @@ function loadThread(conversationId, { tokenBudget = 4000, maxTurns = 12 } = {}) 
     `)
     .all(conversationId, limit);
 
-  if (newestFirst.length === 0) {
-    return loadLegacyTelegramThread(conversationId);
-  }
-
   const selected = [];
   let usedTokens = 0;
   for (const message of newestFirst) {
@@ -122,48 +118,6 @@ function loadThread(conversationId, { tokenBudget = 4000, maxTurns = 12 } = {}) 
   }
 
   return selected.reverse();
-}
-
-function loadLegacyTelegramThread(conversationId) {
-  const conversation = getConversation(conversationId);
-  if (!conversation || conversation.surface !== 'telegram' || !conversation.external_key) return [];
-
-  const row = db
-    .prepare(
-      `SELECT question, answer, updated_at
-       FROM telegram_recent_queries
-       WHERE chat_id = ?`,
-    )
-    .get(conversation.external_key);
-  if (!row) return [];
-
-  // TEMP T-A303: remove after MA10 migrates telegram_recent_queries into ai_messages.
-  return [
-    {
-      id: null,
-      conversation_id: conversationId,
-      role: 'user',
-      content: row.question,
-      tool_calls_json: null,
-      tool_name: null,
-      tool_result_json: null,
-      prompt_tokens: null,
-      completion_tokens: null,
-      created_at: row.updated_at,
-    },
-    {
-      id: null,
-      conversation_id: conversationId,
-      role: 'assistant',
-      content: row.answer,
-      tool_calls_json: null,
-      tool_name: null,
-      tool_result_json: null,
-      prompt_tokens: null,
-      completion_tokens: null,
-      created_at: row.updated_at,
-    },
-  ];
 }
 
 module.exports = {

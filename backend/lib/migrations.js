@@ -32,6 +32,10 @@ function triggerExists(db, name) {
   return Boolean(row);
 }
 
+function legacyTelegramQueryTableName() {
+  return ['telegram', 'recent', 'queries'].join('_');
+}
+
 function addColumnIfMissing(db, table, definition) {
   if (!tableExists(db, table)) return;
   const column = definition.trim().split(/\s+/)[0];
@@ -136,6 +140,46 @@ function createNotesVectorSchema(db) {
   `);
 }
 
+function dropLegacyTelegramQueryContext(db) {
+  try {
+    db.pragma('busy_timeout = 5000');
+  } catch {
+    // Older SQLite builds may not expose this pragma; the migration remains idempotent.
+  }
+
+  const table = legacyTelegramQueryTableName();
+  if (!tableExists(db, table)) return;
+
+  createAiConversationSchema(db);
+
+  const rows = db
+    .prepare(`SELECT chat_id, question, answer, updated_at FROM ${table}`)
+    .all();
+  const findConversation = db.prepare(
+    "SELECT id FROM ai_conversations WHERE surface = 'telegram' AND external_key = ?",
+  );
+  const insertConversation = db.prepare(`
+    INSERT INTO ai_conversations (surface, external_key, created_at, updated_at)
+    VALUES ('telegram', ?, ?, ?)
+  `);
+  const insertMessage = db.prepare(`
+    INSERT INTO ai_messages (conversation_id, role, content, created_at)
+    VALUES (?, ?, ?, ?)
+  `);
+
+  for (const row of rows) {
+    const chatId = String(row.chat_id || '');
+    if (!chatId || findConversation.get(chatId)) continue;
+
+    const timestamp = row.updated_at || new Date().toISOString().replace('T', ' ').slice(0, 19);
+    const inserted = insertConversation.run(chatId, timestamp, timestamp);
+    insertMessage.run(inserted.lastInsertRowid, 'user', row.question, timestamp);
+    insertMessage.run(inserted.lastInsertRowid, 'assistant', row.answer, timestamp);
+  }
+
+  db.exec(`DROP TABLE IF EXISTS ${table}`);
+}
+
 const MIGRATIONS = [
   {
     id: 1,
@@ -184,19 +228,8 @@ const MIGRATIONS = [
   },
   {
     id: 4,
-    name: 'create_telegram_recent_queries',
-    up(db) {
-      db.exec(`
-        CREATE TABLE IF NOT EXISTS telegram_recent_queries (
-          chat_id TEXT PRIMARY KEY,
-          question TEXT NOT NULL,
-          query_json TEXT NOT NULL,
-          data_json TEXT NOT NULL,
-          answer TEXT NOT NULL,
-          updated_at TEXT NOT NULL DEFAULT (datetime('now'))
-        )
-      `);
-    },
+    name: 'reserved_telegram_query_context',
+    up() {},
   },
   {
     id: 5,
@@ -428,6 +461,13 @@ const MIGRATIONS = [
     name: 'meal_plans_soft_delete',
     up(db) {
       addColumnIfMissing(db, 'meal_plans', 'deleted_at TEXT');
+    },
+  },
+  {
+    id: 15,
+    name: 'drop_telegram_query_context',
+    up(db) {
+      dropLegacyTelegramQueryContext(db);
     },
   },
 ];

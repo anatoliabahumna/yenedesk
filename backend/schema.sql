@@ -104,16 +104,6 @@ CREATE TABLE IF NOT EXISTS tasks (
   deleted_at TEXT
 );
 
--- Telegram recent-query context (persisted for follow-up questions)
-CREATE TABLE IF NOT EXISTS telegram_recent_queries (
-  chat_id TEXT PRIMARY KEY,
-  question TEXT NOT NULL,
-  query_json TEXT NOT NULL,
-  data_json TEXT NOT NULL,
-  answer TEXT NOT NULL,
-  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
-);
-
 -- Message ingestions table for AI/bot preview and confirmation flows
 CREATE TABLE IF NOT EXISTS message_ingestions (
   id INTEGER PRIMARY KEY AUTOINCREMENT,

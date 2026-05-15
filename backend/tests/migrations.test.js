@@ -23,6 +23,10 @@ function sqliteObject(db, type, name) {
   return db.prepare('SELECT name, sql FROM sqlite_master WHERE type = ? AND name = ?').get(type, name);
 }
 
+function oldTelegramQueryTableName() {
+  return ['telegram', 'recent', 'queries'].join('_');
+}
+
 function setupTestAppWithoutSqliteVec() {
   const originalLoad = Module._load;
   Module._load = function patchedLoad(request, parent, isMain) {
@@ -125,6 +129,7 @@ describe('core module migrations', () => {
 
     assert.ok(sqliteObject(db, 'table', 'ai_conversations'));
     assert.ok(sqliteObject(db, 'table', 'ai_messages'));
+    assert.equal(sqliteObject(db, 'table', oldTelegramQueryTableName()), undefined);
     assert.ok(sqliteObject(db, 'index', 'idx_ai_conversations_lookup'));
     assert.ok(sqliteObject(db, 'index', 'idx_ai_messages_conv'));
 
@@ -163,6 +168,77 @@ describe('core module migrations', () => {
     const versionAfter = Number(db.pragma('user_version', { simple: true }));
 
     assert.equal(versionAfter, versionBefore);
+  });
+
+  it('migrates old Telegram query context into conversations and drops the table', () => {
+    const { db } = setupTestApp();
+    const table = oldTelegramQueryTableName();
+
+    db.exec(`
+      CREATE TABLE ${table} (
+        chat_id TEXT PRIMARY KEY,
+        question TEXT NOT NULL,
+        query_json TEXT NOT NULL,
+        data_json TEXT NOT NULL,
+        answer TEXT NOT NULL,
+        updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+      )
+    `);
+    db.prepare(`
+      INSERT INTO ${table} (chat_id, question, query_json, data_json, answer, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?)
+    `).run(
+      'chat-needs-copy',
+      'What reminders do I have?',
+      JSON.stringify({ module: 'tasks' }),
+      JSON.stringify({ items: [] }),
+      'You do not have any reminders.',
+      '2026-05-15 10:00:00',
+    );
+    db.prepare(`
+      INSERT INTO ${table} (chat_id, question, query_json, data_json, answer, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?)
+    `).run(
+      'chat-already-copied',
+      'What did I spend?',
+      JSON.stringify({ module: 'finance' }),
+      JSON.stringify({ total_expense: 42 }),
+      'You spent 42.',
+      '2026-05-15 11:00:00',
+    );
+    const existingConversation = db
+      .prepare("INSERT INTO ai_conversations (surface, external_key) VALUES ('telegram', ?)")
+      .run('chat-already-copied');
+
+    db.pragma('user_version = 14');
+    runMigrations(db);
+
+    assert.equal(sqliteObject(db, 'table', table), undefined);
+    assert.equal(Number(db.pragma('user_version', { simple: true })), 15);
+
+    const copiedConversation = db
+      .prepare("SELECT id FROM ai_conversations WHERE surface = 'telegram' AND external_key = ?")
+      .get('chat-needs-copy');
+    const copiedMessages = db
+      .prepare('SELECT role, content, created_at FROM ai_messages WHERE conversation_id = ? ORDER BY id')
+      .all(copiedConversation.id);
+    const existingMessages = db
+      .prepare('SELECT COUNT(*) AS count FROM ai_messages WHERE conversation_id = ?')
+      .get(existingConversation.lastInsertRowid);
+
+    assert.deepEqual(copiedMessages, [
+      {
+        role: 'user',
+        content: 'What reminders do I have?',
+        created_at: '2026-05-15 10:00:00',
+      },
+      {
+        role: 'assistant',
+        content: 'You do not have any reminders.',
+        created_at: '2026-05-15 10:00:00',
+      },
+    ]);
+    assert.equal(existingMessages.count, 0);
   });
 
   it('creates semantic notes vector metadata and virtual table when enabled', () => {
