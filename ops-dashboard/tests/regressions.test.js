@@ -79,6 +79,22 @@ test('requireMutations rejects wrong confirmation after valid CSRF', async () =>
   })
 })
 
+test('auth status public config does not expose action confirmation', async () => {
+  const dataDir = await fs.mkdtemp(path.join(os.tmpdir(), 'public-config-'))
+  const app = createApp({
+    repoRoot: process.cwd(),
+    dataDir,
+    actionConfirmation: 'SECRET_CONFIRMATION_PHRASE',
+  })
+
+  await withServer(app, async (baseUrl) => {
+    const result = await request(baseUrl, '/admin-api/auth/status')
+
+    assert.equal(result.response.status, 200)
+    assert.equal(result.body.config.actionConfirmation, undefined)
+  })
+})
+
 test('audit validator reports a tampered middle line', async () => {
   const dataDir = await fs.mkdtemp(path.join(os.tmpdir(), 'audit-regression-'))
   const sessionSecret = 'audit-secret-with-more-than-32-characters'

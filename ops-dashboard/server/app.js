@@ -51,7 +51,6 @@ function publicConfig(config) {
     frontendUrl: config.frontendUrl,
     apiKeyConfigured: Boolean(config.apiKey),
     mutationsEnabled: config.enableMutations,
-    actionConfirmation: config.actionConfirmation,
     dataDir: config.dataDir,
     repoRoot: config.repoRoot,
     releaseStateDir: config.releaseStateDir,
