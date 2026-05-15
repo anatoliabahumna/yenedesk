@@ -1,7 +1,9 @@
 import { renderHook, waitFor } from '@testing-library/react'
+import { QueryClientProvider } from '@tanstack/react-query'
 import { act } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import { useFinanceData } from './useFinanceData'
+import { createQueryClient } from '@/lib/query'
 import { mockJsonResponse } from '@/test/http'
 
 function createToastMock() {
@@ -9,6 +11,14 @@ function createToastMock() {
     success: vi.fn(),
     error: vi.fn(),
     warning: vi.fn(),
+  }
+}
+
+function createWrapper() {
+  const queryClient = createQueryClient()
+
+  return function Wrapper({ children }) {
+    return <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
   }
 }
 
@@ -26,7 +36,7 @@ describe('useFinanceData', () => {
       ]))
       .mockImplementationOnce(() => mockJsonResponse([]))
 
-    const { result } = renderHook(() => useFinanceData(toast))
+    const { result } = renderHook(() => useFinanceData(toast), { wrapper: createWrapper() })
 
     await waitFor(() => expect(result.current.isLoading).toBe(false))
     expect(result.current.categories).toHaveLength(1)
@@ -47,7 +57,7 @@ describe('useFinanceData', () => {
       .mockImplementationOnce(() => mockJsonResponse([]))
       .mockImplementationOnce(() => mockJsonResponse({ error: 'A record with that value already exists' }, { status: 409 }))
 
-    const { result } = renderHook(() => useFinanceData(toast))
+    const { result } = renderHook(() => useFinanceData(toast), { wrapper: createWrapper() })
 
     await waitFor(() => expect(result.current.isLoading).toBe(false))
     expect(result.current.categories).toEqual([{ id: 1, name: 'Rent', kind: 'expense' }])
