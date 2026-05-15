@@ -2,7 +2,7 @@
 
 YeneDesk Native is a SwiftUI daily command-center companion for the local YeneDesk backend. It brings tasks, notes, inbox captures, finance logs, workouts, recipes, meal planning, weekly review, weather context, integrations, settings, and offline cached snapshots into one native iOS experience.
 
-This build is intentionally a local-development companion. It opens against the configured backend server and does not include account, login, logout, browser-session, or app-authentication flows.
+This app is dev-only against a YeneDesk backend running without admin/API auth (e.g. localhost dev). It does not implement login. Do not point it at a production backend that requires authentication.
 
 ## What changed in this implementation
 
