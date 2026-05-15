@@ -8,10 +8,10 @@ BLOCKED     failed twice; see BLOCKED-<id>.md
 DEFERRED    intentionally not addressed; see §7 of IMPLEMENTATION_PLAN.md
 
 ## Last verification
-Timestamp: 2026-05-15T15:28:45Z
-Command:   npm -w @yenedesk/frontend test -- src/hooks/useReviewData.test.jsx; npm -w @yenedesk/frontend run lint; npm test
-Result:    PASS for T-503 verification, full regression, and frontend lint
-Tests:     backend 196/196, frontend 23/23, ops 16/16
+Timestamp: 2026-05-15T15:31:00Z
+Command:   npm -w @yenedesk/frontend test -- src/hooks/useInboxData.test.jsx; npm test; npm -w @yenedesk/frontend run lint
+Result:    PASS for T-504 verification, full regression, and frontend lint
+Tests:     backend 196/196, frontend 25/25, ops 16/16
 Audit:     0 critical/high for T-101 audit scope; moderate advisories deferred to T-1002
 
 ## Tasks
@@ -57,7 +57,7 @@ Audit:     0 critical/high for T-101 audit scope; moderate advisories deferred t
 - [x] T-501 DONE (commit 50aa21d) useFinanceData (I-24)
 - [ ] T-502  BLOCKED  useMealsData (I-24) — see BLOCKED-T-502.md
 - [x] T-503 DONE (commit b893519) useReviewData (I-24)
-- [ ] T-504  TODO  useInboxData (I-24)
+- [x] T-504 DONE (commit b37e897) useInboxData (I-24)
 - [ ] T-505  TODO  Audit remaining ad-hoc fetches (I-24)
 
 ### Milestone 6 — Auth + CSRF
