@@ -8,10 +8,10 @@ BLOCKED     failed twice; see BLOCKED-<id>.md
 DEFERRED    intentionally not addressed; see §7 of IMPLEMENTATION_PLAN.md
 
 ## Last verification
-Timestamp: 2026-05-15T14:58:56Z
-Command:   npm -w @yenedesk/backend test -- --test-name-pattern=getUserTimezone; npm test; npm -w @yenedesk/backend run lint
-Result:    PASS for T-301 verification, full regression, and backend lint
-Tests:     backend 193/193, frontend 21/21, ops 16/16
+Timestamp: 2026-05-15T15:02:09Z
+Command:   npm -w @yenedesk/backend test -- --test-name-pattern="saved user timezone"; npm test; npm -w @yenedesk/backend run lint
+Result:    PASS for T-302 verification, full regression, and backend lint
+Tests:     backend 194/194, frontend 21/21, ops 16/16
 Audit:     0 critical/high for T-101 audit scope; moderate advisories deferred to T-1002
 
 ## Tasks
@@ -44,7 +44,7 @@ Audit:     0 critical/high for T-101 audit scope; moderate advisories deferred t
 
 ### Milestone 3 — Timezone
 - [x] T-301 DONE (commit feb674f) getUserTimezone helper (I-14)
-- [ ] T-302  TODO  query-executor uses user TZ (I-14)
+- [x] T-302 DONE (commit 569c34e) query-executor uses user TZ (I-14)
 - [ ] T-303  TODO  Dashboard uses user TZ (I-14)
 - [ ] T-304  TODO  Frontend drops local dates (I-14)
 
