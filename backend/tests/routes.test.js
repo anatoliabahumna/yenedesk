@@ -177,6 +177,44 @@ function parseSseEvents(text) {
     });
 }
 
+function insertAiCall(db, overrides = {}) {
+  const call = {
+    request_id: 'req-test',
+    surface: 'web',
+    call_purpose: 'parse',
+    provider: 'anthropic',
+    adapter: 'anthropic',
+    model: 'claude-test',
+    prompt_tokens: 10,
+    completion_tokens: 5,
+    cache_read_tokens: 0,
+    cache_write_tokens: 0,
+    cost_usd: 0.001,
+    duration_ms: 123,
+    status_code: 200,
+    retry_count: 0,
+    finish_reason: 'tool_use',
+    tool_calls_count: 1,
+    error_message: null,
+    created_at: '2026-05-15 12:00:00',
+    ...overrides,
+  };
+
+  db.prepare(
+    `INSERT INTO ai_calls (
+       request_id, surface, call_purpose, provider, adapter, model,
+       prompt_tokens, completion_tokens, cache_read_tokens, cache_write_tokens,
+       cost_usd, duration_ms, status_code, retry_count, finish_reason,
+       tool_calls_count, error_message, created_at
+     ) VALUES (
+       @request_id, @surface, @call_purpose, @provider, @adapter, @model,
+       @prompt_tokens, @completion_tokens, @cache_read_tokens, @cache_write_tokens,
+       @cost_usd, @duration_ms, @status_code, @retry_count, @finish_reason,
+       @tool_calls_count, @error_message, @created_at
+     )`,
+  ).run(call);
+}
+
 describe('route validation', () => {
   it('rejects invalid notes payloads with structured details', async () => {
     const { request } = setupTestApp();
@@ -890,6 +928,96 @@ describe('dashboard configuration', () => {
         reply: 'You have one open task.',
       },
     });
+  });
+});
+
+describe('ai calls observability route', () => {
+  it('lists recent calls newest-first and filters by date, purpose, and provider', async () => {
+    const { request, db } = setupTestApp();
+
+    insertAiCall(db, {
+      request_id: 'old-parse',
+      call_purpose: 'parse',
+      provider: 'anthropic',
+      created_at: '2026-05-14 09:00:00',
+    });
+    insertAiCall(db, {
+      request_id: 'new-parse',
+      call_purpose: 'parse',
+      provider: 'anthropic',
+      prompt_tokens: 20,
+      completion_tokens: 7,
+      cost_usd: 0.002,
+      created_at: '2026-05-15 10:00:00',
+    });
+    insertAiCall(db, {
+      request_id: 'new-answer',
+      call_purpose: 'answer',
+      provider: 'openai',
+      adapter: 'openai-compatible',
+      model: 'gpt-test',
+      tool_calls_count: 0,
+      finish_reason: 'stop',
+      created_at: '2026-05-15 11:00:00',
+    });
+
+    const newest = await request.get('/api/ai/calls?limit=2');
+    const filtered = await request.get(
+      '/api/ai/calls?since=2026-05-15T00:00:00.000Z&until=2026-05-15T23:59:59.000Z&purpose=parse&provider=anthropic&limit=10',
+    );
+
+    assert.equal(newest.status, 200);
+    assert.deepEqual(newest.body.calls.map((call) => call.requestId), ['new-answer', 'new-parse']);
+    assert.equal(newest.body.calls[0].purpose, 'answer');
+    assert.equal(newest.body.calls[0].toolCallsCount, 0);
+    assert.equal(newest.body.calls[0].createdAt, '2026-05-15 11:00:00');
+
+    assert.equal(filtered.status, 200);
+    assert.equal(filtered.body.calls.length, 1);
+    assert.deepEqual(filtered.body.calls[0], {
+      id: filtered.body.calls[0].id,
+      requestId: 'new-parse',
+      surface: 'web',
+      purpose: 'parse',
+      provider: 'anthropic',
+      adapter: 'anthropic',
+      model: 'claude-test',
+      promptTokens: 20,
+      completionTokens: 7,
+      cacheReadTokens: 0,
+      cacheWriteTokens: 0,
+      costUsd: 0.002,
+      durationMs: 123,
+      statusCode: 200,
+      retryCount: 0,
+      finishReason: 'tool_use',
+      toolCallsCount: 1,
+      errorMessage: null,
+      createdAt: '2026-05-15 10:00:00',
+    });
+  });
+
+  it('validates limits and remains behind API auth', async () => {
+    const { request } = setupTestApp({
+      env: {
+        NODE_ENV: 'production',
+        API_KEY: 'test-api-key',
+      },
+    });
+
+    const unauthorized = await request.get('/api/ai/calls');
+    const invalid = await request.get('/api/ai/calls?limit=501', {
+      headers: { Authorization: 'Bearer test-api-key' },
+    });
+    const authorized = await request.get('/api/ai/calls', {
+      headers: { Authorization: 'Bearer test-api-key' },
+    });
+
+    assert.equal(unauthorized.status, 401);
+    assert.equal(invalid.status, 400);
+    assertValidationDetail(invalid.body, 'query.limit');
+    assert.equal(authorized.status, 200);
+    assert.deepEqual(authorized.body, { calls: [] });
   });
 });
 

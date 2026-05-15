@@ -1,5 +1,6 @@
 const express = require('express');
 const rateLimit = require('express-rate-limit');
+const db = require('../database');
 const { asyncRoute } = require('../lib/http-errors');
 const {
   appendMessage,
@@ -9,6 +10,7 @@ const { chatComplete: defaultChatComplete } = require('../lib/ai/client');
 const { runAgent } = require('../lib/ai/agent');
 const { validate } = require('../validators/middleware');
 const { askQuestionSchema } = require('../validators/dashboard');
+const { aiCallsQuerySchema } = require('../validators/ai');
 
 const router = express.Router();
 
@@ -128,6 +130,73 @@ async function runAsk(req, { stream = false, writeEvent } = {}) {
 function wantsEventStream(req) {
   return String(req.get('accept') || '').split(',').some((value) => value.trim().startsWith('text/event-stream'));
 }
+
+function serializeAiCall(row) {
+  return {
+    id: row.id,
+    requestId: row.request_id,
+    surface: row.surface,
+    purpose: row.call_purpose,
+    provider: row.provider,
+    adapter: row.adapter,
+    model: row.model,
+    promptTokens: row.prompt_tokens,
+    completionTokens: row.completion_tokens,
+    cacheReadTokens: row.cache_read_tokens,
+    cacheWriteTokens: row.cache_write_tokens,
+    costUsd: row.cost_usd,
+    durationMs: row.duration_ms,
+    statusCode: row.status_code,
+    retryCount: row.retry_count,
+    finishReason: row.finish_reason,
+    toolCallsCount: row.tool_calls_count,
+    errorMessage: row.error_message,
+    createdAt: row.created_at,
+  };
+}
+
+function listAiCalls(filters) {
+  const where = [];
+  const params = [];
+
+  if (filters.since) {
+    where.push('datetime(created_at) >= datetime(?)');
+    params.push(filters.since);
+  }
+
+  if (filters.until) {
+    where.push('datetime(created_at) <= datetime(?)');
+    params.push(filters.until);
+  }
+
+  if (filters.purpose) {
+    where.push('call_purpose = ?');
+    params.push(filters.purpose);
+  }
+
+  if (filters.provider) {
+    where.push('provider = ?');
+    params.push(filters.provider);
+  }
+
+  params.push(filters.limit);
+  const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
+  return db
+    .prepare(
+      `SELECT *
+       FROM ai_calls
+       ${whereSql}
+       ORDER BY datetime(created_at) DESC, id DESC
+       LIMIT ?`,
+    )
+    .all(...params);
+}
+
+router.get('/calls', validate(aiCallsQuerySchema), asyncRoute(async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  const calls = listAiCalls(req.query).map(serializeAiCall);
+  res.json({ calls });
+}));
 
 router.post('/ask', askLimiter, validate(askQuestionSchema), asyncRoute(async (req, res) => {
   res.set('Cache-Control', 'no-store');
