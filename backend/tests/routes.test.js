@@ -153,6 +153,55 @@ describe('route validation', () => {
     assert.equal(deletedRow.sort_order, 7);
   });
 
+  it('rejects task self-parent updates without changing the row', async () => {
+    const { request, db } = setupTestApp();
+    const task = await request.post('/api/tasks', { body: { content: 'Self parent task' } });
+
+    const response = await request.patch(`/api/tasks/${task.body.id}`, {
+      body: { parent_task_id: task.body.id },
+    });
+    const row = db.prepare('SELECT parent_task_id FROM tasks WHERE id = ?').get(task.body.id);
+
+    assert.equal(response.status, 400);
+    assert.deepEqual(response.body, { error: 'Task cannot be its own parent' });
+    assert.equal(row.parent_task_id, null);
+  });
+
+  it('rejects soft-deleted task parents without changing the row', async () => {
+    const { request, db } = setupTestApp();
+    const child = await request.post('/api/tasks', { body: { content: 'Child task' } });
+    const deletedParent = await request.post('/api/tasks', { body: { content: 'Deleted parent task' } });
+    db.prepare("UPDATE tasks SET deleted_at = datetime('now') WHERE id = ?").run(deletedParent.body.id);
+
+    const response = await request.patch(`/api/tasks/${child.body.id}`, {
+      body: { parent_task_id: deletedParent.body.id },
+    });
+    const row = db.prepare('SELECT parent_task_id FROM tasks WHERE id = ?').get(child.body.id);
+
+    assert.equal(response.status, 400);
+    assert.equal(row.parent_task_id, null);
+  });
+
+  it('rejects descendant task parents without changing the row', async () => {
+    const { request, db } = setupTestApp();
+    const parent = await request.post('/api/tasks', { body: { content: 'Parent task' } });
+    const child = await request.post('/api/tasks', {
+      body: { content: 'Child task', parent_task_id: parent.body.id },
+    });
+    const grandchild = await request.post('/api/tasks', {
+      body: { content: 'Grandchild task', parent_task_id: child.body.id },
+    });
+
+    const response = await request.patch(`/api/tasks/${parent.body.id}`, {
+      body: { parent_task_id: grandchild.body.id },
+    });
+    const row = db.prepare('SELECT parent_task_id FROM tasks WHERE id = ?').get(parent.body.id);
+
+    assert.equal(response.status, 400);
+    assert.deepEqual(response.body, { error: 'Would create a cycle' });
+    assert.equal(row.parent_task_id, null);
+  });
+
   it('rejects invalid finance payloads', async () => {
     const { request } = setupTestApp();
     const response = await request.post('/api/finance/categories', {

@@ -304,6 +304,29 @@ router.patch('/:id', validate(updateTaskSchema), (req, res) => {
   const { id } = req.params;
   if (!selectTask(id)) return res.status(404).json({ error: 'Task not found' });
 
+  if (req.body.parent_task_id !== undefined && req.body.parent_task_id !== null) {
+    if (Number(req.body.parent_task_id) === Number(id)) {
+      return res.status(400).json({ error: 'Task cannot be its own parent' });
+    }
+
+    const parent = db.prepare('SELECT id FROM tasks WHERE id = ? AND deleted_at IS NULL').get(req.body.parent_task_id);
+    if (!parent) {
+      return res.status(400).json({ error: 'Parent task not found' });
+    }
+
+    const cycle = db.prepare(`
+      WITH RECURSIVE descendants(id) AS (
+        SELECT id FROM tasks WHERE parent_task_id = ?
+        UNION ALL
+        SELECT t.id FROM tasks t JOIN descendants d ON t.parent_task_id = d.id
+      )
+      SELECT 1 FROM descendants WHERE id = ?
+    `).get(id, req.body.parent_task_id);
+    if (cycle) {
+      return res.status(400).json({ error: 'Would create a cycle' });
+    }
+  }
+
   const fields = [];
   const values = [];
   const allowed = {
