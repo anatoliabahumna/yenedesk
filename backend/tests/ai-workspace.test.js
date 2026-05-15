@@ -14,6 +14,26 @@ const {
   queryPayloadSchema,
   buildSystemPrompt,
 } = require('../lib/integrations/ai-workspace');
+const { getToolDefinitions } = require('../lib/ai/tools/registry');
+
+test('tool registry parse purpose includes parse tools and excludes answer_query', () => {
+  const names = getToolDefinitions({ purpose: 'parse' })
+    .map((tool) => tool.function.name)
+    .sort();
+
+  assert.equal(names.length, 8);
+  assert.deepEqual(names, [
+    'capture_items',
+    'create_note',
+    'create_task',
+    'log_expense',
+    'log_meal',
+    'log_workout',
+    'query_data',
+    'set_budget',
+  ]);
+  assert.equal(names.includes('answer_query'), false);
+});
 
 // ---------------------------------------------------------------------------
 // Existing tests: normalizeParsedItems

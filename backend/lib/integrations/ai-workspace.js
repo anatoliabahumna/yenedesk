@@ -1,322 +1,35 @@
-const { z } = require('zod');
 const { chatComplete } = require('../ai/client');
+const { getToolDefinitions } = require('../ai/tools/registry');
+const captureTool = require('../ai/tools/capture');
+const financeTools = require('../ai/tools/finance');
+const fitnessTool = require('../ai/tools/fitness');
+const mealsTool = require('../ai/tools/meals');
+const notesTool = require('../ai/tools/notes');
+const tasksTool = require('../ai/tools/tasks');
+const queryTool = require('../ai/tools/query');
+const answerTool = require('../ai/tools/answer');
 const { getLocalDateString } = require('../dates');
 
 // ---------------------------------------------------------------------------
 // Zod schemas for validating AI-parsed payloads
 // ---------------------------------------------------------------------------
 
-const parsedItemSchema = z.discriminatedUnion('kind', [
-  z.object({
-    kind: z.literal('note'),
-    title: z.string().trim().optional(),
-    content: z.string().trim().min(1),
-    tags: z.array(z.string().trim()).default([]),
-  }),
-  z.object({
-    kind: z.literal('journal'),
-    title: z.string().trim().optional(),
-    content: z.string().trim().min(1),
-    tags: z.array(z.string().trim()).default([]),
-  }),
-  z.object({
-    kind: z.literal('reminder'),
-    content: z.string().trim().min(1),
-    due_date: z.string().trim().nullable().optional(),
-    recurrence_rule: z.string().trim().nullable().optional(),
-    subtasks: z.array(z.string().trim()).default([]),
-  }),
-]);
-
-const parsedPayloadSchema = z.object({
-  items: z.array(parsedItemSchema).default([]),
-});
-
-const workoutPayloadSchema = z.object({
-  date: z.string().trim().min(1),
-  type: z.enum(['Gym', 'Running', 'Cycling', 'Walking', 'Yoga', 'Sports']).default('Gym'),
-  duration_minutes: z.number().int().nonnegative().default(0),
-  calories_burned: z.number().int().nonnegative().default(0),
-  steps: z.number().int().nonnegative().default(0),
-  note: z.string().trim().optional().default(''),
-});
-
-const expensePayloadSchema = z.object({
-  amount: z.number().positive(),
-  date: z.string().trim().min(1),
-  category_name: z.string().trim().optional(),
-  category_hint: z.string().trim().optional(),
-  category_kind: z.enum(['income', 'expense']).default('expense'),
-  recurrence_rule: z.string().trim().nullable().optional(),
-  note: z.string().trim().optional().default(''),
-});
-
-const mealPayloadSchema = z.object({
-  date: z.string().trim().min(1),
-  type: z.enum(['breakfast', 'lunch', 'dinner', 'snack']).default('dinner'),
-  note: z.string().trim().optional().default(''),
-});
-
-const taskPayloadSchema = z.object({
-  content: z.string().trim().min(1),
-  type: z.enum(['focus', 'general']).default('general'),
-  due_date: z.string().trim().nullable().optional(),
-  recurrence_rule: z.string().trim().nullable().optional(),
-  parent_task_id: z.number().int().positive().nullable().optional(),
-  subtasks: z.array(z.string().trim()).default([]),
-});
-
-const notePayloadSchema = z.object({
-  kind: z.enum(['note', 'journal']).default('note'),
-  title: z.string().trim().optional(),
-  content: z.string().trim().min(1),
-  tags: z.array(z.string().trim()).default([]),
-});
-
-const budgetPayloadSchema = z.object({
-  category_name: z.string().trim().min(1),
-  amount: z.number().nonnegative(),
-  month: z.string().regex(/^\d{4}-\d{2}$/).optional(),
-});
-
-const queryPayloadSchema = z.object({
-  module: z.enum(['tasks', 'notes', 'fitness', 'finance', 'meals']),
-  period: z.enum(['today', 'tomorrow', 'yesterday', 'this_week', 'this_month', 'all']).default('this_week'),
-  filter: z.string().trim().optional().default(''),
-});
-
-const answerQueryPayloadSchema = z.object({
-  reply: z.string().trim().min(1),
-});
+const parsedPayloadSchema = captureTool.zodSchema;
+const workoutPayloadSchema = fitnessTool.zodSchema;
+const expensePayloadSchema = financeTools.expensePayloadSchema;
+const mealPayloadSchema = mealsTool.zodSchema;
+const taskPayloadSchema = tasksTool.zodSchema;
+const notePayloadSchema = notesTool.zodSchema;
+const budgetPayloadSchema = financeTools.budgetPayloadSchema;
+const queryPayloadSchema = queryTool.zodSchema;
+const answerQueryPayloadSchema = answerTool.zodSchema;
 
 // ---------------------------------------------------------------------------
-// Tool definitions for Fireworks function calling
+// Tool definitions
 // ---------------------------------------------------------------------------
 
-const CAPTURE_TOOL = {
-  type: 'function',
-  function: {
-    name: 'capture_items',
-    description:
-      'Extract zero or more notes, journals, and reminders from a personal productivity message.',
-    parameters: {
-      type: 'object',
-      additionalProperties: false,
-      required: ['items'],
-      properties: {
-        items: {
-          type: 'array',
-          items: {
-            oneOf: [
-              {
-                type: 'object',
-                additionalProperties: false,
-                required: ['kind', 'title', 'content'],
-                properties: {
-                  kind: { type: 'string', enum: ['note'] },
-                  title: { type: 'string' },
-                  content: { type: 'string' },
-                },
-              },
-              {
-                type: 'object',
-                additionalProperties: false,
-                required: ['kind', 'title', 'content'],
-                properties: {
-                  kind: { type: 'string', enum: ['journal'] },
-                  title: { type: 'string' },
-                  content: { type: 'string' },
-                },
-              },
-              {
-                type: 'object',
-                additionalProperties: false,
-                required: ['kind', 'content', 'due_date'],
-                properties: {
-                  kind: { type: 'string', enum: ['reminder'] },
-                  content: { type: 'string' },
-                  due_date: {
-                    anyOf: [
-                      { type: 'string', description: 'ISO 8601 date or datetime string' },
-                      { type: 'null' },
-                    ],
-                  },
-                },
-              },
-            ],
-          },
-        },
-      },
-    },
-  },
-};
-
-const LOG_WORKOUT_TOOL = {
-  type: 'function',
-  function: {
-    name: 'log_workout',
-    description: 'Log a fitness workout or exercise session with duration, calories, and steps.',
-    parameters: {
-      type: 'object',
-      additionalProperties: false,
-      required: ['date', 'type'],
-      properties: {
-        date: { type: 'string', description: 'Date of workout in YYYY-MM-DD format' },
-        type: { type: 'string', enum: ['Gym', 'Running', 'Cycling', 'Walking', 'Yoga', 'Sports'] },
-        duration_minutes: { type: 'integer', description: 'Duration in minutes', default: 0 },
-        calories_burned: { type: 'integer', description: 'Calories burned', default: 0 },
-        steps: { type: 'integer', description: 'Step count', default: 0 },
-        note: { type: 'string', description: 'Optional note about the session', default: '' },
-      },
-    },
-  },
-};
-
-const LOG_EXPENSE_TOOL = {
-  type: 'function',
-  function: {
-    name: 'log_expense',
-    description: 'Log an income or expense transaction in the finance tracker. Add recurrence_rule when this should repeat.',
-    parameters: {
-      type: 'object',
-      additionalProperties: false,
-      required: ['amount', 'date', 'category_name', 'category_kind'],
-      properties: {
-        amount: { type: 'number', description: 'Transaction amount (positive number)' },
-        date: { type: 'string', description: 'Transaction date in YYYY-MM-DD format' },
-        category_name: { type: 'string', description: 'Category name, e.g. Food, Transport, Salary' },
-        category_hint: { type: 'string', description: 'Fuzzy category target when the exact category is unclear' },
-        category_kind: { type: 'string', enum: ['income', 'expense'], description: 'Whether this is income or expense' },
-        recurrence_rule: { anyOf: [{ type: 'string' }, { type: 'null' }], description: 'Optional recurrence DSL such as monthly:1@09:00' },
-        note: { type: 'string', description: 'Optional transaction note', default: '' },
-      },
-    },
-  },
-};
-
-const CREATE_NOTE_TOOL = {
-  type: 'function',
-  function: {
-    name: 'create_note',
-    description: 'Create a tagged note or journal entry.',
-    parameters: {
-      type: 'object',
-      additionalProperties: false,
-      required: ['kind', 'content'],
-      properties: {
-        kind: { type: 'string', enum: ['note', 'journal'], default: 'note' },
-        title: { type: 'string' },
-        content: { type: 'string' },
-        tags: { type: 'array', items: { type: 'string' }, default: [] },
-      },
-    },
-  },
-};
-
-const LOG_MEAL_TOOL = {
-  type: 'function',
-  function: {
-    name: 'log_meal',
-    description: 'Log a meal plan entry for a specific date and meal type.',
-    parameters: {
-      type: 'object',
-      additionalProperties: false,
-      required: ['date', 'type'],
-      properties: {
-        date: { type: 'string', description: 'Date in YYYY-MM-DD format' },
-        type: { type: 'string', enum: ['breakfast', 'lunch', 'dinner', 'snack'] },
-        note: { type: 'string', description: 'What was eaten or planned', default: '' },
-      },
-    },
-  },
-};
-
-const CREATE_TASK_TOOL = {
-  type: 'function',
-  function: {
-    name: 'create_task',
-    description: 'Create a task, focus item, or reminder-like action with optional due date, subtasks, and recurrence.',
-    parameters: {
-      type: 'object',
-      additionalProperties: false,
-      required: ['content'],
-      properties: {
-        content: { type: 'string', description: 'Task description' },
-        type: { type: 'string', enum: ['focus', 'general'], default: 'general' },
-        due_date: {
-          anyOf: [
-            { type: 'string', description: 'ISO 8601 date or datetime string' },
-            { type: 'null' },
-          ],
-        },
-        recurrence_rule: { anyOf: [{ type: 'string' }, { type: 'null' }], description: 'Optional recurrence DSL such as weekdays@08:30' },
-        parent_task_id: { anyOf: [{ type: 'integer' }, { type: 'null' }] },
-        subtasks: { type: 'array', items: { type: 'string' }, default: [] },
-      },
-    },
-  },
-};
-
-const SET_BUDGET_TOOL = {
-  type: 'function',
-  function: {
-    name: 'set_budget',
-    description: 'Set a monthly budget for an expense category.',
-    parameters: {
-      type: 'object',
-      additionalProperties: false,
-      required: ['category_name', 'amount'],
-      properties: {
-        category_name: { type: 'string' },
-        amount: { type: 'number' },
-        month: { type: 'string', description: 'YYYY-MM when specified, otherwise current month' },
-      },
-    },
-  },
-};
-
-const QUERY_DATA_TOOL = {
-  type: 'function',
-  function: {
-    name: 'query_data',
-    description: 'Query and summarize workspace data. Use when the user asks a question about their data. Reminder questions belong to the tasks module because reminders are stored as tasks with type "reminder".',
-    parameters: {
-      type: 'object',
-      additionalProperties: false,
-      required: ['module'],
-      properties: {
-        module: { type: 'string', enum: ['tasks', 'notes', 'fitness', 'finance', 'meals'] },
-        period: { type: 'string', enum: ['today', 'tomorrow', 'yesterday', 'this_week', 'this_month', 'all'], default: 'this_week' },
-        filter: {
-          type: 'string',
-          description: 'Optional filter keyword or subtype. For tasks and notes, use a distinctive search term like "doctor" when the user asks about a specific item.',
-          default: '',
-        },
-      },
-    },
-  },
-};
-
-const ANSWER_QUERY_TOOL = {
-  type: 'function',
-  function: {
-    name: 'answer_query',
-    description: 'Return the final user-facing reply for a workspace question.',
-    parameters: {
-      type: 'object',
-      additionalProperties: false,
-      required: ['reply'],
-      properties: {
-        reply: {
-          type: 'string',
-          description: 'A concise natural-language answer safe to send directly to the user.',
-        },
-      },
-    },
-  },
-};
-
-const ALL_TOOLS = [CAPTURE_TOOL, CREATE_NOTE_TOOL, LOG_WORKOUT_TOOL, LOG_EXPENSE_TOOL, LOG_MEAL_TOOL, CREATE_TASK_TOOL, SET_BUDGET_TOOL, QUERY_DATA_TOOL];
+const ALL_TOOLS = getToolDefinitions({ purpose: 'parse' });
+const ANSWER_QUERY_TOOL = getToolDefinitions({ purpose: 'answer' })[0];
 
 // ---------------------------------------------------------------------------
 // System prompt — built dynamically to inject today's date
@@ -597,7 +310,7 @@ async function answerWorkspaceQuery({
       },
     ],
     tools: [ANSWER_QUERY_TOOL],
-    toolChoice: { type: 'function', function: { name: 'answer_query' } },
+    toolChoice: { type: "function", function: { name: 'answer_query' } },
     temperature: 0.1,
     maxTokens: 220,
   }, options);

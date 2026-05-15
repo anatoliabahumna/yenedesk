@@ -1,0 +1,30 @@
+const capture = require('./capture');
+const finance = require('./finance');
+const fitness = require('./fitness');
+const meals = require('./meals');
+const notes = require('./notes');
+const tasks = require('./tasks');
+const query = require('./query');
+const answer = require('./answer');
+
+const TOOL_ENTRIES = [
+  { ...capture, purposes: ['parse'] },
+  { ...notes, purposes: ['parse'] },
+  { ...fitness, purposes: ['parse'] },
+  { ...finance.logExpense, purposes: ['parse'] },
+  { ...meals, purposes: ['parse'] },
+  { ...tasks, purposes: ['parse'] },
+  { ...finance.setBudget, purposes: ['parse'] },
+  { ...query, purposes: ['parse', 'query'] },
+  { ...answer, purposes: ['answer'] },
+];
+
+function getToolDefinitions({ purpose } = {}) {
+  return TOOL_ENTRIES
+    .filter((entry) => !purpose || entry.purposes.includes(purpose))
+    .map((entry) => entry.schema);
+}
+
+module.exports = {
+  getToolDefinitions,
+};
