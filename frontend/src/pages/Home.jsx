@@ -293,16 +293,17 @@ export default function Home() {
   const navigate = useNavigate()
   const { toast } = useToast()
   const {
-    context,
-    prioritySections,
-    recentNotes,
-    dailyNote,
-    inbox,
-    signals,
+    summary,
     isLoading,
     error,
     refresh,
   } = useDashboardData()
+  const context = summary.context
+  const prioritySections = summary.prioritySections
+  const recentNotes = summary.recentNotes
+  const dailyNote = summary.dailyNote
+  const inbox = summary.inbox
+  const signals = summary.signals
 
   const [currentTime, setCurrentTime] = useState(() => new Date())
   const [captureOpen, setCaptureOpen] = useState(false)

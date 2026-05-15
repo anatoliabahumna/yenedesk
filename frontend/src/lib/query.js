@@ -2,6 +2,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createElement } from 'react'
 
 export const queryKeys = {
+  dashboardSummary: ['dashboard', 'summary'],
+  dashboardOpenLoops: ['dashboard', 'open-loops'],
   tasksRoot: ['tasks'],
   tasks: ({ view = 'today', search = '' } = {}) => [
     'tasks',
