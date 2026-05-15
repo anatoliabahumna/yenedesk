@@ -290,6 +290,41 @@ describe('route validation', () => {
     }
   });
 
+  it('clears nullable meal plan fields', async () => {
+    const { request } = setupTestApp();
+    const recipe = await request.post('/api/meal/recipes', {
+      body: { title: 'Plan recipe' },
+    });
+    const recipePlan = await request.post('/api/meal/plans', {
+      body: {
+        date: '2026-03-30',
+        type: 'dinner',
+        recipe_id: recipe.body.id,
+        note: 'Recipe linked',
+      },
+    });
+    const notePlan = await request.post('/api/meal/plans', {
+      body: {
+        date: '2026-03-31',
+        type: 'lunch',
+        recipe_id: recipe.body.id,
+        note: 'Clear me',
+      },
+    });
+
+    const clearedRecipe = await request.patch(`/api/meal/plans/${recipePlan.body.id}`, {
+      body: { recipe_id: null },
+    });
+    const clearedNote = await request.patch(`/api/meal/plans/${notePlan.body.id}`, {
+      body: { note: null },
+    });
+
+    assert.equal(clearedRecipe.status, 200);
+    assert.equal(clearedRecipe.body.recipe_id, null);
+    assert.equal(clearedNote.status, 200);
+    assert.equal(clearedNote.body.note, null);
+  });
+
   it('rejects invalid inbox payloads', async () => {
     const { request } = setupTestApp();
     const response = await request.patch('/api/inbox/123', {

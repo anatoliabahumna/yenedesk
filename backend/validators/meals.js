@@ -56,7 +56,7 @@ const updatePlanSchema = z.object({
     date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Date must be in YYYY-MM-DD format').optional(),
     type: mealTypeSchema.optional(),
     recipe_id: z.number().int().positive().nullable().optional(),
-    note: z.string().optional(),
+    note: z.string().nullable().optional(),
   }).refine((data) => data.date !== undefined || data.type !== undefined || data.recipe_id !== undefined || data.note !== undefined, {
     message: 'At least one field (date, type, recipe, or note) must be provided',
   }),

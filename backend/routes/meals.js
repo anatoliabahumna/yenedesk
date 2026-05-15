@@ -111,9 +111,20 @@ router.post('/plans', validate(createPlanSchema), (req, res) => {
 
 router.patch('/plans/:id', validate(updatePlanSchema), (req, res) => {
   const { id } = req.params;
-  const { date, type, recipe_id, note } = req.body;
-  const stmt = db.prepare('UPDATE meal_plans SET date = COALESCE(?, date), type = COALESCE(?, type), recipe_id = COALESCE(?, recipe_id), note = COALESCE(?, note) WHERE id = ?');
-  const result = stmt.run(date ?? null, type ?? null, recipe_id ?? null, note ?? null, id);
+  const fields = [];
+  const values = [];
+
+  for (const key of ['date', 'type', 'recipe_id', 'note']) {
+    if (req.body[key] !== undefined) {
+      fields.push(`${key} = ?`);
+      values.push(req.body[key]);
+    }
+  }
+
+  const result = db.prepare(`UPDATE meal_plans SET ${fields.join(', ')} WHERE id = ?`).run(
+    ...values,
+    id,
+  );
   if (result.changes === 0) {
     return res.status(404).json({ error: 'Meal plan not found' });
   }
