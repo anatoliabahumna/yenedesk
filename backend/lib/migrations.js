@@ -53,6 +53,36 @@ function stripHtmlForMigration(html) {
   }
 }
 
+function createAiCallsSchema(db) {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS ai_calls (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      request_id TEXT NOT NULL,
+      surface TEXT NOT NULL,
+      call_purpose TEXT NOT NULL,
+      provider TEXT NOT NULL,
+      adapter TEXT NOT NULL,
+      model TEXT NOT NULL,
+      prompt_tokens INTEGER,
+      completion_tokens INTEGER,
+      cache_read_tokens INTEGER,
+      cache_write_tokens INTEGER,
+      cost_usd REAL,
+      duration_ms INTEGER NOT NULL,
+      status_code INTEGER,
+      retry_count INTEGER NOT NULL DEFAULT 0,
+      finish_reason TEXT,
+      tool_calls_count INTEGER NOT NULL DEFAULT 0,
+      error_message TEXT,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )
+  `);
+
+  createIndexIfMissing(db, 'CREATE INDEX IF NOT EXISTS idx_ai_calls_created_at ON ai_calls(created_at DESC)');
+  createIndexIfMissing(db, 'CREATE INDEX IF NOT EXISTS idx_ai_calls_request_id ON ai_calls(request_id)');
+  createIndexIfMissing(db, 'CREATE INDEX IF NOT EXISTS idx_ai_calls_purpose ON ai_calls(call_purpose, created_at DESC)');
+}
+
 const MIGRATIONS = [
   {
     id: 1,
@@ -317,6 +347,13 @@ const MIGRATIONS = [
           updated_at TEXT DEFAULT (datetime('now'))
         )
       `);
+    },
+  },
+  {
+    id: 11,
+    name: 'ai_calls',
+    up(db) {
+      createAiCallsSchema(db);
     },
   },
 ];

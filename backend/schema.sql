@@ -34,6 +34,29 @@ CREATE TABLE IF NOT EXISTS app_settings (
   updated_at TEXT DEFAULT (datetime('now'))
 );
 
+-- Per-call AI observability
+CREATE TABLE IF NOT EXISTS ai_calls (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  request_id TEXT NOT NULL,
+  surface TEXT NOT NULL,
+  call_purpose TEXT NOT NULL,
+  provider TEXT NOT NULL,
+  adapter TEXT NOT NULL,
+  model TEXT NOT NULL,
+  prompt_tokens INTEGER,
+  completion_tokens INTEGER,
+  cache_read_tokens INTEGER,
+  cache_write_tokens INTEGER,
+  cost_usd REAL,
+  duration_ms INTEGER NOT NULL,
+  status_code INTEGER,
+  retry_count INTEGER NOT NULL DEFAULT 0,
+  finish_reason TEXT,
+  tool_calls_count INTEGER NOT NULL DEFAULT 0,
+  error_message TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
 -- Tasks table (New: for Reminders and Today's Focus)
 CREATE TABLE IF NOT EXISTS tasks (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -191,6 +214,9 @@ CREATE INDEX IF NOT EXISTS idx_notes_updated_at ON notes(updated_at);
 CREATE INDEX IF NOT EXISTS idx_notes_kind ON notes(kind);
 CREATE INDEX IF NOT EXISTS idx_note_tags_tag ON note_tags(tag);
 CREATE INDEX IF NOT EXISTS idx_note_revisions_lookup ON note_revisions(note_id, saved_at DESC);
+CREATE INDEX IF NOT EXISTS idx_ai_calls_created_at ON ai_calls(created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_ai_calls_request_id ON ai_calls(request_id);
+CREATE INDEX IF NOT EXISTS idx_ai_calls_purpose ON ai_calls(call_purpose, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_tasks_due_date ON tasks(due_date);
 CREATE INDEX IF NOT EXISTS idx_message_ingestions_status ON message_ingestions(status);
 CREATE UNIQUE INDEX IF NOT EXISTS idx_message_ingestions_provider_message

@@ -2,6 +2,7 @@ const { afterEach, describe, it } = require('node:test');
 const assert = require('node:assert/strict');
 const { createTestApp } = require('./helpers/test-app');
 const { searchNotes } = require('../lib/notes-search');
+const { runMigrations } = require('../lib/migrations');
 
 const cleanups = [];
 
@@ -62,5 +63,43 @@ describe('core module migrations', () => {
 
     db.prepare("INSERT INTO notes_fts(notes_fts) VALUES('rebuild')").run();
     assert.deepEqual(searchNotes(db, 'amber'), []);
+  });
+
+  it('creates ai_calls observability table and indexes idempotently', () => {
+    const { db } = setupTestApp();
+
+    assert.ok(sqliteObject(db, 'table', 'ai_calls'));
+    assert.ok(sqliteObject(db, 'index', 'idx_ai_calls_created_at'));
+    assert.ok(sqliteObject(db, 'index', 'idx_ai_calls_request_id'));
+    assert.ok(sqliteObject(db, 'index', 'idx_ai_calls_purpose'));
+
+    const columns = db.prepare("PRAGMA table_info('ai_calls')").all().map((column) => column.name);
+    assert.deepEqual(columns, [
+      'id',
+      'request_id',
+      'surface',
+      'call_purpose',
+      'provider',
+      'adapter',
+      'model',
+      'prompt_tokens',
+      'completion_tokens',
+      'cache_read_tokens',
+      'cache_write_tokens',
+      'cost_usd',
+      'duration_ms',
+      'status_code',
+      'retry_count',
+      'finish_reason',
+      'tool_calls_count',
+      'error_message',
+      'created_at',
+    ]);
+
+    const versionBefore = Number(db.pragma('user_version', { simple: true }));
+    runMigrations(db);
+    const versionAfter = Number(db.pragma('user_version', { simple: true }));
+
+    assert.equal(versionAfter, versionBefore);
   });
 });
