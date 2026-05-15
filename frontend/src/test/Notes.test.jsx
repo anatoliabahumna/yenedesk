@@ -71,6 +71,24 @@ describe('Notes', () => {
     })
   })
 
+  it('renders notes from the page list fixture', async () => {
+    renderNotes()
+
+    expect(await screen.findByText('Daily Journal')).toBeInTheDocument()
+    expect(screen.getByText('Indexed Note')).toBeInTheDocument()
+  })
+
+  it('filters the rendered result set by note kind', async () => {
+    renderNotes()
+
+    expect(await screen.findByText('Indexed Note')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('tab', { name: /Journals/i }))
+
+    expect(screen.getByText('Daily Journal')).toBeInTheDocument()
+    expect(screen.queryByText('Indexed Note')).not.toBeInTheDocument()
+  })
+
   it('uses the backend notes search endpoint when a query is entered', async () => {
     renderNotes()
 
