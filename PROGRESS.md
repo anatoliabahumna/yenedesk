@@ -1,0 +1,91 @@
+# YeneDesk Remediation — Progress
+
+## Status legend
+TODO        not started
+IN_PROGRESS started but not yet verified
+DONE        verification passed, commit landed
+BLOCKED     failed twice; see BLOCKED-<id>.md
+DEFERRED    intentionally not addressed; see §7 of IMPLEMENTATION_PLAN.md
+
+## Last verification
+Timestamp: 2026-05-15T14:17:02Z
+Command:   npm -w @yenedesk/backend run lint && echo OK; npm test
+Result:    PASS for T-001 verification and full regression (npm test required escalation for ops-dashboard local 127.0.0.1 test server sockets)
+Tests:     backend 169/169, frontend 21/21, ops 13/13
+Audit:     1 critical (sanitize-html), 2 moderate (ip-address/express-rate-limit) — pre-fix baseline
+
+## Tasks
+
+### Milestone 0 — Verification harness
+- [x] T-001 DONE (commit 1544748) Add backend ESLint config
+- [ ] T-002  TODO  Wire ESLint into CI
+- [ ] T-003  TODO  Initialise PROGRESS.md and verification scripts
+
+### Milestone 1 — Critical security
+- [ ] T-101  TODO  Bump sanitize-html (I-01)
+- [ ] T-102  TODO  Stop leaking actionConfirmation (I-02)
+- [ ] T-103  TODO  Audit mutating ops-dashboard routes (I-03)
+- [ ] T-104  TODO  Document mutation policy (I-03)
+- [ ] T-105  TODO  CSV file_id UUID validation (I-06)
+- [ ] T-106  TODO  CSV path containment guard (I-06)
+- [ ] T-107  TODO  Fix normalizeAmount parens (I-06)
+
+### Milestone 2 — Backend correctness
+- [ ] T-201  TODO  queryFinance soft-delete (I-05)
+- [ ] T-202  TODO  Notes PATCH dynamic UPDATE (I-09)
+- [ ] T-203  TODO  Finance categories PATCH (I-09)
+- [ ] T-204  TODO  Finance transactions PATCH (I-09)
+- [ ] T-205  TODO  Meal recipes PATCH (I-09)
+- [ ] T-206  TODO  Meal plans PATCH (I-09)
+- [ ] T-207  TODO  Task reorder safety (I-11)
+- [ ] T-208  TODO  Task parent cycle check (I-12)
+- [ ] T-209  TODO  Scheduler per-row counter (I-13)
+- [ ] T-210  TODO  Settings null preservation (I-15)
+
+### Milestone 3 — Timezone
+- [ ] T-301  TODO  getUserTimezone helper (I-14)
+- [ ] T-302  TODO  query-executor uses user TZ (I-14)
+- [ ] T-303  TODO  Dashboard uses user TZ (I-14)
+- [ ] T-304  TODO  Frontend drops local dates (I-14)
+
+### Milestone 4 — Dashboard summary
+- [ ] T-401  TODO  Extend summary with daily series (I-10)
+- [ ] T-402  TODO  iOS summary compatibility (I-10)
+- [ ] T-403  TODO  useDashboardData → query+summary (I-10)
+
+### Milestone 5 — TanStack Query rollout
+- [ ] T-501  TODO  useFinanceData (I-24)
+- [ ] T-502  TODO  useMealsData (I-24)
+- [ ] T-503  TODO  useReviewData (I-24)
+- [ ] T-504  TODO  useInboxData (I-24)
+- [ ] T-505  TODO  Audit remaining ad-hoc fetches (I-24)
+
+### Milestone 6 — Auth + CSRF
+- [ ] T-601  TODO  PBKDF2 admin password (I-21)
+- [ ] T-602  TODO  CSRF token issuance (I-22)
+- [ ] T-603  TODO  CSRF header required (I-22)
+
+### Milestone 7 — Infrastructure
+- [ ] T-701  TODO  fetchWithTimeout helper (I-18)
+- [ ] T-702  TODO  Backup scheduler (I-16)
+- [ ] T-703  TODO  Multi tool-call parser (I-17)
+- [ ] T-704  TODO  Rename fireworks.js → ai-workspace.js (I-26)
+
+### Milestone 8 — Cleanup
+- [ ] T-801  TODO  Delete shared/schemas (I-07, I-19)
+- [ ] T-802  TODO  Delete ios/Packages/YeneDeskKit (I-20)
+- [ ] T-803  TODO  Root-context Dockerfiles (I-04)
+
+### Milestone 9 — UX & docs
+- [ ] T-901  TODO  Notes FTS (I-27)
+- [ ] T-902  TODO  Split Settings.jsx (I-23)
+- [ ] T-903  TODO  Split Home.jsx (I-23)
+- [ ] T-904  TODO  Page-level tests (I-29)
+- [ ] T-905  TODO  Sanitize sync + iOS README (I-25, I-08)
+
+### Milestone 10 — CI
+- [ ] T-1001 TODO  Lint in CI (I-28)
+- [ ] T-1002 TODO  Bump express-rate-limit
+
+## Deviations from plan
+- T-001: root package-lock.json must be updated even though the task file list omits it, because adding backend devDependencies otherwise leaves npm ci/package-lock out of sync.
