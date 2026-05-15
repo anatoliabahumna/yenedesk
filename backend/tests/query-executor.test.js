@@ -25,6 +25,7 @@ function loadTestContext() {
     os.tmpdir(),
     `yenedesk-query-${process.pid}-${Date.now()}-${Math.random().toString(16).slice(2)}.sqlite`,
   );
+  const originalTimezone = process.env.TZ;
 
   process.env.DATABASE_PATH = dbPath;
 
@@ -55,8 +56,38 @@ function loadTestContext() {
       db.close();
       cleanupDatabaseFiles(dbPath);
       delete process.env.DATABASE_PATH;
+      if (originalTimezone === undefined) {
+        delete process.env.TZ;
+      } else {
+        process.env.TZ = originalTimezone;
+      }
     },
   };
+}
+
+function withMockedNow(isoString, run) {
+  const RealDate = Date;
+  const fixedTime = new RealDate(isoString).getTime();
+
+  global.Date = class MockDate extends RealDate {
+    constructor(...args) {
+      if (args.length === 0) {
+        super(fixedTime);
+      } else {
+        super(...args);
+      }
+    }
+
+    static now() {
+      return fixedTime;
+    }
+  };
+
+  try {
+    run();
+  } finally {
+    global.Date = RealDate;
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -71,6 +102,28 @@ test('resolveDateRange returns same start and end for today', () => {
     assert.ok(range.end);
     // Today should be a valid date string
     assert.ok(/^\d{4}-\d{2}-\d{2}$/.test(range.start));
+  } finally {
+    ctx.teardown();
+  }
+});
+
+test('resolveDateRange computes today from the saved user timezone', () => {
+  const ctx = loadTestContext();
+  try {
+    process.env.TZ = 'UTC';
+    ctx.db
+      .prepare(
+        `INSERT INTO app_settings (key, value, updated_at)
+         VALUES (?, ?, datetime('now'))`,
+      )
+      .run('user.timezone', 'Asia/Tokyo');
+
+    withMockedNow('2025-01-01T15:30:00.000Z', () => {
+      assert.deepEqual(ctx.resolveDateRange('today'), {
+        start: '2025-01-02',
+        end: '2025-01-02',
+      });
+    });
   } finally {
     ctx.teardown();
   }

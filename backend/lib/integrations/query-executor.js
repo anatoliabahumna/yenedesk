@@ -1,52 +1,44 @@
 const db = require('../../database');
-const { getLocalDateString } = require('../dates');
+const { getLocalDateString, addDays } = require('../dates');
+const { getUserTimezone } = require('../settings-store');
 
 /**
  * Resolve a period string into { start, end } date strings (YYYY-MM-DD).
  * Returns nulls for "all" (no date filtering).
  */
 function resolveDateRange(period) {
-  const today = new Date();
-  const fmt = (d) => {
-    const y = d.getFullYear();
-    const m = String(d.getMonth() + 1).padStart(2, '0');
-    const day = String(d.getDate()).padStart(2, '0');
-    return `${y}-${m}-${day}`;
-  };
+  const timezone = getUserTimezone();
+  const today = getLocalDateString(new Date(), timezone);
+  const [year, month] = today.split('-').map(Number);
 
   switch (period) {
     case 'today':
-      return { start: getLocalDateString(), end: getLocalDateString() };
+      return { start: today, end: today };
 
     case 'tomorrow': {
-      const d = new Date(today);
-      d.setDate(d.getDate() + 1);
-      const dateStr = fmt(d);
+      const dateStr = addDays(today, 1);
       return { start: dateStr, end: dateStr };
     }
 
     case 'yesterday': {
-      const d = new Date(today);
-      d.setDate(d.getDate() - 1);
-      const dateStr = fmt(d);
+      const dateStr = addDays(today, -1);
       return { start: dateStr, end: dateStr };
     }
 
     case 'this_week': {
       // Monday through Sunday
-      const dayOfWeek = today.getDay(); // 0=Sun, 1=Mon...
+      const dayOfWeek = new Date(`${today}T00:00:00.000Z`).getUTCDay(); // 0=Sun, 1=Mon...
       const diffToMonday = dayOfWeek === 0 ? 6 : dayOfWeek - 1;
-      const monday = new Date(today);
-      monday.setDate(today.getDate() - diffToMonday);
-      const sunday = new Date(monday);
-      sunday.setDate(monday.getDate() + 6);
-      return { start: fmt(monday), end: fmt(sunday) };
+      const monday = addDays(today, -diffToMonday);
+      const sunday = addDays(monday, 6);
+      return { start: monday, end: sunday };
     }
 
     case 'this_month': {
-      const firstDay = new Date(today.getFullYear(), today.getMonth(), 1);
-      const lastDay = new Date(today.getFullYear(), today.getMonth() + 1, 0);
-      return { start: fmt(firstDay), end: fmt(lastDay) };
+      const firstDay = `${year}-${String(month).padStart(2, '0')}-01`;
+      const lastDayNumber = new Date(Date.UTC(year, month, 0)).getUTCDate();
+      const lastDay = `${year}-${String(month).padStart(2, '0')}-${String(lastDayNumber).padStart(2, '0')}`;
+      return { start: firstDay, end: lastDay };
     }
 
     case 'all':
