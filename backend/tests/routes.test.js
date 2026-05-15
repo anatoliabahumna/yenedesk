@@ -31,6 +31,55 @@ function assertValidationMessage(responseBody, field, message) {
   );
 }
 
+async function withMockedNow(isoString, run) {
+  const RealDate = Date;
+  const fixedTime = new RealDate(isoString).getTime();
+
+  global.Date = class MockDate extends RealDate {
+    constructor(...args) {
+      if (args.length === 0) {
+        super(fixedTime);
+      } else {
+        super(...args);
+      }
+    }
+
+    static now() {
+      return fixedTime;
+    }
+  };
+
+  try {
+    return await run();
+  } finally {
+    global.Date = RealDate;
+  }
+}
+
+function mockDashboardFetch() {
+  const originalFetch = global.fetch;
+
+  global.fetch = async (url) => ({
+    ok: true,
+    json: async () => {
+      if (String(url).includes('open-meteo.com')) {
+        return {
+          current: {
+            temperature_2m: 21,
+            weather_code: 0,
+          },
+        };
+      }
+
+      return [{ q: 'Focus on the next useful step.', a: 'Yene Desk' }];
+    },
+  });
+
+  return () => {
+    global.fetch = originalFetch;
+  };
+}
+
 describe('route validation', () => {
   it('rejects invalid notes payloads with structured details', async () => {
     const { request } = setupTestApp();
@@ -535,6 +584,32 @@ describe('dashboard configuration', () => {
     assert.equal(response.body.location, 'Krakow, PL');
     assert.equal(response.body.latitude, 50.0647);
     assert.equal(response.body.longitude, 19.945);
+  });
+
+  it('uses the saved user timezone for dashboard summary dates', async () => {
+    const restoreFetch = mockDashboardFetch();
+    cleanups.push(restoreFetch);
+
+    const { request, db } = setupTestApp();
+
+    await request.put('/api/dashboard/weather-location', {
+      body: {
+        latitude: 35.6762,
+        longitude: 139.6503,
+        location: 'Tokyo, JP',
+        timezone: 'Asia/Tokyo',
+      },
+    });
+    db.prepare(
+      `INSERT INTO app_settings (key, value, updated_at)
+       VALUES (?, ?, datetime('now'))`,
+    ).run('user.timezone', 'America/New_York');
+
+    const response = await withMockedNow('2025-01-02T04:30:00.000Z', () => request.get('/api/dashboard/summary'));
+
+    assert.equal(response.status, 200);
+    assert.equal(response.body.today, '2025-01-01');
+    assert.equal(response.body.weather.location, 'Tokyo, JP');
   });
 });
 

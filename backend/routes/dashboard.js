@@ -1,7 +1,7 @@
 const express = require('express');
 const rateLimit = require('express-rate-limit');
 const { asyncRoute } = require('../lib/http-errors');
-const { getSavedSetting, saveSettings } = require('../lib/settings-store');
+const { getSavedSetting, getUserTimezone, saveSettings } = require('../lib/settings-store');
 const {
   answerWorkspaceQueryWithFireworks,
   parseMessageWithFireworks,
@@ -249,8 +249,7 @@ router.put('/weather-location', validate(weatherLocationSchema), (req, res) => {
 });
 
 router.get('/summary', asyncRoute(async (_req, res) => {
-  const location = getWeatherLocation();
-  const today = nowInTimezone(location.timezone);
+  const today = nowInTimezone(getUserTimezone());
   const weekStart = addDays(today, -6);
 
   const [weatherResult, quoteResult] = await Promise.allSettled([
@@ -414,8 +413,7 @@ router.get('/summary', asyncRoute(async (_req, res) => {
 }));
 
 router.get('/open-loops', (_req, res) => {
-  const location = getWeatherLocation();
-  const today = nowInTimezone(location.timezone);
+  const today = nowInTimezone(getUserTimezone());
   const staleCutoff = addDays(today, -14);
 
   const overdueTasks = db.prepare(`
