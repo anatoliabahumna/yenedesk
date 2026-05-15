@@ -57,6 +57,28 @@ CREATE TABLE IF NOT EXISTS ai_calls (
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
+CREATE TABLE IF NOT EXISTS ai_conversations (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  surface TEXT NOT NULL,
+  external_key TEXT,
+  title TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS ai_messages (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  conversation_id INTEGER NOT NULL REFERENCES ai_conversations(id),
+  role TEXT NOT NULL CHECK(role IN ('user', 'assistant', 'tool')),
+  content TEXT,
+  tool_calls_json TEXT,
+  tool_name TEXT,
+  tool_result_json TEXT,
+  prompt_tokens INTEGER,
+  completion_tokens INTEGER,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
 -- Tasks table (New: for Reminders and Today's Focus)
 CREATE TABLE IF NOT EXISTS tasks (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -217,6 +239,9 @@ CREATE INDEX IF NOT EXISTS idx_note_revisions_lookup ON note_revisions(note_id, 
 CREATE INDEX IF NOT EXISTS idx_ai_calls_created_at ON ai_calls(created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_ai_calls_request_id ON ai_calls(request_id);
 CREATE INDEX IF NOT EXISTS idx_ai_calls_purpose ON ai_calls(call_purpose, created_at DESC);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_ai_conversations_lookup
+  ON ai_conversations(surface, external_key);
+CREATE INDEX IF NOT EXISTS idx_ai_messages_conv ON ai_messages(conversation_id, id);
 CREATE INDEX IF NOT EXISTS idx_tasks_due_date ON tasks(due_date);
 CREATE INDEX IF NOT EXISTS idx_message_ingestions_status ON message_ingestions(status);
 CREATE UNIQUE INDEX IF NOT EXISTS idx_message_ingestions_provider_message

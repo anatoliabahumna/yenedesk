@@ -83,6 +83,35 @@ function createAiCallsSchema(db) {
   createIndexIfMissing(db, 'CREATE INDEX IF NOT EXISTS idx_ai_calls_purpose ON ai_calls(call_purpose, created_at DESC)');
 }
 
+function createAiConversationSchema(db) {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS ai_conversations (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      surface TEXT NOT NULL,
+      external_key TEXT,
+      title TEXT,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS ai_messages (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      conversation_id INTEGER NOT NULL REFERENCES ai_conversations(id),
+      role TEXT NOT NULL CHECK(role IN ('user', 'assistant', 'tool')),
+      content TEXT,
+      tool_calls_json TEXT,
+      tool_name TEXT,
+      tool_result_json TEXT,
+      prompt_tokens INTEGER,
+      completion_tokens INTEGER,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )
+  `);
+
+  createIndexIfMissing(db, 'CREATE UNIQUE INDEX IF NOT EXISTS idx_ai_conversations_lookup ON ai_conversations(surface, external_key)');
+  createIndexIfMissing(db, 'CREATE INDEX IF NOT EXISTS idx_ai_messages_conv ON ai_messages(conversation_id, id)');
+}
+
 const MIGRATIONS = [
   {
     id: 1,
@@ -354,6 +383,13 @@ const MIGRATIONS = [
     name: 'ai_calls',
     up(db) {
       createAiCallsSchema(db);
+    },
+  },
+  {
+    id: 12,
+    name: 'ai_conversations',
+    up(db) {
+      createAiConversationSchema(db);
     },
   },
 ];

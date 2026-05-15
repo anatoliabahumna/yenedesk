@@ -102,4 +102,49 @@ describe('core module migrations', () => {
 
     assert.equal(versionAfter, versionBefore);
   });
+
+  it('creates ai conversation tables and indexes idempotently', () => {
+    const { db } = setupTestApp();
+
+    assert.ok(sqliteObject(db, 'table', 'ai_conversations'));
+    assert.ok(sqliteObject(db, 'table', 'ai_messages'));
+    assert.ok(sqliteObject(db, 'index', 'idx_ai_conversations_lookup'));
+    assert.ok(sqliteObject(db, 'index', 'idx_ai_messages_conv'));
+
+    const conversationColumns = db
+      .prepare("PRAGMA table_info('ai_conversations')")
+      .all()
+      .map((column) => column.name);
+    assert.deepEqual(conversationColumns, [
+      'id',
+      'surface',
+      'external_key',
+      'title',
+      'created_at',
+      'updated_at',
+    ]);
+
+    const messageColumns = db
+      .prepare("PRAGMA table_info('ai_messages')")
+      .all()
+      .map((column) => column.name);
+    assert.deepEqual(messageColumns, [
+      'id',
+      'conversation_id',
+      'role',
+      'content',
+      'tool_calls_json',
+      'tool_name',
+      'tool_result_json',
+      'prompt_tokens',
+      'completion_tokens',
+      'created_at',
+    ]);
+
+    const versionBefore = Number(db.pragma('user_version', { simple: true }));
+    runMigrations(db);
+    const versionAfter = Number(db.pragma('user_version', { simple: true }));
+
+    assert.equal(versionAfter, versionBefore);
+  });
 });
