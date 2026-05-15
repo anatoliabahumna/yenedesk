@@ -1,0 +1,34 @@
+FROM node:22-alpine AS build
+
+WORKDIR /app
+COPY package*.json ./
+COPY backend/package.json ./backend/package.json
+COPY frontend/package.json ./frontend/package.json
+COPY ops-dashboard/package.json ./ops-dashboard/package.json
+RUN npm ci
+
+COPY ops-dashboard ./ops-dashboard
+RUN npm -w @yenedesk/ops-dashboard run build
+
+FROM node:22-alpine AS runtime
+
+WORKDIR /app
+COPY package*.json ./
+COPY backend/package.json ./backend/package.json
+COPY frontend/package.json ./frontend/package.json
+COPY ops-dashboard/package.json ./ops-dashboard/package.json
+RUN npm ci --omit=dev --workspace @yenedesk/ops-dashboard && npm cache clean --force
+
+COPY --chown=node:node --from=build /app/ops-dashboard/dist ./ops-dashboard/dist
+COPY --chown=node:node ops-dashboard/server ./ops-dashboard/server
+COPY --chown=node:node ops-dashboard/scripts ./ops-dashboard/scripts
+COPY --chown=node:node ops-dashboard/package.json ./ops-dashboard/package.json
+
+ENV NODE_ENV=production
+ENV YENEDESK_ADMIN_PORT=3020
+EXPOSE 3020
+
+HEALTHCHECK --interval=30s --timeout=5s --retries=3 CMD wget -qO- http://127.0.0.1:3020/admin-api/auth/status >/dev/null || exit 1
+
+USER node
+CMD ["node", "ops-dashboard/server/index.js"]

@@ -1,0 +1,33 @@
+# Dependencies — installed fresh on the VPS by the deploy hook
+node_modules/
+
+# Secrets — never commit
+.env
+.env.*
+!.env.example
+
+# Runtime state — lives only on the VPS, not in source control
+database.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
+
+# Editor / OS noise
+.DS_Store
+.vscode/
+.idea/
+*.swp
+
+# Logs and tmp
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+tmp/
+
+# Build artifacts (none right now, but harmless)
+dist/
+build/

@@ -1,0 +1,465 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 60;
+	objects = {
+/* Begin PBXBuildFile section */
+		000000000000000000000020 /* AppConfiguration.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000001F /* AppConfiguration.swift */; };
+		000000000000000000000022 /* MainTabView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000021 /* MainTabView.swift */; };
+		000000000000000000000024 /* RootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000023 /* RootView.swift */; };
+		000000000000000000000026 /* WorkspaceStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000025 /* WorkspaceStore.swift */; };
+		000000000000000000000066 /* DataChangeBus.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000065 /* DataChangeBus.swift */; };
+		000000000000000000000028 /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000027 /* Models.swift */; };
+		00000000000000000000002A /* APIClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000029 /* APIClient.swift */; };
+		00000000000000000000002C /* APIError.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000002B /* APIError.swift */; };
+		00000000000000000000002E /* CachedResponse.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000002D /* CachedResponse.swift */; };
+		000000000000000000000030 /* OfflineCache.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000002F /* OfflineCache.swift */; };
+		000000000000000000000032 /* LocalDevelopmentNotes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000031 /* LocalDevelopmentNotes.swift */; };
+		000000000000000000000034 /* DashboardComposer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000033 /* DashboardComposer.swift */; };
+		000000000000000000000036 /* DateUtilities.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000035 /* DateUtilities.swift */; };
+		000000000000000000000038 /* Formatters.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000037 /* Formatters.swift */; };
+		00000000000000000000003A /* RichTextCodec.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000039 /* RichTextCodec.swift */; };
+		00000000000000000000003C /* Validators.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000003B /* Validators.swift */; };
+		00000000000000000000003E /* InboxViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000003D /* InboxViewModel.swift */; };
+		000000000000000000000040 /* LogsViewModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000003F /* LogsViewModels.swift */; };
+		000000000000000000000042 /* NotesViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000041 /* NotesViewModel.swift */; };
+		000000000000000000000044 /* ReviewViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000043 /* ReviewViewModel.swift */; };
+		000000000000000000000046 /* TodayViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000045 /* TodayViewModel.swift */; };
+		000000000000000000000048 /* ConnectionSetupView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000047 /* ConnectionSetupView.swift */; };
+		00000000000000000000004A /* InboxView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000049 /* InboxView.swift */; };
+		00000000000000000000004C /* LogsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000004B /* LogsView.swift */; };
+		00000000000000000000004E /* NotesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000004D /* NotesView.swift */; };
+		000000000000000000000050 /* ReviewView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000004F /* ReviewView.swift */; };
+		000000000000000000000052 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000051 /* SettingsView.swift */; };
+		000000000000000000000054 /* Components.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000053 /* Components.swift */; };
+		000000000000000000000056 /* AskDeskSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000055 /* AskDeskSheet.swift */; };
+		000000000000000000000058 /* CaptureSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000057 /* CaptureSheet.swift */; };
+		00000000000000000000005A /* TodayView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000059 /* TodayView.swift */; };
+		00000000000000000000005C /* YeneDeskNativeApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000005B /* YeneDeskNativeApp.swift */; };
+		00000000000000000000005E /* DashboardComposerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000005D /* DashboardComposerTests.swift */; };
+		000000000000000000000060 /* DateUtilitiesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000005F /* DateUtilitiesTests.swift */; };
+		000000000000000000000062 /* RichTextCodecTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000061 /* RichTextCodecTests.swift */; };
+		000000000000000000000064 /* ValidatorsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000063 /* ValidatorsTests.swift */; };
+		00000000000000000000001D /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000001C /* Assets.xcassets */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		000000000000000000000011 /* PBXContainerItemProxy */ = {isa = PBXContainerItemProxy; containerPortal = 000000000000000000000001 /* Project object */; proxyType = 1; remoteGlobalIDString = 000000000000000000000007; remoteInfo = YeneDeskNative; };
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXTargetDependency section */
+		000000000000000000000012 /* PBXTargetDependency */ = {isa = PBXTargetDependency; target = 000000000000000000000007 /* YeneDeskNative */; targetProxy = 000000000000000000000011 /* PBXContainerItemProxy */; };
+/* End PBXTargetDependency section */
+
+/* Begin PBXFileReference section */
+		000000000000000000000009 /* YeneDeskNative.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = YeneDeskNative.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		00000000000000000000000A /* YeneDeskNativeTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = YeneDeskNativeTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		00000000000000000000001C /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = YeneDeskNative/Resources/Assets.xcassets; sourceTree = SOURCE_ROOT; };
+		00000000000000000000001E /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = YeneDeskNative/Info.plist; sourceTree = SOURCE_ROOT; };
+		00000000000000000000001F /* AppConfiguration.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "YeneDeskNative/App/AppConfiguration.swift"; sourceTree = SOURCE_ROOT; };
+		000000000000000000000021 /* MainTabView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "YeneDeskNative/App/MainTabView.swift"; sourceTree = SOURCE_ROOT; };
+		000000000000000000000023 /* RootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "YeneDeskNative/App/RootView.swift"; sourceTree = SOURCE_ROOT; };
+		000000000000000000000025 /* WorkspaceStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "YeneDeskNative/App/WorkspaceStore.swift"; sourceTree = SOURCE_ROOT; };
+		000000000000000000000065 /* DataChangeBus.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "YeneDeskNative/App/DataChangeBus.swift"; sourceTree = SOURCE_ROOT; };
+		000000000000000000000027 /* Models.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "YeneDeskNative/Models/Models.swift"; sourceTree = SOURCE_ROOT; };
+		000000000000000000000029 /* APIClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "YeneDeskNative/Networking/APIClient.swift"; sourceTree = SOURCE_ROOT; };
+		00000000000000000000002B /* APIError.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "YeneDeskNative/Networking/APIError.swift"; sourceTree = SOURCE_ROOT; };
+		00000000000000000000002D /* CachedResponse.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "YeneDeskNative/Persistence/CachedResponse.swift"; sourceTree = SOURCE_ROOT; };
+		00000000000000000000002F /* OfflineCache.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "YeneDeskNative/Persistence/OfflineCache.swift"; sourceTree = SOURCE_ROOT; };
+		000000000000000000000031 /* LocalDevelopmentNotes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "YeneDeskNative/Security/LocalDevelopmentNotes.swift"; sourceTree = SOURCE_ROOT; };
+		000000000000000000000033 /* DashboardComposer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "YeneDeskNative/Utilities/DashboardComposer.swift"; sourceTree = SOURCE_ROOT; };
+		000000000000000000000035 /* DateUtilities.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "YeneDeskNative/Utilities/DateUtilities.swift"; sourceTree = SOURCE_ROOT; };
+		000000000000000000000037 /* Formatters.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "YeneDeskNative/Utilities/Formatters.swift"; sourceTree = SOURCE_ROOT; };
+		000000000000000000000039 /* RichTextCodec.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "YeneDeskNative/Utilities/RichTextCodec.swift"; sourceTree = SOURCE_ROOT; };
+		00000000000000000000003B /* Validators.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "YeneDeskNative/Utilities/Validators.swift"; sourceTree = SOURCE_ROOT; };
+		00000000000000000000003D /* InboxViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "YeneDeskNative/Features/Desk/InboxViewModel.swift"; sourceTree = SOURCE_ROOT; };
+		00000000000000000000003F /* LogsViewModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "YeneDeskNative/Features/Track/LogsViewModels.swift"; sourceTree = SOURCE_ROOT; };
+		000000000000000000000041 /* NotesViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "YeneDeskNative/Features/Desk/NotesViewModel.swift"; sourceTree = SOURCE_ROOT; };
+		000000000000000000000043 /* ReviewViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "YeneDeskNative/Features/Review/ReviewViewModel.swift"; sourceTree = SOURCE_ROOT; };
+		000000000000000000000045 /* TodayViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "YeneDeskNative/Features/Today/TodayViewModel.swift"; sourceTree = SOURCE_ROOT; };
+		000000000000000000000047 /* ConnectionSetupView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "YeneDeskNative/Features/Setup/ConnectionSetupView.swift"; sourceTree = SOURCE_ROOT; };
+		000000000000000000000049 /* InboxView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "YeneDeskNative/Features/Desk/InboxView.swift"; sourceTree = SOURCE_ROOT; };
+		00000000000000000000004B /* LogsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "YeneDeskNative/Features/Track/LogsView.swift"; sourceTree = SOURCE_ROOT; };
+		00000000000000000000004D /* NotesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "YeneDeskNative/Features/Desk/NotesView.swift"; sourceTree = SOURCE_ROOT; };
+		00000000000000000000004F /* ReviewView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "YeneDeskNative/Features/Review/ReviewView.swift"; sourceTree = SOURCE_ROOT; };
+		000000000000000000000051 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "YeneDeskNative/Features/Settings/SettingsView.swift"; sourceTree = SOURCE_ROOT; };
+		000000000000000000000053 /* Components.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "YeneDeskNative/SharedUI/Components.swift"; sourceTree = SOURCE_ROOT; };
+		000000000000000000000055 /* AskDeskSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "YeneDeskNative/Features/Today/AskDeskSheet.swift"; sourceTree = SOURCE_ROOT; };
+		000000000000000000000057 /* CaptureSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "YeneDeskNative/Features/Today/CaptureSheet.swift"; sourceTree = SOURCE_ROOT; };
+		000000000000000000000059 /* TodayView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "YeneDeskNative/Features/Today/TodayView.swift"; sourceTree = SOURCE_ROOT; };
+		00000000000000000000005B /* YeneDeskNativeApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "YeneDeskNative/YeneDeskNativeApp.swift"; sourceTree = SOURCE_ROOT; };
+		00000000000000000000005D /* DashboardComposerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "YeneDeskNativeTests/DashboardComposerTests.swift"; sourceTree = SOURCE_ROOT; };
+		00000000000000000000005F /* DateUtilitiesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "YeneDeskNativeTests/DateUtilitiesTests.swift"; sourceTree = SOURCE_ROOT; };
+		000000000000000000000061 /* RichTextCodecTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "YeneDeskNativeTests/RichTextCodecTests.swift"; sourceTree = SOURCE_ROOT; };
+		000000000000000000000063 /* ValidatorsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "YeneDeskNativeTests/ValidatorsTests.swift"; sourceTree = SOURCE_ROOT; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		00000000000000000000000D /* Frameworks */ = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = ( ); runOnlyForDeploymentPostprocessing = 0; };
+		000000000000000000000010 /* Frameworks */ = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = ( ); runOnlyForDeploymentPostprocessing = 0; };
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXResourcesBuildPhase section */
+		00000000000000000000000C /* Resources */ = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = ( 00000000000000000000001D /* Assets.xcassets in Resources */, ); runOnlyForDeploymentPostprocessing = 0; };
+		00000000000000000000000F /* Resources */ = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = ( ); runOnlyForDeploymentPostprocessing = 0; };
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		00000000000000000000000B /* Sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (
+				000000000000000000000020 /* AppConfiguration.swift in Sources */,
+				000000000000000000000022 /* MainTabView.swift in Sources */,
+				000000000000000000000024 /* RootView.swift in Sources */,
+				000000000000000000000026 /* WorkspaceStore.swift in Sources */,
+				000000000000000000000066 /* DataChangeBus.swift in Sources */,
+				000000000000000000000028 /* Models.swift in Sources */,
+				00000000000000000000002A /* APIClient.swift in Sources */,
+				00000000000000000000002C /* APIError.swift in Sources */,
+				00000000000000000000002E /* CachedResponse.swift in Sources */,
+				000000000000000000000030 /* OfflineCache.swift in Sources */,
+				000000000000000000000032 /* LocalDevelopmentNotes.swift in Sources */,
+				000000000000000000000034 /* DashboardComposer.swift in Sources */,
+				000000000000000000000036 /* DateUtilities.swift in Sources */,
+				000000000000000000000038 /* Formatters.swift in Sources */,
+				00000000000000000000003A /* RichTextCodec.swift in Sources */,
+				00000000000000000000003C /* Validators.swift in Sources */,
+				00000000000000000000003E /* InboxViewModel.swift in Sources */,
+				000000000000000000000040 /* LogsViewModels.swift in Sources */,
+				000000000000000000000042 /* NotesViewModel.swift in Sources */,
+				000000000000000000000044 /* ReviewViewModel.swift in Sources */,
+				000000000000000000000046 /* TodayViewModel.swift in Sources */,
+				000000000000000000000048 /* ConnectionSetupView.swift in Sources */,
+				00000000000000000000004A /* InboxView.swift in Sources */,
+				00000000000000000000004C /* LogsView.swift in Sources */,
+				00000000000000000000004E /* NotesView.swift in Sources */,
+				000000000000000000000050 /* ReviewView.swift in Sources */,
+				000000000000000000000052 /* SettingsView.swift in Sources */,
+				000000000000000000000054 /* Components.swift in Sources */,
+				000000000000000000000056 /* AskDeskSheet.swift in Sources */,
+				000000000000000000000058 /* CaptureSheet.swift in Sources */,
+				00000000000000000000005A /* TodayView.swift in Sources */,
+				00000000000000000000005C /* YeneDeskNativeApp.swift in Sources */,
+			); runOnlyForDeploymentPostprocessing = 0; };
+		00000000000000000000000E /* Sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (
+				00000000000000000000005E /* DashboardComposerTests.swift in Sources */,
+				000000000000000000000060 /* DateUtilitiesTests.swift in Sources */,
+				000000000000000000000062 /* RichTextCodecTests.swift in Sources */,
+				000000000000000000000064 /* ValidatorsTests.swift in Sources */,
+			); runOnlyForDeploymentPostprocessing = 0; };
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXGroup section */
+		000000000000000000000002 = {isa = PBXGroup; children = ( 000000000000000000000003 /* YeneDeskNative */, 000000000000000000000004 /* YeneDeskNativeTests */, 000000000000000000000005 /* Products */, ); sourceTree = "<group>"; };
+		000000000000000000000003 /* YeneDeskNative */ = {isa = PBXGroup; children = (
+				00000000000000000000001F /* AppConfiguration.swift */,
+				000000000000000000000021 /* MainTabView.swift */,
+				000000000000000000000023 /* RootView.swift */,
+				000000000000000000000025 /* WorkspaceStore.swift */,
+				000000000000000000000065 /* DataChangeBus.swift */,
+				000000000000000000000027 /* Models.swift */,
+				000000000000000000000029 /* APIClient.swift */,
+				00000000000000000000002B /* APIError.swift */,
+				00000000000000000000002D /* CachedResponse.swift */,
+				00000000000000000000002F /* OfflineCache.swift */,
+				000000000000000000000031 /* LocalDevelopmentNotes.swift */,
+				000000000000000000000033 /* DashboardComposer.swift */,
+				000000000000000000000035 /* DateUtilities.swift */,
+				000000000000000000000037 /* Formatters.swift */,
+				000000000000000000000039 /* RichTextCodec.swift */,
+				00000000000000000000003B /* Validators.swift */,
+				00000000000000000000003D /* InboxViewModel.swift */,
+				00000000000000000000003F /* LogsViewModels.swift */,
+				000000000000000000000041 /* NotesViewModel.swift */,
+				000000000000000000000043 /* ReviewViewModel.swift */,
+				000000000000000000000045 /* TodayViewModel.swift */,
+				000000000000000000000047 /* ConnectionSetupView.swift */,
+				000000000000000000000049 /* InboxView.swift */,
+				00000000000000000000004B /* LogsView.swift */,
+				00000000000000000000004D /* NotesView.swift */,
+				00000000000000000000004F /* ReviewView.swift */,
+				000000000000000000000051 /* SettingsView.swift */,
+				000000000000000000000053 /* Components.swift */,
+				000000000000000000000055 /* AskDeskSheet.swift */,
+				000000000000000000000057 /* CaptureSheet.swift */,
+				000000000000000000000059 /* TodayView.swift */,
+				00000000000000000000005B /* YeneDeskNativeApp.swift */,
+				000000000000000000000006 /* Resources */,
+				00000000000000000000001E /* Info.plist */,
+			); path = YeneDeskNative; sourceTree = "<group>"; };
+		000000000000000000000006 /* Resources */ = {isa = PBXGroup; children = ( 00000000000000000000001C /* Assets.xcassets */, ); path = Resources; sourceTree = "<group>"; };
+		000000000000000000000004 /* YeneDeskNativeTests */ = {isa = PBXGroup; children = (
+				00000000000000000000005D /* DashboardComposerTests.swift */,
+				00000000000000000000005F /* DateUtilitiesTests.swift */,
+				000000000000000000000061 /* RichTextCodecTests.swift */,
+				000000000000000000000063 /* ValidatorsTests.swift */,
+			); path = YeneDeskNativeTests; sourceTree = "<group>"; };
+		000000000000000000000005 /* Products */ = {isa = PBXGroup; children = ( 000000000000000000000009 /* YeneDeskNative.app */, 00000000000000000000000A /* YeneDeskNativeTests.xctest */, ); name = Products; sourceTree = "<group>"; };
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		000000000000000000000007 /* YeneDeskNative */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 000000000000000000000014 /* Build configuration list for PBXNativeTarget "YeneDeskNative" */;
+			buildPhases = ( 00000000000000000000000B /* Sources */, 00000000000000000000000D /* Frameworks */, 00000000000000000000000C /* Resources */, );
+			buildRules = ( );
+			dependencies = ( );
+			name = YeneDeskNative;
+			productName = YeneDeskNative;
+			productReference = 000000000000000000000009 /* YeneDeskNative.app */;
+			productType = "com.apple.product-type.application";
+		};
+		000000000000000000000008 /* YeneDeskNativeTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 000000000000000000000015 /* Build configuration list for PBXNativeTarget "YeneDeskNativeTests" */;
+			buildPhases = ( 00000000000000000000000E /* Sources */, 000000000000000000000010 /* Frameworks */, 00000000000000000000000F /* Resources */, );
+			buildRules = ( );
+			dependencies = ( 000000000000000000000012 /* PBXTargetDependency */, );
+			name = YeneDeskNativeTests;
+			productName = YeneDeskNativeTests;
+			productReference = 00000000000000000000000A /* YeneDeskNativeTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		000000000000000000000001 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 2600;
+				LastUpgradeCheck = 2600;
+				TargetAttributes = {
+					000000000000000000000007 = { CreatedOnToolsVersion = 26.4.1; };
+					000000000000000000000008 = { CreatedOnToolsVersion = 26.4.1; TestTargetID = 000000000000000000000007; };
+				};
+			};
+			buildConfigurationList = 000000000000000000000013 /* Build configuration list for PBXProject "YeneDeskNative" */;
+			compatibilityVersion = "Xcode 15.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = ( en, Base, );
+			mainGroup = 000000000000000000000002;
+			productRefGroup = 000000000000000000000005 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = ( 000000000000000000000007 /* YeneDeskNative */, 000000000000000000000008 /* YeneDeskNativeTests */, );
+		};
+/* End PBXProject section */
+
+/* Begin XCBuildConfiguration section */
+		000000000000000000000016 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++20";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu17;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
+				SDKROOT = iphoneos;
+				SWIFT_STRICT_CONCURRENCY = complete;
+				SWIFT_VERSION = 6.0;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_TESTABILITY = YES;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+			};
+			name = Debug;
+		};
+		000000000000000000000017 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++20";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu17;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
+				SDKROOT = iphoneos;
+				SWIFT_STRICT_CONCURRENCY = complete;
+				SWIFT_VERSION = 6.0;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		000000000000000000000018 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 3;
+				DEVELOPMENT_TEAM = "";
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = YeneDeskNative/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = ( "$(inherited)", "@executable_path/Frameworks", );
+				MARKETING_VERSION = 3.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.yenedesk.native;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_STRICT_CONCURRENCY = complete;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		000000000000000000000019 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 3;
+				DEVELOPMENT_TEAM = "";
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = YeneDeskNative/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = ( "$(inherited)", "@executable_path/Frameworks", );
+				MARKETING_VERSION = 3.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.yenedesk.native;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_STRICT_CONCURRENCY = complete;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		00000000000000000000001A /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 3;
+				DEVELOPMENT_TEAM = "";
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = ( "$(inherited)", "@executable_path/Frameworks", "@loader_path/Frameworks", );
+				MARKETING_VERSION = 3.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.yenedesk.native.tests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_STRICT_CONCURRENCY = complete;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/YeneDeskNative.app/YeneDeskNative";
+			};
+			name = Debug;
+		};
+		00000000000000000000001B /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 3;
+				DEVELOPMENT_TEAM = "";
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = ( "$(inherited)", "@executable_path/Frameworks", "@loader_path/Frameworks", );
+				MARKETING_VERSION = 3.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.yenedesk.native.tests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_STRICT_CONCURRENCY = complete;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/YeneDeskNative.app/YeneDeskNative";
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		000000000000000000000013 /* Build configuration list for PBXProject "YeneDeskNative" */ = {isa = XCConfigurationList; buildConfigurations = ( 000000000000000000000016 /* Debug */, 000000000000000000000017 /* Release */, ); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+		000000000000000000000014 /* Build configuration list for PBXNativeTarget "YeneDeskNative" */ = {isa = XCConfigurationList; buildConfigurations = ( 000000000000000000000018 /* Debug */, 000000000000000000000019 /* Release */, ); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+		000000000000000000000015 /* Build configuration list for PBXNativeTarget "YeneDeskNativeTests" */ = {isa = XCConfigurationList; buildConfigurations = ( 00000000000000000000001A /* Debug */, 00000000000000000000001B /* Release */, ); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+/* End XCConfigurationList section */
+	};
+	rootObject = 000000000000000000000001 /* Project object */;
+}

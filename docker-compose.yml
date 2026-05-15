@@ -1,0 +1,94 @@
+services:
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile.backend
+    profiles: ["app", "local"]
+    environment:
+      NODE_ENV: production
+      HOST: 0.0.0.0
+      PORT: 3010
+      TRUST_PROXY: 1
+      DATABASE_PATH: /data/database.db
+      FRONTEND_URL: ${FRONTEND_URL:-http://localhost:8080}
+      APP_BASE_URL: ${APP_BASE_URL:-http://localhost:3010}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      SESSION_SECRET: ${SESSION_SECRET:-}
+      API_KEY: ${API_KEY:-}
+      AI_PROVIDER: ${AI_PROVIDER:-fireworks}
+      AI_MODEL: ${AI_MODEL:-accounts/fireworks/routers/kimi-k2p5-turbo}
+      AI_BASE_URL: ${AI_BASE_URL:-}
+      AI_API_KEY: ${AI_API_KEY:-}
+      FIREWORKS_API_KEY: ${FIREWORKS_API_KEY:-}
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+      TELEGRAM_ALLOWED_USER_ID: ${TELEGRAM_ALLOWED_USER_ID:-}
+      TELEGRAM_WEBHOOK_SECRET: ${TELEGRAM_WEBHOOK_SECRET:-}
+    ports:
+      - "3010:3010"
+    volumes:
+      - yenedesk-data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3010/api/health >/dev/null || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: .
+      dockerfile: Dockerfile.frontend
+    profiles: ["app", "local"]
+    ports:
+      - "8080:80"
+    depends_on:
+      - backend
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1/ >/dev/null || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    restart: unless-stopped
+
+  ops-dashboard:
+    build:
+      context: .
+      dockerfile: Dockerfile.ops-dashboard
+    profiles: ["ops", "local"]
+    environment:
+      NODE_ENV: production
+      YENEDESK_ADMIN_HOST: 0.0.0.0
+      YENEDESK_ADMIN_PORT: 3020
+      YENEDESK_ADMIN_DATA_DIR: /data/ops-dashboard
+      YENEDESK_ADMIN_REPO_ROOT: /workspace
+      YENEDESK_ADMIN_RELEASE_STATE_DIR: /data/release-state
+      YENEDESK_ADMIN_BACKUP_DIR: /data/backups
+      YENEDESK_ADMIN_USERNAME: ${YENEDESK_ADMIN_USERNAME:-admin}
+      YENEDESK_ADMIN_PASSWORD_HASH: ${YENEDESK_ADMIN_PASSWORD_HASH:-}
+      YENEDESK_ADMIN_SESSION_SECRET: ${YENEDESK_ADMIN_SESSION_SECRET:-}
+      YENEDESK_ADMIN_ENABLE_MUTATIONS: ${YENEDESK_ADMIN_ENABLE_MUTATIONS:-false}
+      YENEDESK_ADMIN_ACTION_CONFIRMATION: ${YENEDESK_ADMIN_ACTION_CONFIRMATION:-YENEDESK}
+      YENEDESK_BACKEND_URL: http://backend:3010
+      YENEDESK_FRONTEND_URL: http://frontend
+      YENEDESK_API_KEY: ${YENEDESK_API_KEY:-}
+      YENEDESK_ADMIN_BACKEND_SERVICE: ${YENEDESK_ADMIN_BACKEND_SERVICE:-yenedesk-backend}
+      YENEDESK_ADMIN_GITHUB_REPO: ${YENEDESK_ADMIN_GITHUB_REPO:-}
+      YENEDESK_ADMIN_GITHUB_TOKEN: ${YENEDESK_ADMIN_GITHUB_TOKEN:-}
+      YENEDESK_ADMIN_GITHUB_DEPLOY_WORKFLOW: ${YENEDESK_ADMIN_GITHUB_DEPLOY_WORKFLOW:-deploy-production.yml}
+    ports:
+      - "3020:3020"
+    depends_on:
+      backend:
+        condition: service_healthy
+    volumes:
+      - ./ops-dashboard/.data:/data/ops-dashboard
+      - .:/workspace
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3020/admin-api/auth/status >/dev/null || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    restart: unless-stopped
+
+volumes:
+  yenedesk-data:

@@ -1,0 +1,122 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - name: Install workspace dependencies
+        run: npm ci
+
+      - name: Run backend tests
+        run: npm -w @yenedesk/backend test
+
+  frontend:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - name: Install workspace dependencies
+        run: npm ci
+
+      - name: Run frontend tests
+        run: npm -w @yenedesk/frontend test
+
+      - name: Run ops dashboard tests
+        run: npm -w @yenedesk/ops-dashboard test
+
+      - name: Build frontend
+        run: npm -w @yenedesk/frontend run build
+
+      - name: Build ops dashboard
+        run: npm -w @yenedesk/ops-dashboard run build
+
+      - name: Create release bundle
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: |
+          mkdir -p artifacts/release
+          tar -czf artifacts/release/release-bundle.tar.gz \
+            --exclude ".git" \
+            --exclude ".github" \
+            --exclude ".claude" \
+            --exclude ".cursor" \
+            --exclude "artifacts" \
+            --exclude "node_modules" \
+            --exclude "backend/node_modules" \
+            --exclude "frontend/node_modules" \
+            --exclude "backend/database.db" \
+            --exclude "*.db" \
+            --exclude "*.sqlite" \
+            --exclude ".DS_Store" \
+            --exclude ".env" \
+            --exclude ".env.*" \
+            --exclude "backend/.env" \
+            --exclude "backend/.env.*" \
+            --exclude "frontend/.env" \
+            --exclude "frontend/.env.*" \
+            --exclude "artifacts" \
+            .
+
+      - name: Upload release bundle
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-bundle
+          path: artifacts/release/release-bundle.tar.gz
+          if-no-files-found: error
+
+  ci-result:
+    name: CI Result
+    needs:
+      - backend
+      - frontend
+    if: always()
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Assert required CI jobs completed cleanly
+        run: |
+          backend_result="${{ needs.backend.result }}"
+          frontend_result="${{ needs.frontend.result }}"
+
+          case "$backend_result" in
+            success) ;;
+            *) echo "Backend job finished with ${backend_result}" >&2; exit 1 ;;
+          esac
+
+          case "$frontend_result" in
+            success) ;;
+            *) echo "Frontend job finished with ${frontend_result}" >&2; exit 1 ;;
+          esac

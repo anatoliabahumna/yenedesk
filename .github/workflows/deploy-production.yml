@@ -1,0 +1,144 @@
+name: Deploy Production
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Git ref to deploy
+        required: true
+        default: main
+        type: string
+
+permissions:
+  actions: read
+  contents: read
+
+concurrency:
+  group: production-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment:
+      name: production
+
+    steps:
+      - name: Checkout requested ref
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.ref }}
+          fetch-depth: 0
+
+      - name: Resolve exact deployment SHA
+        id: resolve
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Confirm SHA is on main
+        env:
+          SHA: ${{ steps.resolve.outputs.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          git fetch origin main
+          if ! git merge-base --is-ancestor "$SHA" FETCH_HEAD; then
+            echo "Resolved SHA $SHA is not reachable from origin/main" >&2
+            exit 1
+          fi
+
+      - name: Locate successful CI run for SHA
+        id: ci-run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ steps.resolve.outputs.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh api \
+            --method GET \
+            -H "Accept: application/vnd.github+json" \
+            "/repos/${GITHUB_REPOSITORY}/actions/runs?head_sha=${SHA}&branch=main&event=push&status=completed" \
+            > ci-runs.json
+
+          run_id="$(node -e '
+            const fs = require("node:fs");
+            const payload = JSON.parse(fs.readFileSync("ci-runs.json", "utf8"));
+            const runs = Array.isArray(payload.workflow_runs) ? payload.workflow_runs : [];
+            const match = runs.find(
+              (run) => run.name === "CI" && run.head_sha === process.env.SHA && run.conclusion === "success",
+            );
+            if (match) {
+              process.stdout.write(String(match.id));
+            }
+          ')"
+
+          if [[ -z "$run_id" ]]; then
+            echo "No successful CI run found for SHA $SHA on main." >&2
+            exit 1
+          fi
+
+          echo "run_id=${run_id}" >> "$GITHUB_OUTPUT"
+
+      - name: Download release bundle from CI
+        id: artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ steps.ci-run.outputs.run_id }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts/release
+          gh run download "$RUN_ID" \
+            --repo "$GITHUB_REPOSITORY" \
+            --name release-bundle \
+            --dir artifacts/release
+
+          artifact_path="artifacts/release/release-bundle.tar.gz"
+          if [[ ! -f "$artifact_path" ]]; then
+            echo "Downloaded CI run $RUN_ID, but release-bundle.tar.gz was not present." >&2
+            exit 1
+          fi
+
+          echo "path=${artifact_path}" >> "$GITHUB_OUTPUT"
+
+      - name: Write deploy key
+        run: |
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "${{ secrets.DO_SSH_PRIVATE_KEY }}" > ~/.ssh/do_deploy_key
+          chmod 600 ~/.ssh/do_deploy_key
+
+      - name: Add VPS host to known_hosts
+        run: |
+          ssh-keyscan -p "${{ secrets.DO_SSH_PORT }}" -H "${{ secrets.DO_SSH_HOST }}" >> ~/.ssh/known_hosts
+
+      - name: Upload release bundle to VPS
+        env:
+          RELEASE_ARCHIVE: ${{ steps.artifact.outputs.path }}
+          SHA: ${{ steps.resolve.outputs.sha }}
+        run: |
+          remote_stage="/tmp/yenedesk-deploy-${SHA}"
+          ssh -i ~/.ssh/do_deploy_key -p "${{ secrets.DO_SSH_PORT }}" "${{ secrets.DO_SSH_USER }}@${{ secrets.DO_SSH_HOST }}" "rm -rf '${remote_stage}' && mkdir -p '${remote_stage}'"
+          scp -i ~/.ssh/do_deploy_key -P "${{ secrets.DO_SSH_PORT }}" "${RELEASE_ARCHIVE}" "${{ secrets.DO_SSH_USER }}@${{ secrets.DO_SSH_HOST }}:${remote_stage}/release-bundle.tar.gz"
+
+      - name: Deploy release on VPS
+        env:
+          SHA: ${{ steps.resolve.outputs.sha }}
+        run: |
+          ssh -i ~/.ssh/do_deploy_key -p "${{ secrets.DO_SSH_PORT }}" "${{ secrets.DO_SSH_USER }}@${{ secrets.DO_SSH_HOST }}" <<EOF
+            set -euo pipefail
+            remote_stage="/tmp/yenedesk-deploy-${SHA}"
+            cleanup() {
+              rm -rf "\${remote_stage}"
+            }
+            trap cleanup EXIT
+
+            mkdir -p "\${remote_stage}/bootstrap"
+            tar -xzf "\${remote_stage}/release-bundle.tar.gz" -C "\${remote_stage}/bootstrap"
+            bash "\${remote_stage}/bootstrap/deploy/digitalocean/deploy.sh" \
+              --release-archive "\${remote_stage}/release-bundle.tar.gz" \
+              --release-sha "${SHA}"
+          EOF

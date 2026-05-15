@@ -1,0 +1,66 @@
+const { afterEach, describe, it } = require('node:test');
+const assert = require('node:assert/strict');
+const { createTestApp } = require('./helpers/test-app');
+const { searchNotes } = require('../lib/notes-search');
+
+const cleanups = [];
+
+afterEach(() => {
+  while (cleanups.length) {
+    cleanups.pop()();
+  }
+});
+
+function setupTestApp(options) {
+  const context = createTestApp(options);
+  cleanups.push(() => context.cleanup());
+  return context;
+}
+
+function sqliteObject(db, type, name) {
+  return db.prepare('SELECT name, sql FROM sqlite_master WHERE type = ? AND name = ?').get(type, name);
+}
+
+describe('core module migrations', () => {
+  it('creates notes FTS external-content table and sync triggers on fresh databases', () => {
+    const { db } = setupTestApp();
+
+    assert.ok(sqliteObject(db, 'table', 'notes_fts'));
+    assert.ok(sqliteObject(db, 'trigger', 'notes_ai'));
+    assert.ok(sqliteObject(db, 'trigger', 'notes_ad'));
+    assert.ok(sqliteObject(db, 'trigger', 'notes_au'));
+
+    const noteColumns = db.prepare("PRAGMA table_info('notes')").all().map((column) => column.name);
+    assert.equal(noteColumns.includes('content_text'), true);
+
+    const version = Number(db.pragma('user_version', { simple: true }));
+    assert.equal(version >= 9, true);
+  });
+
+  it('keeps notes FTS in sync for insert, update, soft delete filtering, and rebuild', async () => {
+    const { request, db } = setupTestApp();
+
+    const created = await request.post('/api/notes', {
+      body: { title: 'FTS alpha', content: '<p>blue cobalt</p>' },
+    });
+    assert.equal(created.status, 201);
+    assert.deepEqual(
+      db.prepare("SELECT title FROM notes_fts WHERE notes_fts MATCH 'cobalt'").all(),
+      [{ title: 'FTS alpha' }],
+    );
+
+    const updated = await request.patch(`/api/notes/${created.body.id}`, {
+      body: { content: '<p>green amber</p>' },
+    });
+    assert.equal(updated.status, 200);
+    assert.equal(db.prepare("SELECT COUNT(*) AS count FROM notes_fts WHERE notes_fts MATCH 'cobalt'").get().count, 0);
+    assert.equal(db.prepare("SELECT COUNT(*) AS count FROM notes_fts WHERE notes_fts MATCH 'amber'").get().count, 1);
+
+    const deleted = await request.delete(`/api/notes/${created.body.id}`);
+    assert.equal(deleted.status, 204);
+    assert.deepEqual(searchNotes(db, 'amber'), []);
+
+    db.prepare("INSERT INTO notes_fts(notes_fts) VALUES('rebuild')").run();
+    assert.deepEqual(searchNotes(db, 'amber'), []);
+  });
+});

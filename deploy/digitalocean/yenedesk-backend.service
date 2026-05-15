@@ -1,0 +1,34 @@
+[Unit]
+Description=Yene Desk backend
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+User=yenedesk
+Group=www-data
+WorkingDirectory=/opt/yenedesk/current/backend
+Environment=NODE_ENV=production
+Environment=HOST=127.0.0.1
+Environment=RELEASE_ROOT=/opt/yenedesk/current
+Environment=SHARED_ENV_PATH=/opt/yenedesk/shared/backend.env
+EnvironmentFile=/opt/yenedesk/shared/backend.env
+ExecStart=/usr/bin/env node server.js
+Restart=always
+RestartSec=5
+StateDirectory=yenedesk
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectControlGroups=true
+ProtectKernelModules=true
+ProtectKernelTunables=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+
+# Keep app files read-only and persist only the SQLite state directory.
+ReadWritePaths=/var/lib/yenedesk
+
+[Install]
+WantedBy=multi-user.target

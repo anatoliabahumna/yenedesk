@@ -1,0 +1,10 @@
+{
+  "name": "@yenedesk/schemas",
+  "version": "0.1.0",
+  "private": true,
+  "main": "index.js",
+  "type": "commonjs",
+  "dependencies": {
+    "zod": "^4.1.12"
+  }
+}

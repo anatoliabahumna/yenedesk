@@ -1,0 +1,250 @@
+// Unit tests for the three AI provider adapters and the unified client.
+//
+// These tests use a stub `fetch` to verify each adapter:
+//   1. Sends the right URL, headers, and body shape for its provider
+//   2. Parses provider-specific responses into the neutral
+//      { content, toolCalls } shape that lib/integrations/fireworks.js expects
+//
+// If you add a new provider, add a stanza here.
+
+const test = require('node:test');
+const assert = require('node:assert');
+
+const openaiCompatible = require('../lib/ai/providers/openai-compatible');
+const anthropic = require('../lib/ai/providers/anthropic');
+const gemini = require('../lib/ai/providers/gemini');
+const { chatComplete } = require('../lib/ai/client');
+
+const SAMPLE_TOOLS = [
+  {
+    type: 'function',
+    function: {
+      name: 'capture_items',
+      description: 'demo',
+      parameters: { type: 'object', properties: {} },
+    },
+  },
+];
+
+const COMMON_REQUEST = {
+  system: 'You are a test.',
+  messages: [{ role: 'user', content: 'hello' }],
+  tools: SAMPLE_TOOLS,
+  toolChoice: 'auto',
+  temperature: 0.1,
+  maxTokens: 200,
+};
+
+function fakeFetch(captured, responseJson) {
+  return async (url, init) => {
+    captured.url = url;
+    captured.headers = init.headers;
+    captured.body = JSON.parse(init.body);
+    return {
+      ok: true,
+      status: 200,
+      json: async () => responseJson,
+      text: async () => JSON.stringify(responseJson),
+    };
+  };
+}
+
+// ---------- openai-compatible ----------
+
+test('openai-compatible: builds correct request shape and parses tool calls', async () => {
+  const captured = {};
+  const result = await chatComplete(COMMON_REQUEST, {
+    fetchImpl: fakeFetch(captured, {
+      choices: [{
+        message: {
+          content: null,
+          tool_calls: [{
+            id: 'call_1',
+            function: { name: 'capture_items', arguments: '{"items":[]}' },
+          }],
+        },
+      }],
+    }),
+    config: {
+      provider: 'openai',
+      adapter: 'openai-compatible',
+      baseURL: 'https://api.example.com/v1',
+      model: 'gpt-test',
+      apiKey: 'sk-test',
+      apiKeyEnvName: 'OPENAI_API_KEY',
+    },
+  });
+
+  assert.equal(captured.url, 'https://api.example.com/v1/chat/completions');
+  assert.equal(captured.headers.Authorization, 'Bearer sk-test');
+  assert.equal(captured.body.model, 'gpt-test');
+  assert.equal(captured.body.messages[0].role, 'system');
+  assert.equal(captured.body.messages[0].content, 'You are a test.');
+  assert.equal(captured.body.messages[1].role, 'user');
+  assert.equal(captured.body.tool_choice, 'auto');
+  assert.equal(captured.body.tools.length, 1);
+
+  assert.equal(result.toolCalls.length, 1);
+  assert.equal(result.toolCalls[0].name, 'capture_items');
+  assert.equal(result.toolCalls[0].arguments, '{"items":[]}');
+});
+
+// ---------- anthropic ----------
+
+test('anthropic: lifts system to top-level, converts tools, parses tool_use blocks', async () => {
+  const captured = {};
+  const result = await chatComplete(COMMON_REQUEST, {
+    fetchImpl: fakeFetch(captured, {
+      content: [
+        { type: 'text', text: 'sure thing' },
+        { type: 'tool_use', id: 'tu_1', name: 'capture_items', input: { items: [{ kind: 'note' }] } },
+      ],
+    }),
+    config: {
+      provider: 'anthropic',
+      adapter: 'anthropic',
+      baseURL: 'https://api.anthropic.com/v1',
+      model: 'claude-test',
+      apiKey: 'k-test',
+      apiKeyEnvName: 'ANTHROPIC_API_KEY',
+    },
+  });
+
+  assert.equal(captured.url, 'https://api.anthropic.com/v1/messages');
+  assert.equal(captured.headers['x-api-key'], 'k-test');
+  assert.equal(captured.headers['anthropic-version'], '2023-06-01');
+  assert.equal(captured.body.system, 'You are a test.');
+  // Anthropic messages must NOT include the system role.
+  assert.equal(captured.body.messages.find((m) => m.role === 'system'), undefined);
+  // Tools converted: no `function` wrapper, has input_schema.
+  assert.equal(captured.body.tools[0].name, 'capture_items');
+  assert.equal(captured.body.tools[0].input_schema.type, 'object');
+  // Tool choice mapped: 'auto' -> { type: 'auto' }.
+  assert.deepEqual(captured.body.tool_choice, { type: 'auto' });
+
+  assert.equal(result.content, 'sure thing');
+  assert.equal(result.toolCalls.length, 1);
+  assert.equal(result.toolCalls[0].name, 'capture_items');
+  assert.equal(JSON.parse(result.toolCalls[0].arguments).items[0].kind, 'note');
+});
+
+test('anthropic: maps explicit-function tool_choice to { type: tool, name }', async () => {
+  const captured = {};
+  await chatComplete(
+    { ...COMMON_REQUEST, toolChoice: { type: 'function', function: { name: 'answer_query' } } },
+    {
+      fetchImpl: fakeFetch(captured, { content: [{ type: 'text', text: '' }] }),
+      config: {
+        provider: 'anthropic', adapter: 'anthropic',
+        baseURL: 'https://api.anthropic.com/v1', model: 'claude-test',
+        apiKey: 'k', apiKeyEnvName: 'ANTHROPIC_API_KEY',
+      },
+    },
+  );
+  assert.deepEqual(captured.body.tool_choice, { type: 'tool', name: 'answer_query' });
+});
+
+// ---------- gemini ----------
+
+test('gemini: model in URL, key in query, system in systemInstruction, parses functionCall', async () => {
+  const captured = {};
+  const result = await chatComplete(COMMON_REQUEST, {
+    fetchImpl: fakeFetch(captured, {
+      candidates: [{
+        content: {
+          parts: [
+            { text: 'okay' },
+            { functionCall: { name: 'capture_items', args: { items: [{ kind: 'note' }] } } },
+          ],
+        },
+      }],
+    }),
+    config: {
+      provider: 'gemini',
+      adapter: 'gemini',
+      baseURL: 'https://generativelanguage.googleapis.com/v1beta',
+      model: 'gemini-test',
+      apiKey: 'g-test',
+      apiKeyEnvName: 'GEMINI_API_KEY',
+    },
+  });
+
+  assert.ok(captured.url.startsWith('https://generativelanguage.googleapis.com/v1beta/models/gemini-test:generateContent?key=g-test'));
+  // Headers do NOT include Authorization for Gemini.
+  assert.equal(captured.headers.Authorization, undefined);
+  assert.equal(captured.body.systemInstruction.parts[0].text, 'You are a test.');
+  // Messages converted to contents with role 'user' (assistant would be 'model').
+  assert.equal(captured.body.contents[0].role, 'user');
+  // Tools wrapped in functionDeclarations.
+  assert.equal(captured.body.tools[0].functionDeclarations[0].name, 'capture_items');
+
+  assert.equal(result.content, 'okay');
+  assert.equal(result.toolCalls.length, 1);
+  assert.equal(result.toolCalls[0].name, 'capture_items');
+  assert.equal(JSON.parse(result.toolCalls[0].arguments).items[0].kind, 'note');
+});
+
+// ---------- error path ----------
+
+test('client: surfaces non-2xx as Error with status', async () => {
+  const errorFetch = async () => ({
+    ok: false,
+    status: 429,
+    text: async () => 'rate limited',
+    json: async () => ({}),
+  });
+  await assert.rejects(
+    chatComplete(COMMON_REQUEST, {
+      fetchImpl: errorFetch,
+      config: {
+        provider: 'openai', adapter: 'openai-compatible',
+        baseURL: 'https://api.example.com/v1', model: 'm', apiKey: 'k',
+        apiKeyEnvName: 'OPENAI_API_KEY',
+      },
+    }),
+    (err) =>
+      err.status === 502 &&            // normalized to gateway-style status for the client
+      err.upstreamStatus === 429 &&    // original upstream status preserved
+      err.expose === true &&           // surfaced through errorHandler instead of "Internal server error"
+      /openai/.test(err.message) &&
+      /rate limited/.test(err.message),
+  );
+});
+
+// ---------- gemini schema sanitizer ----------
+//
+// Gemini's function-calling schema is a subset of JSON Schema — it rejects
+// `additionalProperties`, `default`, `oneOf`, `allOf`, and bare `anyOf`.
+// Regression test: feed the *actual* tool definitions used by the AI ask
+// flow through the adapter and assert none of those keywords leak through.
+
+test('gemini: sanitizes the real tool definitions to Gemini-accepted subset', () => {
+  const { ALL_TOOLS } = require('../lib/integrations/fireworks');
+  const body = gemini.buildRequestBody({
+    model: 'm',
+    system: 'sys',
+    messages: [{ role: 'user', content: 'hi' }],
+    tools: ALL_TOOLS,
+    toolChoice: 'auto',
+    temperature: 0.1,
+    maxTokens: 100,
+  });
+  const json = JSON.stringify(body);
+  for (const banned of ['additionalProperties', '"oneOf"', '"allOf"', '"default"']) {
+    assert.equal(json.includes(banned), false, `Gemini payload still contains ${banned}`);
+  }
+  // anyOf with a [T, null] pair should have been collapsed into nullable.
+  // Bare anyOf without the null pattern is also dropped, so it must be gone too.
+  assert.equal(json.includes('"anyOf"'), false, 'Gemini payload still contains anyOf');
+});
+
+// ---------- adapter exports sanity ----------
+
+test('every adapter exposes the required surface', () => {
+  for (const adapter of [openaiCompatible, anthropic, gemini]) {
+    assert.equal(typeof adapter.endpointPath, 'function');
+    assert.equal(typeof adapter.buildHeaders, 'function');
+    assert.equal(typeof adapter.buildRequestBody, 'function');
+    assert.equal(typeof adapter.parseResponse, 'function');
+  }
+});

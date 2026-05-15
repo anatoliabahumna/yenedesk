@@ -1,0 +1,618 @@
+import { useEffect, useRef, useState } from 'react'
+import { Loader2, Upload, Repeat2, WalletCards } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Input } from '@/components/ui/input'
+import { Select } from '@/components/ui/select'
+import { Textarea } from '@/components/ui/textarea'
+import { useToast } from '@/components/ui/use-toast'
+import { FinanceOverview } from './components/FinanceOverview'
+import { TransactionList } from './components/TransactionList'
+import { CategoryList } from './components/CategoryList'
+import { CategoryDialog } from './components/CategoryDialog'
+import { TransactionDialog } from './components/TransactionDialog'
+import { DeleteConfirmDialog } from '@/components/app/DeleteConfirmDialog'
+import { PageHeader } from '@/components/app/PageHeader'
+import { SegmentedControl } from '@/components/app/SegmentedControl'
+import { useFinanceData } from '@/hooks/useFinanceData'
+import { apiJson, apiJsonRequest } from '@/lib/api'
+import { getLocalDateString } from '@/lib/dates'
+import { formatCurrency } from '@/lib/formatters'
+
+const TABS = [
+  { id: 'overview', label: 'Overview' },
+  { id: 'transactions', label: 'Transactions' },
+  { id: 'budgets', label: 'Budgets' },
+  { id: 'recurring', label: 'Recurring' },
+  { id: 'import', label: 'Import' },
+  { id: 'categories', label: 'Categories' },
+]
+
+function currentMonth() {
+  return new Date().toISOString().slice(0, 7)
+}
+
+function BudgetPanel({ summary, categories, onSetBudget }) {
+  const expenseCategories = categories.filter((category) => category.kind === 'expense')
+  return (
+    <div className="space-y-4">
+      <div className="surface-panel p-5">
+        <p className="text-sm font-semibold text-foreground">{summary?.sentence || 'Set budgets to see monthly pacing.'}</p>
+      </div>
+      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+        {expenseCategories.map((category) => {
+          const budgetRow = summary?.categories?.find((row) => Number(row.category_id) === Number(category.id))
+          const spent = Number(budgetRow?.spent || 0)
+          const budget = Number(budgetRow?.budget || 0)
+          const ratio = budget ? Math.min(spent / budget, 1.5) : 0
+          const tone = ratio > 1 ? 'bg-destructive' : ratio >= 0.8 ? 'bg-amber-500' : 'bg-emerald-500'
+          return (
+            <div key={category.id} className="surface-panel p-4">
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <p className="font-semibold text-foreground">{category.name}</p>
+                  <p className="text-sm text-muted-foreground">
+                    {formatCurrency(spent)} spent{budget ? ` of ${formatCurrency(budget)}` : ''}
+                  </p>
+                </div>
+                <Button variant="outline" size="sm" onClick={() => onSetBudget(category, budget)}>
+                  {budget ? 'Edit' : 'Set'}
+                </Button>
+              </div>
+              <div className="mt-4 h-2 overflow-hidden rounded-full bg-muted">
+                <div className={`h-full ${tone}`} style={{ width: `${Math.min(ratio * 100, 100)}%` }} />
+              </div>
+            </div>
+          )
+        })}
+      </div>
+    </div>
+  )
+}
+
+function RecurringPanel({ recurring, onAction }) {
+  return (
+    <div className="surface-panel overflow-hidden">
+      {recurring.length ? recurring.map((item) => (
+        <div key={item.id} className="flex flex-col gap-3 border-b border-border/50 px-4 py-4 last:border-0 lg:flex-row lg:items-center lg:justify-between">
+          <div>
+            <p className="font-semibold text-foreground">{item.category_name} · {formatCurrency(item.amount)}</p>
+            <p className="text-sm text-muted-foreground">
+              Next {item.next_due_date} · {item.recurrence_rule} · {item.active ? 'Active' : 'Paused'}
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Button variant="outline" size="sm" onClick={() => onAction(item, 'skip_next')}>Skip next</Button>
+            <Button variant="outline" size="sm" onClick={() => onAction(item, item.active ? 'pause' : 'activate')}>
+              {item.active ? 'Pause' : 'Activate'}
+            </Button>
+          </div>
+        </div>
+      )) : (
+        <p className="p-5 text-sm text-muted-foreground">No recurring transactions yet.</p>
+      )}
+    </div>
+  )
+}
+
+export default function Finance({ embedded = false } = {}) {
+  const { toast } = useToast()
+  const { categories, transactions, isLoading, fetchData, saveCategory, saveTransaction, deleteItem } = useFinanceData(toast)
+
+  const [activeTab, setActiveTab] = useState('overview')
+  const [month, setMonth] = useState(currentMonth())
+  const [summary, setSummary] = useState(null)
+  const [recurring, setRecurring] = useState([])
+  const [quickAdd, setQuickAdd] = useState('')
+  const [importContent, setImportContent] = useState('')
+  const [importPreview, setImportPreview] = useState(null)
+  const [isSubmitting, setIsSubmitting] = useState(false)
+  const [isDeleting, setIsDeleting] = useState(false)
+  const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false)
+  const [showUnsavedWarning, setShowUnsavedWarning] = useState(false)
+
+  const [isCategoryDialogOpen, setIsCategoryDialogOpen] = useState(false)
+  const [currentCategory, setCurrentCategory] = useState(null)
+  const [categoryForm, setCategoryForm] = useState({ name: '', kind: 'expense' })
+  const originalCategoryForm = useRef({ name: '', kind: 'expense' })
+
+  const [isTransactionDialogOpen, setIsTransactionDialogOpen] = useState(false)
+  const [currentTransaction, setCurrentTransaction] = useState(null)
+  const [transactionForm, setTransactionForm] = useState({
+    category_id: '',
+    amount: '',
+    date: getLocalDateString(),
+    note: '',
+  })
+  const originalTransactionForm = useRef({
+    category_id: '',
+    amount: '',
+    date: getLocalDateString(),
+    note: '',
+  })
+
+  const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false)
+  const [itemToDelete, setItemToDelete] = useState(null)
+  const [deleteType, setDeleteType] = useState(null)
+  const [formErrors, setFormErrors] = useState({})
+
+  const loadFinanceExtras = async () => {
+    try {
+      const [summaryData, recurringData] = await Promise.all([
+        apiJson(`/api/finance/summary?month=${month}`, {}, 'Failed to load finance summary'),
+        apiJson('/api/finance/recurring', {}, 'Failed to load recurring transactions'),
+      ])
+      setSummary(summaryData)
+      setRecurring(Array.isArray(recurringData) ? recurringData : [])
+    } catch (error) {
+      toast.error('Failed to load finance extras', error.message)
+    }
+  }
+
+  useEffect(() => {
+    loadFinanceExtras()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [month, transactions.length, categories.length])
+
+  useEffect(() => {
+    const categoryChanges =
+      categoryForm.name !== originalCategoryForm.current.name ||
+      categoryForm.kind !== originalCategoryForm.current.kind
+
+    const transactionChanges =
+      transactionForm.category_id !== originalTransactionForm.current.category_id ||
+      transactionForm.amount !== originalTransactionForm.current.amount ||
+      transactionForm.date !== originalTransactionForm.current.date ||
+      transactionForm.note !== originalTransactionForm.current.note
+
+    setHasUnsavedChanges(categoryChanges || transactionChanges)
+  }, [categoryForm, transactionForm])
+
+  const validateCategoryForm = () => {
+    const errors = {}
+    if (!categoryForm.name.trim()) errors.name = 'Category name is required'
+    if (categoryForm.name.length > 50) errors.name = 'Name must be under 50 characters'
+    setFormErrors(errors)
+    return Object.keys(errors).length === 0
+  }
+
+  const validateTransactionForm = () => {
+    const errors = {}
+    if (!transactionForm.category_id) errors.category_id = 'Please select a category'
+    if (!transactionForm.amount || parseFloat(transactionForm.amount) <= 0) errors.amount = 'Amount must be greater than 0'
+    if (!transactionForm.date) errors.date = 'Date is required'
+    setFormErrors(errors)
+    return Object.keys(errors).length === 0
+  }
+
+  const handleCategorySubmit = async (event) => {
+    event.preventDefault()
+    if (!validateCategoryForm()) return
+
+    setIsSubmitting(true)
+    try {
+      await saveCategory(categoryForm, currentCategory)
+      setIsCategoryDialogOpen(false)
+      setCategoryForm({ name: '', kind: 'expense' })
+      setCurrentCategory(null)
+      setHasUnsavedChanges(false)
+      setFormErrors({})
+      toast.success(currentCategory ? 'Category updated' : 'Category created')
+    } catch (error) {
+      toast.error('Failed to save category', error.message)
+    } finally {
+      setIsSubmitting(false)
+    }
+  }
+
+  const handleTransactionSubmit = async (event) => {
+    event.preventDefault()
+    if (!validateTransactionForm()) return
+
+    setIsSubmitting(true)
+    try {
+      await saveTransaction(transactionForm, currentTransaction)
+      setIsTransactionDialogOpen(false)
+      setTransactionForm({ category_id: '', amount: '', date: getLocalDateString(), note: '' })
+      setCurrentTransaction(null)
+      setHasUnsavedChanges(false)
+      setFormErrors({})
+      toast.success(currentTransaction ? 'Transaction updated' : 'Transaction created')
+    } catch (error) {
+      toast.error('Failed to save transaction', error.message)
+    } finally {
+      setIsSubmitting(false)
+    }
+  }
+
+  const handleDelete = async () => {
+    setIsDeleting(true)
+    try {
+      await deleteItem(itemToDelete, deleteType)
+      setIsDeleteDialogOpen(false)
+      setItemToDelete(null)
+    } catch (error) {
+      toast.error('Failed to delete item', error.message)
+    } finally {
+      setIsDeleting(false)
+    }
+  }
+
+  const handleQuickAdd = async (event) => {
+    event.preventDefault()
+    if (!quickAdd.trim()) return
+    try {
+      await apiJsonRequest('/api/finance/quick-add', {
+        method: 'POST',
+        body: { text: quickAdd.trim(), confirm: true },
+      }, 'Failed to quick-add transaction')
+      setQuickAdd('')
+      await Promise.all([loadFinanceExtras(), fetchData()])
+      toast.success('Transaction added')
+    } catch (error) {
+      toast.error('Quick add failed', error.message)
+    }
+  }
+
+  const setBudget = async (category, currentAmount) => {
+    const raw = window.prompt(`Budget for ${category.name} in ${month}`, currentAmount || '')
+    if (raw === null) return
+    const amount = Number(raw)
+    if (!Number.isFinite(amount) || amount < 0) {
+      toast.error('Invalid budget', 'Use a zero or positive amount.')
+      return
+    }
+    try {
+      await apiJsonRequest(`/api/finance/budgets/${category.id}/${month}`, {
+        method: 'PUT',
+        body: { amount },
+      }, 'Failed to save budget')
+      await loadFinanceExtras()
+      toast.success('Budget saved')
+    } catch (error) {
+      toast.error('Budget failed', error.message)
+    }
+  }
+
+  const recurringAction = async (item, action) => {
+    try {
+      await apiJsonRequest(`/api/finance/recurring/${item.id}`, {
+        method: 'PATCH',
+        body: { action },
+      }, 'Failed to update recurring transaction')
+      await loadFinanceExtras()
+      toast.success('Recurring transaction updated')
+    } catch (error) {
+      toast.error('Recurring update failed', error.message)
+    }
+  }
+
+  const createRecurring = async (event) => {
+    event.preventDefault()
+    const form = new FormData(event.currentTarget)
+    try {
+      await apiJsonRequest('/api/finance/recurring', {
+        method: 'POST',
+        body: {
+          category_id: Number(form.get('category_id')),
+          amount: Number(form.get('amount')),
+          next_due_date: String(form.get('next_due_date')),
+          recurrence_rule: String(form.get('recurrence_rule')),
+          note: String(form.get('note') || ''),
+        },
+      }, 'Failed to create recurring transaction')
+      event.currentTarget.reset()
+      await loadFinanceExtras()
+      toast.success('Recurring transaction created')
+    } catch (error) {
+      toast.error('Recurring create failed', error.message)
+    }
+  }
+
+  const previewImport = async () => {
+    if (!importContent.trim()) return
+    try {
+      const preview = await apiJsonRequest('/api/finance/import/preview', {
+        method: 'POST',
+        body: { file_name: 'pasted.csv', content: importContent },
+      }, 'Failed to preview import')
+      setImportPreview(preview)
+      toast.success('Import preview ready')
+    } catch (error) {
+      toast.error('Import preview failed', error.message)
+    }
+  }
+
+  const commitImport = async () => {
+    if (!importPreview) return
+    try {
+      const result = await apiJsonRequest('/api/finance/import/commit', {
+        method: 'POST',
+        body: {
+          file_id: importPreview.file_id,
+          mapping: importPreview.suggested_mapping,
+          default_category_id: categories.find((category) => category.kind === 'expense')?.id || null,
+        },
+      }, 'Failed to import CSV')
+      setImportContent('')
+      setImportPreview(null)
+      await Promise.all([fetchData(), loadFinanceExtras()])
+      toast.success(`Imported ${result.inserted} transactions`)
+    } catch (error) {
+      toast.error('Import failed', error.message)
+    }
+  }
+
+  const openNewCategory = () => {
+    setCurrentCategory(null)
+    setCategoryForm({ name: '', kind: 'expense' })
+    originalCategoryForm.current = { name: '', kind: 'expense' }
+    setFormErrors({})
+    setHasUnsavedChanges(false)
+    setIsCategoryDialogOpen(true)
+  }
+
+  const openEditCategory = (category) => {
+    setCurrentCategory(category)
+    setCategoryForm({ name: category.name, kind: category.kind })
+    originalCategoryForm.current = { name: category.name, kind: category.kind }
+    setFormErrors({})
+    setHasUnsavedChanges(false)
+    setIsCategoryDialogOpen(true)
+  }
+
+  const openNewTransaction = () => {
+    const nextForm = {
+      category_id: categories[0]?.id || '',
+      amount: '',
+      date: getLocalDateString(),
+      note: '',
+    }
+    setCurrentTransaction(null)
+    setTransactionForm(nextForm)
+    originalTransactionForm.current = { ...nextForm }
+    setFormErrors({})
+    setHasUnsavedChanges(false)
+    setIsTransactionDialogOpen(true)
+  }
+
+  const openEditTransaction = (transaction) => {
+    const nextForm = {
+      category_id: transaction.category_id,
+      amount: transaction.amount,
+      date: transaction.date,
+      note: transaction.note || '',
+    }
+    setCurrentTransaction(transaction)
+    setTransactionForm(nextForm)
+    originalTransactionForm.current = { ...nextForm }
+    setFormErrors({})
+    setHasUnsavedChanges(false)
+    setIsTransactionDialogOpen(true)
+  }
+
+  const confirmCloseDialog = () => {
+    setShowUnsavedWarning(false)
+    setIsCategoryDialogOpen(false)
+    setIsTransactionDialogOpen(false)
+    setCategoryForm({ name: '', kind: 'expense' })
+    setTransactionForm({ category_id: '', amount: '', date: getLocalDateString(), note: '' })
+    setHasUnsavedChanges(false)
+    setFormErrors({})
+  }
+
+  const handleCategoryDialogClose = (isOpen) => {
+    if (!isOpen && hasUnsavedChanges) {
+      setShowUnsavedWarning(true)
+      return
+    }
+    setIsCategoryDialogOpen(isOpen)
+  }
+
+  const handleTransactionDialogClose = (isOpen) => {
+    if (!isOpen && hasUnsavedChanges) {
+      setShowUnsavedWarning(true)
+      return
+    }
+    setIsTransactionDialogOpen(isOpen)
+  }
+
+  if (isLoading) {
+    return (
+      <div className="space-y-6">
+        <div className="h-24 w-full animate-pulse rounded-xl bg-muted/50" />
+        <div className="surface-panel overflow-hidden">
+          <div className="h-12 w-full border-b border-border/50 bg-muted/20" />
+          {[...Array(5)].map((_, i) => (
+            <div key={i} className="flex h-16 items-center gap-4 border-b border-border/50 px-4 last:border-0">
+              <div className="h-4 w-24 animate-pulse rounded bg-muted/60" />
+              <div className="h-6 w-20 animate-pulse rounded-full bg-muted/60" />
+              <div className="h-4 w-16 animate-pulse rounded bg-muted/60" />
+              <div className="h-4 w-full max-w-[200px] animate-pulse rounded bg-muted/40" />
+            </div>
+          ))}
+        </div>
+      </div>
+    )
+  }
+
+  return (
+    <div className="space-y-6">
+      {embedded ? null : (
+        <PageHeader
+          title="Finance"
+          description="Track income, expenses, and category-level spending."
+          actions={<SegmentedControl items={TABS} value={activeTab} onChange={setActiveTab} />}
+        />
+      )}
+
+      {embedded ? (
+        <SegmentedControl items={TABS} value={activeTab} onChange={setActiveTab} />
+      ) : null}
+
+      <div className="surface-panel grid gap-3 p-4 lg:grid-cols-[12rem_minmax(0,1fr)]">
+        <Input type="month" value={month} onChange={(event) => setMonth(event.target.value || currentMonth())} aria-label="Finance month" />
+        <form onSubmit={handleQuickAdd} className="flex gap-2">
+          <Input
+            value={quickAdd}
+            onChange={(event) => setQuickAdd(event.target.value)}
+            placeholder="Quick add: 20 lunch food"
+          />
+          <Button type="submit" disabled={!quickAdd.trim()}>
+            <WalletCards className="h-4 w-4" aria-hidden="true" />
+            Add
+          </Button>
+        </form>
+      </div>
+
+      {activeTab === 'overview' ? (
+        <div className="space-y-4">
+          {summary ? (
+            <div className="surface-panel p-5">
+              <p className="text-base font-semibold text-foreground">{summary.sentence}</p>
+            </div>
+          ) : null}
+          <FinanceOverview transactions={transactions} categories={categories} />
+        </div>
+      ) : null}
+      {activeTab === 'transactions' ? (
+        <TransactionList
+          transactions={transactions}
+          onEdit={openEditTransaction}
+          onDelete={(transaction) => {
+            setItemToDelete(transaction)
+            setDeleteType('transaction')
+            setIsDeleteDialogOpen(true)
+          }}
+          onNew={openNewTransaction}
+        />
+      ) : null}
+      {activeTab === 'budgets' ? (
+        <BudgetPanel month={month} summary={summary} categories={categories} onSetBudget={setBudget} />
+      ) : null}
+      {activeTab === 'recurring' ? (
+        <div className="space-y-4">
+          <form onSubmit={createRecurring} className="surface-panel grid gap-3 p-4 md:grid-cols-2 xl:grid-cols-6">
+            <Select name="category_id" defaultValue={categories.find((category) => category.kind === 'expense')?.id || ''} required>
+              <option value="">Category</option>
+              {categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}
+            </Select>
+            <Input name="amount" type="number" step="0.01" min="0.01" placeholder="Amount" required />
+            <Input name="next_due_date" type="date" defaultValue={getLocalDateString()} required />
+            <Input name="recurrence_rule" placeholder="monthly:1@09:00" required />
+            <Input name="note" placeholder="Note" />
+            <Button type="submit">
+              <Repeat2 className="h-4 w-4" aria-hidden="true" />
+              Add
+            </Button>
+          </form>
+          <RecurringPanel recurring={recurring} onAction={recurringAction} />
+        </div>
+      ) : null}
+      {activeTab === 'import' ? (
+        <div className="space-y-4">
+          <div className="surface-panel space-y-3 p-4">
+            <Textarea
+              value={importContent}
+              onChange={(event) => setImportContent(event.target.value)}
+              placeholder="Paste CSV content here"
+              className="min-h-48 font-mono text-xs"
+            />
+            <div className="flex flex-wrap gap-2">
+              <Button type="button" onClick={previewImport} disabled={!importContent.trim()}>
+                <Upload className="h-4 w-4" aria-hidden="true" />
+                Preview
+              </Button>
+              <a
+                href={`/api/finance/export?from=${month}-01&to=${month}-31&format=csv`}
+                className="inline-flex h-10 items-center justify-center rounded-md border border-border bg-background/90 px-4 py-2 text-sm font-medium text-foreground hover:bg-accent"
+              >
+                Export CSV
+              </a>
+            </div>
+          </div>
+          {importPreview ? (
+            <div className="surface-panel space-y-3 p-4">
+              <p className="text-sm font-semibold text-foreground">Preview: {importPreview.rows.length} sample rows</p>
+              <div className="overflow-x-auto">
+                <table className="min-w-full text-left text-xs">
+                  <thead>
+                    <tr>{importPreview.headers.map((header) => <th key={header} className="border-b border-border px-2 py-2">{header}</th>)}</tr>
+                  </thead>
+                  <tbody>
+                    {importPreview.rows.map((row, rowIndex) => (
+                      <tr key={rowIndex}>
+                        {importPreview.headers.map((header) => <td key={header} className="border-b border-border/40 px-2 py-2">{row[header]}</td>)}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <Button onClick={commitImport}>Import transactions</Button>
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+      {activeTab === 'categories' ? (
+        <CategoryList
+          categories={categories}
+          transactions={transactions}
+          onEdit={openEditCategory}
+          onDelete={(category) => {
+            setItemToDelete(category)
+            setDeleteType('category')
+            setIsDeleteDialogOpen(true)
+          }}
+          onNew={openNewCategory}
+        />
+      ) : null}
+
+      <CategoryDialog
+        isOpen={isCategoryDialogOpen}
+        onOpenChange={handleCategoryDialogClose}
+        currentCategory={currentCategory}
+        form={categoryForm}
+        setForm={setCategoryForm}
+        formErrors={formErrors}
+        isSubmitting={isSubmitting}
+        onSubmit={handleCategorySubmit}
+      />
+
+      <TransactionDialog
+        isOpen={isTransactionDialogOpen}
+        onOpenChange={handleTransactionDialogClose}
+        currentTransaction={currentTransaction}
+        form={transactionForm}
+        setForm={setTransactionForm}
+        formErrors={formErrors}
+        isSubmitting={isSubmitting}
+        onSubmit={handleTransactionSubmit}
+        categories={categories}
+      />
+
+      <Dialog open={showUnsavedWarning} onOpenChange={setShowUnsavedWarning}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Discard Changes</DialogTitle>
+            <DialogDescription>You have unsaved edits in the current form.</DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setShowUnsavedWarning(false)}>
+              Keep Editing
+            </Button>
+            <Button variant="destructive" onClick={confirmCloseDialog}>
+              Discard Changes
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <DeleteConfirmDialog
+        isOpen={isDeleteDialogOpen}
+        onClose={setIsDeleteDialogOpen}
+        onConfirm={handleDelete}
+        isDeleting={isDeleting}
+      />
+    </div>
+  )
+}

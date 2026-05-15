@@ -1,0 +1,26 @@
+{
+  "name": "yenedesk",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Clean YeneDesk workspace for the web app, backend, iOS app, and deployment assets.",
+  "workspaces": [
+    "frontend",
+    "backend",
+    "ops-dashboard",
+    "shared/schemas"
+  ],
+  "scripts": {
+    "dev:web": "npm -w @yenedesk/frontend run dev",
+    "dev:backend": "npm -w @yenedesk/backend run dev",
+    "dev:ops": "npm -w @yenedesk/ops-dashboard run dev",
+    "test": "npm -w @yenedesk/backend test && npm -w @yenedesk/frontend test && npm -w @yenedesk/ops-dashboard test",
+    "build": "npm -w @yenedesk/frontend run build",
+    "build:ops": "npm -w @yenedesk/ops-dashboard run build",
+    "ci": "npm run test && npm run build && npm run build:ops",
+    "dev:ops:server": "npm -w @yenedesk/ops-dashboard run dev:server",
+    "test:ops": "npm -w @yenedesk/ops-dashboard test"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

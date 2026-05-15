@@ -1,0 +1,677 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import {
+  Edit,
+  History,
+  LayoutDashboard,
+  Loader2,
+  Maximize2,
+  Minimize2,
+  Pin,
+  PinOff,
+  Plus,
+  Search,
+  StickyNote,
+  Tags,
+  Trash2,
+  X,
+} from 'lucide-react'
+import { SegmentedControl } from '@/components/app/SegmentedControl'
+import { EmptyState } from '@/components/app/EmptyState'
+import { Button } from '@/components/ui/button'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { RichEditor } from '@/components/ui/rich-editor'
+import { useToast } from '@/components/ui/use-toast'
+import { PageHeader } from '@/components/app/PageHeader'
+import { formatDateTime } from '@/lib/formatters'
+import { apiFetch } from '@/lib/api'
+import { sanitizeRichHtml, stripRichText } from '@/lib/sanitize'
+
+function stripHtml(html) {
+  return stripRichText(html)
+}
+
+function wordCount(text) {
+  const plain = stripHtml(text)
+  if (!plain) return 0
+  return plain.trim().split(/\s+/).filter(Boolean).length
+}
+
+export default function Notes() {
+  const [notes, setNotes] = useState([])
+  const [tags, setTags] = useState([])
+  const [isLoading, setIsLoading] = useState(true)
+  const [searchQuery, setSearchQuery] = useState('')
+  const [kindFilter, setKindFilter] = useState('all')
+  const [tagFilter, setTagFilter] = useState('')
+  const [isDialogOpen, setIsDialogOpen] = useState(false)
+  const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false)
+  const [historyNote, setHistoryNote] = useState(null)
+  const [revisions, setRevisions] = useState([])
+  const [currentNote, setCurrentNote] = useState(null)
+  const [noteToDelete, setNoteToDelete] = useState(null)
+  const [formData, setFormData] = useState({ title: '', content: '' })
+  const [tagInput, setTagInput] = useState('')
+  const [dashboardPinned, setDashboardPinned] = useState(false)
+  const [isSubmitting, setIsSubmitting] = useState(false)
+  const [isDeleting, setIsDeleting] = useState(false)
+  const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false)
+  const [showUnsavedWarning, setShowUnsavedWarning] = useState(false)
+  const [formErrors, setFormErrors] = useState({})
+  const [isFullscreen, setIsFullscreen] = useState(false)
+  const originalFormData = useRef({ title: '', content: '' })
+  const { toast } = useToast()
+
+  const fetchNotes = useCallback(async () => {
+    try {
+      setIsLoading(true)
+      const params = new URLSearchParams()
+      if (tagFilter) params.set('tag', tagFilter)
+      const [notesResponse, tagsResponse] = await Promise.all([
+        apiFetch(`/api/notes${params.toString() ? `?${params.toString()}` : ''}`),
+        apiFetch('/api/notes/tags'),
+      ])
+      if (!notesResponse.ok) throw new Error('Failed to fetch notes')
+      if (!tagsResponse.ok) throw new Error('Failed to fetch tags')
+      setNotes(await notesResponse.json())
+      setTags(await tagsResponse.json())
+    } catch (error) {
+      toast.error('Failed to load notes', error.message)
+    } finally {
+      setIsLoading(false)
+    }
+  }, [tagFilter, toast])
+
+  useEffect(() => { fetchNotes() }, [fetchNotes])
+
+  useEffect(() => {
+    const normalizeContent = (content) => (!content || content === '<p></p>' ? '' : content)
+    setHasUnsavedChanges(
+      formData.title !== originalFormData.current.title ||
+        normalizeContent(formData.content) !== normalizeContent(originalFormData.current.content),
+    )
+  }, [formData])
+
+  const filteredNotes = useMemo(() => {
+    const query = searchQuery.trim().toLowerCase()
+    const scopedNotes =
+      kindFilter === 'all'
+        ? notes
+        : notes.filter((note) => String(note.kind || 'note') === kindFilter)
+
+    if (!query) return scopedNotes
+
+    return scopedNotes.filter(
+      (note) =>
+        String(note.title || '').toLowerCase().includes(query) ||
+        stripHtml(note.content).toLowerCase().includes(query),
+    )
+  }, [kindFilter, notes, searchQuery])
+
+  const pinnedNotes = useMemo(() => filteredNotes.filter((n) => n.is_pinned), [filteredNotes])
+  const unpinnedNotes = useMemo(() => filteredNotes.filter((n) => !n.is_pinned), [filteredNotes])
+
+  const filterItems = useMemo(
+    () => [
+      { id: 'all', label: `All (${notes.length})` },
+      { id: 'note', label: `Notes (${notes.filter((n) => String(n.kind || 'note') === 'note').length})` },
+      { id: 'journal', label: `Journals (${notes.filter((n) => String(n.kind || 'note') === 'journal').length})` },
+    ],
+    [notes],
+  )
+
+  const validateForm = () => {
+    const errors = {}
+    if (!formData.title.trim()) errors.title = 'Title is required'
+    if (formData.title.length > 100) errors.title = 'Title must be under 100 characters'
+    setFormErrors(errors)
+    return Object.keys(errors).length === 0
+  }
+
+  const handleSubmit = async (event) => {
+    event.preventDefault()
+    if (!validateForm()) return
+
+    setIsSubmitting(true)
+    try {
+      const url = currentNote ? `/api/notes/${currentNote.id}` : '/api/notes'
+      const method = currentNote ? 'PATCH' : 'POST'
+      const payload = {
+        ...formData,
+        content: sanitizeRichHtml(formData.content),
+        tags: tagInput.split(',').map((tag) => tag.trim()).filter(Boolean),
+        is_dashboard_pinned: dashboardPinned ? 1 : 0,
+      }
+      const response = await apiFetch(url, {
+        method,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      })
+      if (!response.ok) throw new Error(currentNote ? 'Failed to update note' : 'Failed to create note')
+
+      await fetchNotes()
+      setIsDialogOpen(false)
+      setFormData({ title: '', content: '' })
+      setTagInput('')
+      setDashboardPinned(false)
+      setCurrentNote(null)
+      setHasUnsavedChanges(false)
+      setFormErrors({})
+      toast.success(currentNote ? 'Note updated' : 'Note created')
+    } catch (error) {
+      toast.error('Failed to save note', error.message)
+    } finally {
+      setIsSubmitting(false)
+    }
+  }
+
+  const handleDelete = async () => {
+    setIsDeleting(true)
+    try {
+      const response = await apiFetch(`/api/notes/${noteToDelete.id}`, { method: 'DELETE' })
+      if (!response.ok) throw new Error('Failed to delete note')
+      setIsDeleteDialogOpen(false)
+      setNoteToDelete(null)
+      toast.success('Note deleted')
+      await fetchNotes()
+    } catch (error) {
+      toast.error('Failed to delete note', error.message)
+    } finally {
+      setIsDeleting(false)
+    }
+  }
+
+  const handleTogglePin = async (note) => {
+    try {
+      const response = await apiFetch(`/api/notes/${note.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ is_pinned: note.is_pinned ? 0 : 1 }),
+      })
+      if (!response.ok) throw new Error('Failed to update pin')
+      await fetchNotes()
+      toast.success(note.is_pinned ? 'Unpinned' : 'Pinned')
+    } catch (error) {
+      toast.error('Failed to update note', error.message)
+    }
+  }
+
+  const handleToggleDashboardPin = async (note) => {
+    try {
+      const response = await apiFetch(`/api/notes/${note.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ is_dashboard_pinned: note.is_dashboard_pinned ? 0 : 1 }),
+      })
+      if (!response.ok) throw new Error('Failed to update dashboard pin')
+      await fetchNotes()
+      toast.success(note.is_dashboard_pinned ? 'Removed from dashboard' : 'Pinned to dashboard')
+    } catch (error) {
+      toast.error('Failed to update note', error.message)
+    }
+  }
+
+  const openHistory = async (note) => {
+    try {
+      setHistoryNote(note)
+      const response = await apiFetch(`/api/notes/${note.id}/revisions`)
+      if (!response.ok) throw new Error('Failed to load revisions')
+      setRevisions(await response.json())
+    } catch (error) {
+      toast.error('Failed to load history', error.message)
+    }
+  }
+
+  const restoreRevision = async (revision) => {
+    if (!historyNote) return
+    try {
+      const response = await apiFetch(`/api/notes/${historyNote.id}/revisions/${revision.id}/restore`, {
+        method: 'POST',
+      })
+      if (!response.ok) throw new Error('Failed to restore revision')
+      toast.success('Revision restored')
+      setHistoryNote(null)
+      setRevisions([])
+      await fetchNotes()
+    } catch (error) {
+      toast.error('Restore failed', error.message)
+    }
+  }
+
+  const openTodayJournal = async () => {
+    try {
+      const response = await apiFetch('/api/journal/today', { method: 'POST' })
+      if (!response.ok) throw new Error('Failed to open today journal')
+      const note = await response.json()
+      await fetchNotes()
+      handleEdit(note)
+    } catch (error) {
+      toast.error('Journal failed', error.message)
+    }
+  }
+
+  const openNewDialog = () => {
+    setCurrentNote(null)
+    setFormData({ title: '', content: '' })
+    setTagInput('')
+    setDashboardPinned(false)
+    originalFormData.current = { title: '', content: '' }
+    setHasUnsavedChanges(false)
+    setFormErrors({})
+    setIsDialogOpen(true)
+  }
+
+  const handleEdit = (note) => {
+    setCurrentNote(note)
+    setFormData({ title: note.title, content: note.content })
+    setTagInput((note.tags || []).join(', '))
+    setDashboardPinned(Boolean(note.is_dashboard_pinned))
+    originalFormData.current = { title: note.title, content: note.content }
+    setFormErrors({})
+    setHasUnsavedChanges(false)
+    setIsDialogOpen(true)
+  }
+
+  const handleDialogClose = (open) => {
+    if (!open && hasUnsavedChanges) {
+      setShowUnsavedWarning(true)
+      return
+    }
+
+    setIsDialogOpen(open)
+    if (!open) {
+      setFormData({ title: '', content: '' })
+      setTagInput('')
+      setDashboardPinned(false)
+      setCurrentNote(null)
+      setFormErrors({})
+      setHasUnsavedChanges(false)
+      setIsFullscreen(false)
+    }
+  }
+
+  const renderNoteCard = (note) => {
+    const isJournal = note.kind === 'journal'
+    const safeContent = sanitizeRichHtml(note.content)
+    const words = wordCount(safeContent)
+
+    return (
+      <article
+        key={note.id}
+        className={`surface-panel flex h-full flex-col overflow-hidden ${isJournal ? 'border-l-2 border-l-amber-400/60' : ''}`}
+      >
+        <div className="flex items-start justify-between gap-2 px-5 pt-4 pb-0">
+          <div className="min-w-0 flex-1">
+            <h2 className="truncate text-base font-semibold text-foreground" title={note.title}>{note.title}</h2>
+            <div className="mt-1 flex items-center gap-2 text-xs text-muted-foreground">
+              <span className={isJournal ? 'font-medium text-amber-600 dark:text-amber-400' : ''}>
+                {isJournal ? 'Journal' : 'Note'}
+              </span>
+              <span aria-hidden="true">·</span>
+              <span>{formatDateTime(note.updated_at || note.created_at)}</span>
+              {words > 0 ? (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span>{words} words</span>
+                </>
+              ) : null}
+            </div>
+          </div>
+          <div className="flex items-center gap-0.5">
+            <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => handleToggleDashboardPin(note)} aria-label={note.is_dashboard_pinned ? 'Remove from dashboard' : 'Pin to dashboard'}>
+              <LayoutDashboard className={`h-3.5 w-3.5 ${note.is_dashboard_pinned ? 'text-primary' : ''}`} />
+            </Button>
+            <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => handleTogglePin(note)} aria-label={note.is_pinned ? 'Unpin' : 'Pin'}>
+              {note.is_pinned ? <PinOff className="h-3.5 w-3.5" /> : <Pin className="h-3.5 w-3.5" />}
+            </Button>
+            <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => openHistory(note)} aria-label={`History for ${note.title}`}>
+              <History className="h-3.5 w-3.5" />
+            </Button>
+            <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => handleEdit(note)} aria-label={`Edit ${note.title}`}>
+              <Edit className="h-3.5 w-3.5" />
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="h-7 w-7"
+              onClick={() => { setNoteToDelete(note); setIsDeleteDialogOpen(true) }}
+              aria-label={`Delete ${note.title}`}
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+            </Button>
+          </div>
+        </div>
+        {note.tags?.length ? (
+          <div className="mt-2 flex flex-wrap gap-1 px-5">
+            {note.tags.map((tag) => (
+              <button
+                key={tag}
+                type="button"
+                onClick={() => setTagFilter(tag)}
+                className="rounded-md border border-border bg-muted px-2 py-0.5 text-xs text-muted-foreground transition-colors hover:text-foreground"
+              >
+                #{tag}
+              </button>
+            ))}
+          </div>
+        ) : null}
+        {safeContent && stripHtml(safeContent).trim() ? (
+          <div
+            className="mt-2 flex-1 px-5 pb-4 line-clamp-6 text-sm leading-relaxed text-muted-foreground [&_blockquote]:border-l-2 [&_blockquote]:border-border [&_blockquote]:pl-2 [&_blockquote]:italic [&_code]:rounded [&_code]:bg-muted [&_code]:px-1 [&_code]:text-xs [&_h1]:text-sm [&_h1]:font-semibold [&_h2]:text-sm [&_h2]:font-medium [&_ol]:list-decimal [&_ol]:pl-4 [&_ul]:list-disc [&_ul]:pl-4"
+            dangerouslySetInnerHTML={{ __html: safeContent }}
+          />
+        ) : (
+          <p className="mt-2 flex-1 px-5 pb-4 text-sm leading-relaxed text-muted-foreground italic">
+            No content yet
+          </p>
+        )}
+      </article>
+    )
+  }
+
+  if (isLoading && !notes.length) {
+    return (
+      <div className="flex h-64 items-center justify-center">
+        <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+      </div>
+    )
+  }
+
+  const emptyTitle = searchQuery
+    ? 'No matching notes'
+    : kindFilter === 'journal'
+      ? 'No journal entries yet'
+      : 'No notes yet'
+
+  const emptyDescription = searchQuery
+    ? 'Try a different query or clear the search.'
+    : kindFilter === 'journal'
+      ? 'Journals capture reflections and longer-form writing.'
+      : 'Start capturing ideas, references, and quick thoughts.'
+
+  return (
+    <div className="space-y-5">
+      <PageHeader
+        title="Notes"
+        description="Capture and revisit notes and journals."
+        actions={
+          <>
+            <Button variant="outline" onClick={openTodayJournal}>
+              <StickyNote className="h-4 w-4" aria-hidden="true" />
+              Today Journal
+            </Button>
+            <a
+              href="/api/notes/export"
+              className="inline-flex h-10 items-center justify-center gap-2 rounded-md border border-border bg-background/90 px-4 py-2 text-sm font-medium text-foreground shadow-sm transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+            >
+              Export
+            </a>
+            <Button onClick={openNewDialog}>
+              <Plus className="h-4 w-4" aria-hidden="true" />
+              New Note
+            </Button>
+          </>
+        }
+      />
+
+      <div className="surface-panel p-3">
+        <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+          <div className="relative max-w-md flex-1">
+            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+            <Input
+              name="note_search"
+              placeholder="Search notes…"
+              className="pl-10 pr-10"
+              value={searchQuery}
+              onChange={(event) => setSearchQuery(event.target.value)}
+            />
+            {searchQuery ? (
+              <button
+                type="button"
+                onClick={() => setSearchQuery('')}
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground transition-colors hover:text-foreground"
+                aria-label="Clear search"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            ) : null}
+          </div>
+          <SegmentedControl items={filterItems} value={kindFilter} onChange={setKindFilter} className="w-full max-w-full lg:w-auto" />
+        </div>
+      </div>
+
+      {tags.length ? (
+        <div className="surface-panel flex flex-wrap items-center gap-2 p-3">
+          <span className="inline-flex items-center gap-1 text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground">
+            <Tags className="h-3.5 w-3.5" aria-hidden="true" />
+            Tags
+          </span>
+          <Button variant={tagFilter ? 'outline' : 'secondary'} size="sm" onClick={() => setTagFilter('')}>
+            All
+          </Button>
+          {tags.map((tag) => (
+            <Button
+              key={tag.tag}
+              variant={tagFilter === tag.tag ? 'secondary' : 'outline'}
+              size="sm"
+              onClick={() => setTagFilter(tag.tag)}
+            >
+              #{tag.tag} {tag.count}
+            </Button>
+          ))}
+        </div>
+      ) : null}
+
+      {filteredNotes.length ? (
+        <div className="space-y-5">
+          {pinnedNotes.length > 0 ? (
+            <div className="space-y-3">
+              <p className="flex items-center gap-1.5 text-xs font-medium uppercase tracking-[0.12em] text-muted-foreground">
+                <Pin className="h-3 w-3" aria-hidden="true" />
+                Pinned
+              </p>
+              <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+                {pinnedNotes.map(renderNoteCard)}
+              </div>
+            </div>
+          ) : null}
+
+          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+            {unpinnedNotes.map(renderNoteCard)}
+          </div>
+        </div>
+      ) : (
+        <EmptyState
+          icon={StickyNote}
+          title={emptyTitle}
+          description={emptyDescription}
+          action={!searchQuery ? (
+            <Button onClick={openNewDialog}>
+              <Plus className="h-4 w-4" aria-hidden="true" />
+              Create Note
+            </Button>
+          ) : null}
+        />
+      )}
+
+      {/* Create/Edit Dialog */}
+      <Dialog open={isDialogOpen} onOpenChange={handleDialogClose}>
+        <DialogContent
+          className={
+            isFullscreen
+              ? 'flex h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-none flex-col'
+              : 'max-w-2xl'
+          }
+          showCloseButton={false}
+        >
+          <DialogHeader>
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <DialogTitle>{currentNote ? 'Edit Note' : 'New Note'}</DialogTitle>
+                <DialogDescription>Short title, easy-to-scan body.</DialogDescription>
+              </div>
+              <div className="flex items-center gap-1">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  className="h-8 w-8"
+                  onClick={() => setIsFullscreen((currentValue) => !currentValue)}
+                  aria-label={isFullscreen ? 'Exit fullscreen' : 'Fullscreen'}
+                >
+                  {isFullscreen ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  className="h-8 w-8"
+                  onClick={() => handleDialogClose(false)}
+                  aria-label="Close editor"
+                >
+                  <X className="h-4 w-4" />
+                </Button>
+              </div>
+            </div>
+          </DialogHeader>
+          <form onSubmit={handleSubmit} className={`space-y-4 ${isFullscreen ? 'flex min-h-0 flex-1 flex-col' : ''}`}>
+            <div className="space-y-2">
+              <Label htmlFor="title">Title</Label>
+              <Input
+                id="title"
+                name="title"
+                value={formData.title}
+                onChange={(event) => {
+                  setFormData({ ...formData, title: event.target.value })
+                  if (formErrors.title) setFormErrors({ ...formErrors, title: '' })
+                }}
+                className={formErrors.title ? 'border-destructive' : ''}
+                disabled={isSubmitting}
+                autoFocus
+              />
+              {formErrors.title ? <p className="text-sm text-destructive">{formErrors.title}</p> : null}
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="content">Content</Label>
+              <RichEditor
+                content={formData.content}
+                onChange={(content) => setFormData({ ...formData, content })}
+                disabled={isSubmitting}
+                placeholder="Write your note…"
+                fullscreen={isFullscreen}
+              />
+            </div>
+            <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_auto] md:items-end">
+              <div className="space-y-2">
+                <Label htmlFor="tags">Tags</Label>
+                <Input
+                  id="tags"
+                  value={tagInput}
+                  onChange={(event) => setTagInput(event.target.value)}
+                  placeholder="work, ideas, journal"
+                  disabled={isSubmitting}
+                />
+              </div>
+              <label className="flex h-10 items-center gap-2 rounded-md border border-border px-3 text-sm text-muted-foreground">
+                <input
+                  type="checkbox"
+                  checked={dashboardPinned}
+                  onChange={(event) => setDashboardPinned(event.target.checked)}
+                />
+                Dashboard pin
+              </label>
+            </div>
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => handleDialogClose(false)} disabled={isSubmitting}>
+                Cancel
+              </Button>
+              <Button type="submit" disabled={isSubmitting}>
+                {isSubmitting ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+              {currentNote ? 'Update' : 'Create'}
+            </Button>
+          </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Unsaved warning */}
+      <Dialog open={showUnsavedWarning} onOpenChange={setShowUnsavedWarning}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Discard Changes</DialogTitle>
+            <DialogDescription>You have unsaved edits.</DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setShowUnsavedWarning(false)}>Keep Editing</Button>
+            <Button
+              variant="destructive"
+              onClick={() => {
+                setShowUnsavedWarning(false)
+                setIsDialogOpen(false)
+                setFormData({ title: '', content: '' })
+                setTagInput('')
+                setDashboardPinned(false)
+                setCurrentNote(null)
+                setHasUnsavedChanges(false)
+                setFormErrors({})
+                setIsFullscreen(false)
+              }}
+            >
+              Discard
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={Boolean(historyNote)} onOpenChange={(open) => {
+        if (!open) {
+          setHistoryNote(null)
+          setRevisions([])
+        }
+      }}>
+        <DialogContent className="max-w-2xl">
+          <DialogHeader>
+            <DialogTitle>History</DialogTitle>
+            <DialogDescription>{historyNote?.title || 'Note revisions'}</DialogDescription>
+          </DialogHeader>
+          <div className="max-h-[60vh] space-y-3 overflow-y-auto">
+            {revisions.length ? revisions.map((revision) => (
+              <div key={revision.id} className="rounded-lg border border-border bg-muted/20 p-3">
+                <div className="flex items-center justify-between gap-3">
+                  <div>
+                    <p className="text-sm font-semibold text-foreground">{revision.title}</p>
+                    <p className="text-xs text-muted-foreground">{formatDateTime(revision.saved_at)}</p>
+                  </div>
+                  <Button variant="outline" size="sm" onClick={() => restoreRevision(revision)}>
+                    Restore
+                  </Button>
+                </div>
+                <p className="mt-2 line-clamp-3 text-sm text-muted-foreground">{stripHtml(revision.content_html || '')}</p>
+              </div>
+            )) : (
+              <p className="text-sm text-muted-foreground">No revisions yet.</p>
+            )}
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Delete confirmation */}
+      <Dialog open={isDeleteDialogOpen} onOpenChange={setIsDeleteDialogOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Delete Note</DialogTitle>
+            <DialogDescription>This note will be removed permanently.</DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setIsDeleteDialogOpen(false)}>Cancel</Button>
+            <Button variant="destructive" onClick={handleDelete} disabled={isDeleting}>
+              {isDeleting ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+              Delete
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
+  )
+}
