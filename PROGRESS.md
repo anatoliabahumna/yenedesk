@@ -8,10 +8,10 @@ BLOCKED     failed twice; see BLOCKED-<id>.md
 DEFERRED    intentionally not addressed; see §7 of IMPLEMENTATION_PLAN.md
 
 ## Last verification
-Timestamp: 2026-05-15T15:04:18Z
+Timestamp: 2026-05-15T15:08:08Z
 Command:   npm -w @yenedesk/backend test -- --test-name-pattern=dashboard; npm test; npm -w @yenedesk/backend run lint
-Result:    PASS for T-303 verification, full regression, and backend lint
-Tests:     backend 195/195, frontend 21/21, ops 16/16
+Result:    PASS for T-401 verification, full regression, and backend lint
+Tests:     backend 196/196, frontend 21/21, ops 16/16
 Audit:     0 critical/high for T-101 audit scope; moderate advisories deferred to T-1002
 
 ## Tasks
@@ -49,7 +49,7 @@ Audit:     0 critical/high for T-101 audit scope; moderate advisories deferred t
 - [ ] T-304  TODO  Frontend drops local dates (I-14)
 
 ### Milestone 4 — Dashboard summary
-- [ ] T-401  TODO  Extend summary with daily series (I-10)
+- [x] T-401 DONE (commit 091bd97) Extend summary with daily series (I-10)
 - [ ] T-402  TODO  iOS summary compatibility (I-10)
 - [ ] T-403  TODO  useDashboardData → query+summary (I-10)
 
