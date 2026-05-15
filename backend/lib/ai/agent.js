@@ -5,7 +5,14 @@ const answerTool = require('./tools/answer');
 const parsePrompt = require('./prompts/parse');
 const { getLocalDateString, getUserTimezone, nowInTimezone } = require('../dates');
 const { normalizeToolPayload, getToolCalls } = require('../integrations/ai-workspace');
-const { executeQuery, executeNotesSemantic } = require('../integrations/query-executor');
+const {
+  executeQuery,
+  executeNotesSemantic,
+  findRecentTransaction,
+  findRecentTask,
+  findRecentWorkout,
+  findRecentMeal,
+} = require('../integrations/query-executor');
 const { createIngestion } = require('../integrations/message-ingestions');
 const crypto = require('node:crypto');
 
@@ -15,6 +22,14 @@ const AGENT_TOOLS = [
   ...getToolDefinitions({ purpose: 'parse' }),
   ...getToolDefinitions({ purpose: 'answer' }),
 ];
+const EDIT_RESOLVERS = {
+  edit_finance_transaction: findRecentTransaction,
+  edit_task: findRecentTask,
+  edit_workout: findRecentWorkout,
+  delete_task: findRecentTask,
+  delete_finance_transaction: findRecentTransaction,
+  delete_meal: findRecentMeal,
+};
 
 function inputText(input) {
   if (typeof input === 'string') return input;
@@ -102,6 +117,31 @@ function draftActionsForResult(result) {
   };
   const kind = kindByTool[result.tool];
   return kind ? [{ kind, ...result.payload }] : [];
+}
+
+function resolveMutationMatch({ toolName, payload, input, options }) {
+  const resolver = EDIT_RESOLVERS[toolName];
+  if (!resolver || !payload?.match) return null;
+
+  const tz = inputValue(input, 'tz') || options?.tz || getUserTimezone();
+  const target = resolver({
+    contains: payload.match.content_contains,
+    withinDays: payload.match.recent_within_days,
+    date: payload.match.date,
+    today: inputValue(input, 'today') || options?.today || nowInTimezone(tz),
+    tz,
+  });
+  if (!target) return { error: 'target_not_found' };
+
+  const fields = { ...payload };
+  delete fields.match;
+  return {
+    action: {
+      kind: toolName,
+      target_id: target.id,
+      ...fields,
+    },
+  };
 }
 
 function createPreviewText(actions) {
@@ -246,6 +286,27 @@ async function runAgent({
         const query = parseArguments(call) || {};
         const data = await executeNotesSemantic(query);
         messages.push(toolResultMessage(call.name, query, data));
+        continue;
+      }
+
+      if (EDIT_RESOLVERS[call.name]) {
+        const normalized = normalizeCall(call);
+        if (!normalized) {
+          messages.push(toolResultMessage(call.name, parseArguments(call) || {}, { error: 'invalid_arguments' }));
+          continue;
+        }
+
+        const resolved = resolveMutationMatch({
+          toolName: call.name,
+          payload: normalized.payload,
+          input,
+          options,
+        });
+        if (resolved?.error) {
+          messages.push(toolResultMessage(call.name, normalized.payload, { error: resolved.error }));
+          continue;
+        }
+        draftActions.push(resolved.action);
         continue;
       }
 

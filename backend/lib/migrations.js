@@ -423,6 +423,13 @@ const MIGRATIONS = [
       createNotesVectorSchema(db);
     },
   },
+  {
+    id: 14,
+    name: 'meal_plans_soft_delete',
+    up(db) {
+      addColumnIfMissing(db, 'meal_plans', 'deleted_at TEXT');
+    },
+  },
 ];
 
 function getUserVersion(db) {

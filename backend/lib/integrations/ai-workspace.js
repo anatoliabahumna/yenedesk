@@ -8,6 +8,7 @@ const notesTool = require('../ai/tools/notes');
 const tasksTool = require('../ai/tools/tasks');
 const queryTool = require('../ai/tools/query');
 const answerTool = require('../ai/tools/answer');
+const editTools = require('../ai/tools/edits');
 const parsePrompt = require('../ai/prompts/parse');
 const answerPrompt = require('../ai/prompts/answer');
 const { getLocalDateString } = require('../dates');
@@ -115,6 +116,7 @@ const TOOL_SCHEMAS = {
   create_task: taskPayloadSchema,
   set_budget: budgetPayloadSchema,
   query_data: queryPayloadSchema,
+  ...editTools.payloadSchemas,
 };
 
 function defaultQueryPeriod(module) {

@@ -192,6 +192,65 @@ test('runAgent stages multiple mutation tool calls into one ingestion', async ()
   }
 });
 
+test('runAgent resolves edit and delete tool matches before staging actions', async () => {
+  const context = createTestApp();
+  try {
+    const { getOrCreateConversation } = require('../lib/ai/conversations');
+    const { runAgent } = require('../lib/ai/agent');
+    const conversation = getOrCreateConversation({ surface: 'telegram', externalKey: 'chat-edits' });
+    const task = context.db
+      .prepare("INSERT INTO tasks (content, type, due_date, is_completed) VALUES (?, ?, ?, ?)")
+      .run('Send draft report', 'general', '2026-05-14', 0);
+    const category = context.db
+      .prepare("INSERT INTO finance_categories (name, kind) VALUES (?, ?)")
+      .run('Food', 'expense');
+    const transaction = context.db
+      .prepare("INSERT INTO finance_transactions (category_id, amount, date, note) VALUES (?, ?, ?, ?)")
+      .run(category.lastInsertRowid, 12.5, '2026-05-14', 'lunch');
+
+    const chat = createChatStub([
+      {
+        content: null,
+        toolCalls: [
+          toolCall('edit_task', {
+            match: { content_contains: 'draft report', recent_within_days: 7 },
+            content: 'Send final report',
+          }),
+          toolCall('delete_finance_transaction', {
+            match: { content_contains: 'lunch', date: '2026-05-14' },
+          }),
+        ],
+      },
+    ]);
+
+    const result = await runAgent({
+      surface: 'telegram',
+      conversationId: conversation.id,
+      input: { text: 'fix report and remove lunch', today: '2026-05-15', tz: 'UTC' },
+      options: {
+        chatComplete: chat.chatComplete,
+        providerUserId: '12345',
+        providerChatId: '555',
+        providerMessageId: '9002',
+        requestId: 'agent-edits',
+      },
+    });
+
+    const ingestion = context.db
+      .prepare('SELECT * FROM message_ingestions WHERE id = ?')
+      .get(result.ingestionId);
+    const actions = JSON.parse(ingestion.draft_actions_json);
+
+    assert.equal(result.reply, 'Preview ready for 2 items.');
+    assert.deepEqual(actions.map((action) => action.kind), ['edit_task', 'delete_finance_transaction']);
+    assert.equal(actions[0].target_id, task.lastInsertRowid);
+    assert.equal(actions[0].content, 'Send final report');
+    assert.equal(actions[1].target_id, transaction.lastInsertRowid);
+  } finally {
+    context.cleanup();
+  }
+});
+
 test('runAgent stops after the bounded loop limit', async () => {
   const context = createTestApp();
   try {

@@ -6,6 +6,7 @@ const notes = require('./notes');
 const tasks = require('./tasks');
 const query = require('./query');
 const answer = require('./answer');
+const edits = require('./edits');
 
 const TOOL_ENTRIES = [
   { ...capture, purposes: ['parse'] },
@@ -16,6 +17,7 @@ const TOOL_ENTRIES = [
   { ...meals, purposes: ['parse'] },
   { ...tasks, purposes: ['parse'] },
   { ...finance.setBudget, purposes: ['parse'] },
+  ...edits.tools.map((tool) => ({ ...tool, purposes: ['parse'] })),
   { ...query, purposes: ['parse', 'query'] },
   { ...answer, purposes: ['answer'] },
 ];

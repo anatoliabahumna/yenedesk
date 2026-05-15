@@ -23,11 +23,17 @@ test('tool registry parse purpose includes parse tools and excludes answer_query
     .map((tool) => tool.function.name)
     .sort();
 
-  assert.equal(names.length, 9);
+  assert.equal(names.length, 15);
   assert.deepEqual(names, [
     'capture_items',
     'create_note',
     'create_task',
+    'delete_finance_transaction',
+    'delete_meal',
+    'delete_task',
+    'edit_finance_transaction',
+    'edit_task',
+    'edit_workout',
     'log_expense',
     'log_meal',
     'log_workout',
@@ -342,6 +348,22 @@ test('normalizeToolPayload handles create_task', () => {
 
   assert.equal(result.tool, 'create_task');
   assert.equal(result.payload.type, 'focus');
+});
+
+test('normalizeToolPayload handles edit and delete tools', () => {
+  const editResult = normalizeToolPayload('edit_task', {
+    match: { content_contains: 'report', recent_within_days: 14 },
+    content: 'Send the final report',
+  });
+  const deleteResult = normalizeToolPayload('delete_finance_transaction', {
+    match: { date: '2026-05-14', content_contains: 'lunch' },
+  });
+
+  assert.equal(editResult.tool, 'edit_task');
+  assert.equal(editResult.payload.match.content_contains, 'report');
+  assert.equal(editResult.payload.content, 'Send the final report');
+  assert.equal(deleteResult.tool, 'delete_finance_transaction');
+  assert.equal(deleteResult.payload.match.date, '2026-05-14');
 });
 
 test('normalizeToolPayload handles query_data and sets isQuery true', () => {

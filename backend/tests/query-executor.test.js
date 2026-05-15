@@ -643,6 +643,23 @@ test('queryMeals excludes plans linked to soft-deleted recipes', () => {
   }
 });
 
+test('queryMeals excludes soft-deleted meal plans', () => {
+  const ctx = loadTestContext();
+  try {
+    ctx.db.prepare("INSERT INTO meal_plans (date, type, note) VALUES (?, ?, ?)").run('2026-05-14', 'lunch', 'Visible soup');
+    ctx.db
+      .prepare("INSERT INTO meal_plans (date, type, note, deleted_at) VALUES (?, ?, ?, datetime('now'))")
+      .run('2026-05-14', 'dinner', 'Deleted pasta');
+
+    const result = ctx.queryMeals({ period: 'all' });
+
+    assert.equal(result.total, 1);
+    assert.equal(result.plans[0].note, 'Visible soup');
+  } finally {
+    ctx.teardown();
+  }
+});
+
 // ---------------------------------------------------------------------------
 // findRecent* helper tests
 // ---------------------------------------------------------------------------

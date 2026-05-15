@@ -318,7 +318,8 @@ router.get('/summary', asyncRoute(async (_req, res) => {
   const dailyMealRows = rowsByDate(db.prepare(`
     SELECT date, COUNT(*) AS count
     FROM meal_plans
-    WHERE date >= ? AND date <= ?
+    WHERE deleted_at IS NULL
+      AND date >= ? AND date <= ?
     GROUP BY date
   `).all(weekStart, today));
 
@@ -432,7 +433,8 @@ router.get('/summary', asyncRoute(async (_req, res) => {
   const mealsLoggedRow = db.prepare(`
     SELECT COUNT(*) AS plan_count
     FROM meal_plans
-    WHERE date >= ? AND date <= ?
+    WHERE deleted_at IS NULL
+      AND date >= ? AND date <= ?
   `).get(weekStart, today);
 
   res.set('Cache-Control', 'no-store');

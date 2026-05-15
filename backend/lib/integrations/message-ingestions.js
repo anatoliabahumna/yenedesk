@@ -229,6 +229,22 @@ function validateDraftActions(actions) {
   return parsed;
 }
 
+function hasActionField(action, field) {
+  return Object.prototype.hasOwnProperty.call(action, field);
+}
+
+function pushActionField(action, fields, values, field, value = action[field]) {
+  if (!hasActionField(action, field)) return;
+  fields.push(`${field} = ?`);
+  values.push(value);
+}
+
+function requireChangedRow(result, label) {
+  if (result.changes === 0) {
+    throw new Error(`${label} target not found`);
+  }
+}
+
 function addTaskSubtasks(parentId, subtasks) {
   const insert = db.prepare(`
     INSERT INTO tasks (content, type, parent_task_id, is_completed, created_at, updated_at)
@@ -374,6 +390,92 @@ const applyIngestionTransaction = db.transaction((id) => {
           amount = excluded.amount,
           updated_at = datetime('now')
       `).run(categoryId, month, action.amount);
+      continue;
+    }
+
+    if (action.kind === 'edit_task') {
+      const fields = [];
+      const values = [];
+      pushActionField(action, fields, values, 'content');
+      pushActionField(action, fields, values, 'type');
+      pushActionField(action, fields, values, 'due_date', normalizeActionDate(action.due_date));
+      pushActionField(action, fields, values, 'recurrence_rule', action.recurrence_rule || null);
+      if (!fields.length) throw new Error('edit_task requires at least one field');
+      fields.push("updated_at = datetime('now')");
+      const result = db
+        .prepare(`UPDATE tasks SET ${fields.join(', ')} WHERE id = ? AND deleted_at IS NULL`)
+        .run(...values, action.target_id);
+      requireChangedRow(result, 'Task');
+      continue;
+    }
+
+    if (action.kind === 'delete_task') {
+      const result = db
+        .prepare("UPDATE tasks SET deleted_at = datetime('now'), updated_at = datetime('now') WHERE id = ? AND deleted_at IS NULL")
+        .run(action.target_id);
+      requireChangedRow(result, 'Task');
+      continue;
+    }
+
+    if (action.kind === 'edit_finance_transaction') {
+      const fields = [];
+      const values = [];
+      pushActionField(action, fields, values, 'amount');
+      pushActionField(action, fields, values, 'date');
+      pushActionField(action, fields, values, 'note', action.note || '');
+      if (hasActionField(action, 'category_name') || hasActionField(action, 'category_kind')) {
+        const current = db
+          .prepare(`
+            SELECT c.name, c.kind
+            FROM finance_transactions t
+            JOIN finance_categories c ON c.id = t.category_id
+            WHERE t.id = ? AND t.deleted_at IS NULL
+          `)
+          .get(action.target_id);
+        if (!current) throw new Error('Transaction target not found');
+        const categoryId = findOrCreateCategory(
+          action.category_name || current.name,
+          action.category_kind || current.kind,
+        );
+        fields.push('category_id = ?');
+        values.push(categoryId);
+      }
+      if (!fields.length) throw new Error('edit_finance_transaction requires at least one field');
+      fields.push("updated_at = datetime('now')");
+      const result = db
+        .prepare(`UPDATE finance_transactions SET ${fields.join(', ')} WHERE id = ? AND deleted_at IS NULL`)
+        .run(...values, action.target_id);
+      requireChangedRow(result, 'Transaction');
+      continue;
+    }
+
+    if (action.kind === 'delete_finance_transaction') {
+      const result = db
+        .prepare("UPDATE finance_transactions SET deleted_at = datetime('now'), updated_at = datetime('now') WHERE id = ? AND deleted_at IS NULL")
+        .run(action.target_id);
+      requireChangedRow(result, 'Transaction');
+      continue;
+    }
+
+    if (action.kind === 'edit_workout') {
+      const fields = [];
+      const values = [];
+      for (const field of ['date', 'type', 'duration_minutes', 'calories_burned', 'steps', 'note']) {
+        pushActionField(action, fields, values, field);
+      }
+      if (!fields.length) throw new Error('edit_workout requires at least one field');
+      const result = db
+        .prepare(`UPDATE fitness_workouts SET ${fields.join(', ')} WHERE id = ?`)
+        .run(...values, action.target_id);
+      requireChangedRow(result, 'Workout');
+      continue;
+    }
+
+    if (action.kind === 'delete_meal') {
+      const result = db
+        .prepare("UPDATE meal_plans SET deleted_at = datetime('now') WHERE id = ? AND deleted_at IS NULL")
+        .run(action.target_id);
+      requireChangedRow(result, 'Meal');
       continue;
     }
 

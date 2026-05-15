@@ -2,6 +2,7 @@ const { z } = require('zod');
 
 const numericIdSchema = z.string().regex(/^\d+$/, 'ID must be a valid number');
 const isoDateLikeSchema = z.string().trim().min(1);
+const targetIdSchema = z.number().int().positive();
 
 const noteActionSchema = z.object({
   kind: z.enum(['note', 'journal']),
@@ -64,6 +65,51 @@ const budgetActionSchema = z.object({
   month: z.string().regex(/^\d{4}-\d{2}$/).optional(),
 });
 
+const editTaskActionSchema = z.object({
+  kind: z.literal('edit_task'),
+  target_id: targetIdSchema,
+  content: z.string().trim().min(1).optional(),
+  type: z.enum(['focus', 'general']).optional(),
+  due_date: z.string().trim().nullable().optional(),
+  recurrence_rule: z.string().trim().max(80).nullable().optional(),
+});
+
+const editFinanceTransactionActionSchema = z.object({
+  kind: z.literal('edit_finance_transaction'),
+  target_id: targetIdSchema,
+  amount: z.number().positive().optional(),
+  date: isoDateLikeSchema.optional(),
+  category_name: z.string().trim().min(1).optional(),
+  category_kind: z.enum(['income', 'expense']).optional(),
+  note: z.string().optional(),
+});
+
+const editWorkoutActionSchema = z.object({
+  kind: z.literal('edit_workout'),
+  target_id: targetIdSchema,
+  date: isoDateLikeSchema.optional(),
+  type: z.enum(['Gym', 'Running', 'Cycling', 'Walking', 'Yoga', 'Sports']).optional(),
+  duration_minutes: z.number().int().nonnegative().optional(),
+  calories_burned: z.number().int().nonnegative().optional(),
+  steps: z.number().int().nonnegative().optional(),
+  note: z.string().optional(),
+});
+
+const deleteTaskActionSchema = z.object({
+  kind: z.literal('delete_task'),
+  target_id: targetIdSchema,
+});
+
+const deleteFinanceTransactionActionSchema = z.object({
+  kind: z.literal('delete_finance_transaction'),
+  target_id: targetIdSchema,
+});
+
+const deleteMealActionSchema = z.object({
+  kind: z.literal('delete_meal'),
+  target_id: targetIdSchema,
+});
+
 const ingestionActionSchema = z.discriminatedUnion('kind', [
   noteActionSchema,
   reminderActionSchema,
@@ -72,6 +118,12 @@ const ingestionActionSchema = z.discriminatedUnion('kind', [
   mealActionSchema,
   taskActionSchema,
   budgetActionSchema,
+  editFinanceTransactionActionSchema,
+  editTaskActionSchema,
+  editWorkoutActionSchema,
+  deleteTaskActionSchema,
+  deleteFinanceTransactionActionSchema,
+  deleteMealActionSchema,
 ]);
 
 const ingestionIdParamsSchema = z.object({

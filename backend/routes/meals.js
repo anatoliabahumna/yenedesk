@@ -89,6 +89,8 @@ router.get('/plans', validate(listPlansSchema), (req, res) => {
     params.push(to);
   }
 
+  clauses.unshift('deleted_at IS NULL');
+
   let sql = 'SELECT * FROM meal_plans';
   if (clauses.length) sql += ` WHERE ${clauses.join(' AND ')}`;
   sql += ' ORDER BY date DESC, created_at DESC';
@@ -121,7 +123,7 @@ router.patch('/plans/:id', validate(updatePlanSchema), (req, res) => {
     }
   }
 
-  const result = db.prepare(`UPDATE meal_plans SET ${fields.join(', ')} WHERE id = ?`).run(
+  const result = db.prepare(`UPDATE meal_plans SET ${fields.join(', ')} WHERE id = ? AND deleted_at IS NULL`).run(
     ...values,
     id,
   );

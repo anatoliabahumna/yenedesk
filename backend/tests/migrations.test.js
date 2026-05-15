@@ -191,6 +191,23 @@ describe('core module migrations', () => {
     assert.equal(versionAfter >= 13, true);
   });
 
+  it('creates meal plan soft-delete column idempotently', () => {
+    const { db } = setupTestApp();
+
+    const columns = db
+      .prepare("PRAGMA table_info('meal_plans')")
+      .all()
+      .map((column) => column.name);
+    assert.equal(columns.includes('deleted_at'), true);
+
+    const versionBefore = Number(db.pragma('user_version', { simple: true }));
+    runMigrations(db);
+    const versionAfter = Number(db.pragma('user_version', { simple: true }));
+
+    assert.equal(versionAfter, versionBefore);
+    assert.equal(versionAfter >= 14, true);
+  });
+
   it('creates semantic metadata but skips virtual table when sqlite-vec is disabled', () => {
     const { db } = setupTestAppWithoutSqliteVec();
 

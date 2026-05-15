@@ -235,6 +235,7 @@ CREATE TABLE IF NOT EXISTS meal_plans (
   recipe_id INTEGER,
   note TEXT,
   created_at TEXT DEFAULT (datetime('now')),
+  deleted_at TEXT,
   FOREIGN KEY (recipe_id) REFERENCES meal_recipes(id) ON DELETE SET NULL
 );
 

@@ -959,6 +959,119 @@ describe('inbox workflows', () => {
     assert.equal(note.content, 'Policy 8842');
   });
 
+  it('applies edit and delete draft actions to the target rows only', async () => {
+    const { request, db } = setupTestApp();
+    const { createIngestion } = require('../lib/integrations/message-ingestions');
+
+    const targetTask = db
+      .prepare("INSERT INTO tasks (content, type, due_date, is_completed) VALUES (?, ?, ?, ?)")
+      .run('Draft report', 'general', '2026-05-14', 0);
+    const otherTask = db
+      .prepare("INSERT INTO tasks (content, type, due_date, is_completed) VALUES (?, ?, ?, ?)")
+      .run('Other report', 'general', '2026-05-15', 0);
+    const deletedTask = db
+      .prepare("INSERT INTO tasks (content, type, is_completed) VALUES (?, ?, ?)")
+      .run('Delete this task', 'general', 0);
+
+    const food = db.prepare("INSERT INTO finance_categories (name, kind) VALUES (?, ?)").run('Food', 'expense');
+    const transit = db.prepare("INSERT INTO finance_categories (name, kind) VALUES (?, ?)").run('Transit', 'expense');
+    const targetTransaction = db
+      .prepare("INSERT INTO finance_transactions (category_id, amount, date, note) VALUES (?, ?, ?, ?)")
+      .run(food.lastInsertRowid, 12.5, '2026-05-14', 'lunch');
+    const otherTransaction = db
+      .prepare("INSERT INTO finance_transactions (category_id, amount, date, note) VALUES (?, ?, ?, ?)")
+      .run(food.lastInsertRowid, 7.25, '2026-05-14', 'snack');
+    const deletedTransaction = db
+      .prepare("INSERT INTO finance_transactions (category_id, amount, date, note) VALUES (?, ?, ?, ?)")
+      .run(food.lastInsertRowid, 21, '2026-05-15', 'remove me');
+
+    const targetWorkout = db
+      .prepare("INSERT INTO fitness_workouts (date, type, duration_minutes, calories_burned, steps, note) VALUES (?, ?, ?, ?, ?, ?)")
+      .run('2026-05-14', 'Running', 20, 100, 1000, 'trail');
+    const otherWorkout = db
+      .prepare("INSERT INTO fitness_workouts (date, type, duration_minutes, calories_burned, steps, note) VALUES (?, ?, ?, ?, ?, ?)")
+      .run('2026-05-14', 'Running', 25, 120, 1500, 'road');
+
+    const deletedMeal = db
+      .prepare("INSERT INTO meal_plans (date, type, note) VALUES (?, ?, ?)")
+      .run('2026-05-14', 'lunch', 'soup');
+    const otherMeal = db
+      .prepare("INSERT INTO meal_plans (date, type, note) VALUES (?, ?, ?)")
+      .run('2026-05-14', 'dinner', 'pasta');
+
+    const ingestion = createIngestion({
+      provider: 'telegram',
+      providerUserId: '123',
+      providerChatId: '555',
+      providerMessageId: '1006',
+      rawText: 'apply edits',
+      draftActions: [
+        {
+          kind: 'edit_task',
+          target_id: targetTask.lastInsertRowid,
+          content: 'Final report',
+          type: 'focus',
+          due_date: '2026-05-16',
+        },
+        {
+          kind: 'edit_finance_transaction',
+          target_id: targetTransaction.lastInsertRowid,
+          amount: 13.75,
+          category_name: 'Transit',
+          category_kind: 'expense',
+          note: '',
+        },
+        {
+          kind: 'edit_workout',
+          target_id: targetWorkout.lastInsertRowid,
+          duration_minutes: 35,
+          note: 'trail tempo',
+        },
+        { kind: 'delete_task', target_id: deletedTask.lastInsertRowid },
+        { kind: 'delete_finance_transaction', target_id: deletedTransaction.lastInsertRowid },
+        { kind: 'delete_meal', target_id: deletedMeal.lastInsertRowid },
+      ],
+    });
+
+    const response = await request.post(`/api/inbox/${ingestion.id}/confirm`);
+
+    const updatedTask = db.prepare('SELECT * FROM tasks WHERE id = ?').get(targetTask.lastInsertRowid);
+    const untouchedTask = db.prepare('SELECT * FROM tasks WHERE id = ?').get(otherTask.lastInsertRowid);
+    const softDeletedTask = db.prepare('SELECT * FROM tasks WHERE id = ?').get(deletedTask.lastInsertRowid);
+    const updatedTransaction = db
+      .prepare(`
+        SELECT t.*, c.name AS category_name
+        FROM finance_transactions t
+        JOIN finance_categories c ON c.id = t.category_id
+        WHERE t.id = ?
+      `)
+      .get(targetTransaction.lastInsertRowid);
+    const untouchedTransaction = db.prepare('SELECT * FROM finance_transactions WHERE id = ?').get(otherTransaction.lastInsertRowid);
+    const softDeletedTransaction = db.prepare('SELECT * FROM finance_transactions WHERE id = ?').get(deletedTransaction.lastInsertRowid);
+    const updatedWorkout = db.prepare('SELECT * FROM fitness_workouts WHERE id = ?').get(targetWorkout.lastInsertRowid);
+    const untouchedWorkout = db.prepare('SELECT * FROM fitness_workouts WHERE id = ?').get(otherWorkout.lastInsertRowid);
+    const softDeletedMeal = db.prepare('SELECT * FROM meal_plans WHERE id = ?').get(deletedMeal.lastInsertRowid);
+    const untouchedMeal = db.prepare('SELECT * FROM meal_plans WHERE id = ?').get(otherMeal.lastInsertRowid);
+
+    assert.equal(response.status, 200);
+    assert.equal(updatedTask.content, 'Final report');
+    assert.equal(updatedTask.type, 'focus');
+    assert.equal(updatedTask.due_date, '2026-05-16');
+    assert.equal(untouchedTask.content, 'Other report');
+    assert.ok(softDeletedTask.deleted_at);
+    assert.equal(updatedTransaction.amount, 13.75);
+    assert.equal(updatedTransaction.category_name, 'Transit');
+    assert.equal(updatedTransaction.note, '');
+    assert.equal(untouchedTransaction.amount, 7.25);
+    assert.ok(softDeletedTransaction.deleted_at);
+    assert.equal(updatedWorkout.duration_minutes, 35);
+    assert.equal(updatedWorkout.note, 'trail tempo');
+    assert.equal(untouchedWorkout.duration_minutes, 25);
+    assert.ok(softDeletedMeal.deleted_at);
+    assert.equal(untouchedMeal.deleted_at, null);
+    assert.equal(transit.lastInsertRowid > 0, true);
+  });
+
   it('supports editing pending draft actions and expires stale captures safely', async () => {
     const { request, db } = setupTestApp();
     const { createIngestion } = require('../lib/integrations/message-ingestions');

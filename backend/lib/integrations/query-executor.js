@@ -412,13 +412,14 @@ function queryMeals(payload = {}) {
 
   const dateFilter = start ? 'AND date BETWEEN ? AND ?' : '';
   const dateFilterParams = start ? [start, end] : [];
+  const deletedFilter = columnExists(db, 'meal_plans', 'deleted_at') ? 'AND mp.deleted_at IS NULL' : '';
 
   const plans = db
     .prepare(
       `SELECT mp.*, mr.title as recipe_title
       FROM meal_plans mp
       LEFT JOIN meal_recipes mr ON mp.recipe_id = mr.id
-      WHERE (mr.id IS NULL OR mr.deleted_at IS NULL) ${dateFilter}
+      WHERE (mr.id IS NULL OR mr.deleted_at IS NULL) ${deletedFilter} ${dateFilter}
       ORDER BY date DESC, type ASC
       LIMIT 20`,
     )
