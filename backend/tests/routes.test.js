@@ -67,6 +67,29 @@ describe('route validation', () => {
     assertValidationDetail(response.body, 'body.kind');
   });
 
+  it('rejects finance import commit file_id traversal payloads', async () => {
+    const { request } = setupTestApp();
+    const response = await request.post('/api/finance/import/commit', {
+      body: {
+        file_id: '../../etc/passwd',
+        mapping: {
+          date: 'Date',
+          amount: 'Amount',
+        },
+      },
+    });
+
+    assert.equal(response.status, 400);
+    assert.equal(response.body.error, 'Validation failed');
+    assert.equal(
+      response.body.details.some((detail) => (
+        detail.field === 'body.file_id' &&
+        detail.message === 'file_id must be the UUID returned by /import/preview'
+      )),
+      true,
+    );
+  });
+
   it('rejects invalid fitness payloads', async () => {
     const { request } = setupTestApp();
     const response = await request.post('/api/fitness/workouts', { body: { date: '03/30/2026' } });

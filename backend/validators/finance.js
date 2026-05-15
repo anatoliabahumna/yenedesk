@@ -125,7 +125,7 @@ const importPreviewSchema = z.object({
 
 const importCommitSchema = z.object({
   body: z.object({
-    file_id: z.string().trim().min(1),
+    file_id: z.string().uuid('file_id must be the UUID returned by /import/preview'),
     mapping: z.object({
       date: z.string().trim().min(1),
       amount: z.string().trim().min(1),
