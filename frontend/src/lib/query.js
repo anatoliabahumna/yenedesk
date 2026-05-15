@@ -4,6 +4,8 @@ import { createElement } from 'react'
 export const queryKeys = {
   dashboardSummary: ['dashboard', 'summary'],
   dashboardOpenLoops: ['dashboard', 'open-loops'],
+  mealRecipes: ['meals', 'recipes'],
+  mealPlans: ['meals', 'plans'],
   tasksRoot: ['tasks'],
   tasks: ({ view = 'today', search = '' } = {}) => [
     'tasks',
