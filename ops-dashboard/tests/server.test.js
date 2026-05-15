@@ -104,7 +104,7 @@ test('session auth protects snapshot and CSRF protects mutations', async () => {
         'X-CSRF-Token': login.body.session.csrfToken,
       },
     })
-    assert.equal(unknownJob.response.status, 404)
+    assert.equal(unknownJob.response.status, 403)
   })
 })
 
@@ -172,7 +172,7 @@ test('control panel APIs expose deployment, integration, backups, and audit stat
     const backup = await request(baseUrl, '/admin-api/config/env/backup', {
       method: 'POST',
       headers: authHeaders,
-      body: JSON.stringify({ reason: 'test' }),
+      body: JSON.stringify({ reason: 'test', confirmation: 'YENEDESK' }),
     })
     assert.equal(backup.response.status, 200)
     assert.ok(backup.body.backup.path.includes('config-backups'))

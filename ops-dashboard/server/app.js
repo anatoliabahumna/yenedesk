@@ -90,6 +90,7 @@ export function createApp(overrides = {}) {
   const cicdManager = createCicdManager(config, stateStore, deploymentManager)
   const integrationManager = createIntegrationManager(config, stateStore)
   const requireMutationConfirmation = requireMutations(config)
+  requireMutationConfirmation.isMutationConfirmation = true
 
   app.disable('x-powered-by')
   app.set('trust proxy', 'loopback')
@@ -267,7 +268,7 @@ export function createApp(overrides = {}) {
     }
   })
 
-  app.post(`${ADMIN_PREFIX}/owner/fixer/apply`, async (req, res, next) => {
+  app.post(`${ADMIN_PREFIX}/owner/fixer/apply`, requireMutationConfirmation, async (req, res, next) => {
     try {
       const suggestion = req.body?.suggestion || {}
       const confirmation = String(req.body?.confirmation || '')
@@ -296,7 +297,7 @@ export function createApp(overrides = {}) {
     }
   })
 
-  app.post(`${ADMIN_PREFIX}/owner/enrollments`, async (req, res, next) => {
+  app.post(`${ADMIN_PREFIX}/owner/enrollments`, requireMutationConfirmation, async (req, res, next) => {
     try {
       const target = String(req.body?.target || 'vps')
       const token = crypto.randomBytes(24).toString('base64url')
@@ -318,17 +319,6 @@ export function createApp(overrides = {}) {
       res.json({ enrollment: { ...record, token: undefined }, instructions })
     } catch (error) {
       next(error)
-    }
-  })
-
-  app.post(`${ADMIN_PREFIX}/owner/telegram/set-webhook`, async (req, res) => {
-    try {
-      const result = await integrationManager.setTelegramWebhook()
-      await audit.log(req, 'owner.telegram.set-webhook', 'ok', { webhookInfo: result.webhookInfo })
-      res.json(result)
-    } catch (error) {
-      await audit.log(req, 'owner.telegram.set-webhook', 'error', { error: error.message }).catch(() => {})
-      res.status(error.status || 500).json({ error: error.message })
     }
   })
 
@@ -396,10 +386,7 @@ export function createApp(overrides = {}) {
     }
   })
 
-  app.post(`${ADMIN_PREFIX}/services/:id/start`, (req, res, next) => {
-    if (req.params.id === 'restart-backend-systemd') return requireMutationConfirmation(req, res, next)
-    return next()
-  }, async (req, res) => {
+  app.post(`${ADMIN_PREFIX}/services/:id/start`, requireMutationConfirmation, async (req, res) => {
     const result = actionManager.startService(req.params.id)
     await audit.log(req, 'service.start', result.status < 300 ? 'ok' : 'error', {
       service: req.params.id,
@@ -408,7 +395,7 @@ export function createApp(overrides = {}) {
     res.status(result.status).json(result.body)
   })
 
-  app.post(`${ADMIN_PREFIX}/services/:id/stop`, async (req, res) => {
+  app.post(`${ADMIN_PREFIX}/services/:id/stop`, requireMutationConfirmation, async (req, res) => {
     const result = actionManager.stopService(req.params.id)
     await audit.log(req, 'service.stop', result.status < 300 ? 'ok' : 'error', {
       service: req.params.id,
@@ -436,7 +423,7 @@ export function createApp(overrides = {}) {
     }
   })
 
-  app.post(`${ADMIN_PREFIX}/jobs/:id/run`, async (req, res) => {
+  app.post(`${ADMIN_PREFIX}/jobs/:id/run`, requireMutationConfirmation, async (req, res) => {
     const result = actionManager.runJob(req.params.id)
     await audit.log(req, 'job.run', result.status < 300 ? 'ok' : 'error', {
       job: req.params.id,
@@ -462,7 +449,7 @@ export function createApp(overrides = {}) {
     }
   })
 
-  app.post(`${ADMIN_PREFIX}/config/env/backup`, async (req, res, next) => {
+  app.post(`${ADMIN_PREFIX}/config/env/backup`, requireMutationConfirmation, async (req, res, next) => {
     try {
       const backup = await backupBackendEnvConfig(config, stateStore, req.body?.reason || 'manual')
       await audit.log(req, 'config.backup', backup ? 'ok' : 'warning', { backup })
@@ -472,7 +459,7 @@ export function createApp(overrides = {}) {
     }
   })
 
-  app.post(`${ADMIN_PREFIX}/config/env/restore`, async (req, res, next) => {
+  app.post(`${ADMIN_PREFIX}/config/env/restore`, requireMutationConfirmation, async (req, res, next) => {
     try {
       await backupBackendEnvConfig(config, stateStore, 'before-restore')
       const restored = await restoreBackendEnvConfig(config, req.body?.path)
@@ -484,7 +471,7 @@ export function createApp(overrides = {}) {
     }
   })
 
-  app.put(`${ADMIN_PREFIX}/config/env`, async (req, res, next) => {
+  app.put(`${ADMIN_PREFIX}/config/env`, requireMutationConfirmation, async (req, res, next) => {
     try {
       await backupBackendEnvConfig(config, stateStore, 'before-save')
       const keys = Object.keys(req.body?.values || {})
@@ -614,7 +601,7 @@ export function createApp(overrides = {}) {
     }
   })
 
-  app.post(`${ADMIN_PREFIX}/integrations/telegram/test-message`, async (req, res) => {
+  app.post(`${ADMIN_PREFIX}/integrations/telegram/test-message`, requireMutationConfirmation, async (req, res) => {
     try {
       const result = await integrationManager.testTelegramMessage()
       await audit.log(req, 'integration.telegram.test-message', 'ok', { testId: result.id })
@@ -625,7 +612,7 @@ export function createApp(overrides = {}) {
     }
   })
 
-  app.post(`${ADMIN_PREFIX}/integrations/ai/test`, async (req, res) => {
+  app.post(`${ADMIN_PREFIX}/integrations/ai/test`, requireMutationConfirmation, async (req, res) => {
     try {
       const result = await integrationManager.testAIProvider()
       await audit.log(req, 'integration.ai.test', 'ok', { testId: result.id, provider: result.provider })
@@ -652,7 +639,7 @@ export function createApp(overrides = {}) {
     }
   })
 
-  app.post(`${ADMIN_PREFIX}/support-bundle`, async (req, res, next) => {
+  app.post(`${ADMIN_PREFIX}/support-bundle`, requireMutationConfirmation, async (req, res, next) => {
     try {
       const [snapshot, deployments, integrations, auditEvents, backups] = await Promise.all([
         getWorkspaceSnapshot(config, currentAuthStatus(), actionManager),
