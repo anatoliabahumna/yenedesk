@@ -13,7 +13,8 @@ const CAPABILITIES = Object.freeze({
   streaming: true,
 });
 
-function endpointPath() {
+function endpointPath({ purpose } = {}) {
+  if (purpose === 'embed') return '/embeddings';
   return '/chat/completions';
 }
 
@@ -90,7 +91,9 @@ function withImageAttachments(messages, attachments) {
 }
 
 function buildRequestBody({
+  purpose,
   model,
+  input,
   system,
   messages,
   tools,
@@ -101,6 +104,10 @@ function buildRequestBody({
   stream,
   attachments,
 }) {
+  if (purpose === 'embed') {
+    return { model, input };
+  }
+
   const requestMessages = withImageAttachments(messages, attachments);
   const fullMessages = system
     ? [{ role: 'system', content: system }, ...requestMessages]
@@ -131,7 +138,13 @@ function buildRequestBody({
 //   { content: string|null, toolCalls: [{ name, arguments }] }
 // `arguments` is the raw JSON string the model returned (not yet parsed),
 // matching the OpenAI/Fireworks behavior the existing parsing code expects.
-function parseResponse(json) {
+function parseResponse(json, { purpose } = {}) {
+  if (purpose === 'embed') {
+    return {
+      embedding: Array.isArray(json?.data?.[0]?.embedding) ? json.data[0].embedding : [],
+    };
+  }
+
   const message = json?.choices?.[0]?.message;
   if (!message) return { content: null, toolCalls: [] };
 
@@ -148,8 +161,15 @@ function parseResponse(json) {
   };
 }
 
-function parseUsage() {
-  return null;
+function parseUsage(json) {
+  const usage = json?.usage;
+  if (!usage) return null;
+  return {
+    prompt_tokens: usage.prompt_tokens ?? usage.total_tokens ?? null,
+    completion_tokens: usage.completion_tokens ?? null,
+    cache_read_tokens: usage.cache_read_tokens ?? null,
+    cache_write_tokens: usage.cache_write_tokens ?? null,
+  };
 }
 
 async function* readTextChunks(response) {

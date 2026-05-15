@@ -2,6 +2,7 @@ const db = require('../../database');
 const { sanitizeNoteHtml } = require('../sanitize');
 const crypto = require('node:crypto');
 const { htmlToText } = require('../html-to-text');
+const { scheduleEmbedNote } = require('../ai/embed');
 const { parseUserDate } = require('../datetime');
 const { ingestionActionSchema } = require('../../validators/inbox');
 
@@ -428,7 +429,11 @@ const applyIngestionTransaction = db.transaction((id) => {
 });
 
 function applyIngestion(id) {
-  return applyIngestionTransaction(id);
+  const result = applyIngestionTransaction(id);
+  for (const note of result.created.notes) {
+    scheduleEmbedNote(note.id, note.content_text || '');
+  }
+  return result;
 }
 
 module.exports = {

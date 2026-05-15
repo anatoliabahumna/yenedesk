@@ -18,6 +18,7 @@ const { htmlToText } = require('../lib/html-to-text');
 const { searchNotes } = require('../lib/notes-search');
 const { getSavedSetting } = require('../lib/settings-store');
 const { createHttpError } = require('../lib/http-errors');
+const { scheduleEmbedNote } = require('../lib/ai/embed');
 
 function todayString() {
   return new Date().toISOString().slice(0, 10);
@@ -116,6 +117,10 @@ function markdownForNote(note) {
   return `# ${note.title}\n\n${body}${tags}\n`;
 }
 
+function scheduleNoteEmbedding(note) {
+  if (note) scheduleEmbedNote(note.id, note.content_text || '');
+}
+
 router.get('/search', validate(searchNotesSchema), (req, res) => {
   const { q, limit = 20, offset = 0 } = req.query;
   res.json({ results: searchNotes(db, q, { limit, offset }) });
@@ -168,7 +173,9 @@ router.post('/journal/today', (_req, res) => {
   });
 
   const row = tx();
-  return res.json(selectNote(row.id));
+  const note = selectNote(row.id);
+  scheduleNoteEmbedding(note);
+  return res.json(note);
 });
 
 router.get('/export', (_req, res) => {
@@ -264,6 +271,7 @@ router.post('/:id/revisions/:revisionId/restore', validate(restoreRevisionSchema
 
   const result = tx();
   if (result.status === 404) return res.status(404).json({ error: 'Revision not found' });
+  scheduleNoteEmbedding(result.note);
   return res.json(result.note);
 });
 
@@ -310,7 +318,9 @@ router.post('/', validate(createNoteSchema), (req, res) => {
   });
 
   const id = tx();
-  return res.status(201).json(selectNote(id));
+  const note = selectNote(id);
+  scheduleNoteEmbedding(note);
+  return res.status(201).json(note);
 });
 
 router.patch('/:id', validate(updateNoteSchema), (req, res) => {
@@ -375,6 +385,7 @@ router.patch('/:id', validate(updateNoteSchema), (req, res) => {
 
   const result = tx();
   if (result.status === 404) return res.status(404).json({ error: 'Note not found' });
+  scheduleNoteEmbedding(result.note);
   return res.json(result.note);
 });
 

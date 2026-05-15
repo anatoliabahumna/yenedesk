@@ -39,6 +39,12 @@ const PROVIDER_DEFAULTS = {
   anthropic: { baseURL: 'https://api.anthropic.com/v1', model: 'claude-sonnet-4-5', apiKeyEnv: 'ANTHROPIC_API_KEY' },
   gemini: { baseURL: 'https://generativelanguage.googleapis.com/v1beta', model: 'gemini-2.5-flash', apiKeyEnv: 'GEMINI_API_KEY' },
 };
+const EMBEDDING_DEFAULTS = {
+  provider: 'openai',
+  baseURL: 'https://api.openai.com/v1',
+  model: 'text-embedding-3-small',
+  apiKeyEnv: 'OPENAI_API_KEY',
+};
 
 function getEnv(name) {
   return String(process.env[name] || '').trim();
@@ -99,6 +105,67 @@ function getActiveAIConfig() {
   };
 }
 
+function getEmbeddingAIConfig() {
+  const rawProvider = pickFirst(
+    process.env.AI_EMBED_PROVIDER,
+    getSetting('AI_EMBED_PROVIDER').value,
+    EMBEDDING_DEFAULTS.provider,
+  ).toLowerCase();
+  const provider = SUPPORTED_PROVIDERS.includes(rawProvider) ? rawProvider : EMBEDDING_DEFAULTS.provider;
+  const defaults = PROVIDER_DEFAULTS[provider] || PROVIDER_DEFAULTS.custom;
+
+  const apiKey = pickFirst(
+    getEnv('AI_EMBED_API_KEY'),
+    defaults.apiKeyEnv ? getEnv(defaults.apiKeyEnv) : '',
+    getEnv(EMBEDDING_DEFAULTS.apiKeyEnv),
+    getEnv('AI_API_KEY'),
+  );
+
+  const model = pickFirst(
+    process.env.AI_EMBED_MODEL,
+    getSetting('AI_EMBED_MODEL').value,
+    EMBEDDING_DEFAULTS.model,
+  );
+
+  const baseURL = pickFirst(
+    process.env.AI_EMBED_BASE_URL,
+    getSetting('AI_EMBED_BASE_URL').value,
+    provider === EMBEDDING_DEFAULTS.provider ? EMBEDDING_DEFAULTS.baseURL : defaults.baseURL,
+  ).replace(/\/+$/, '');
+
+  return {
+    provider,
+    adapter: getActiveAdapterId(provider),
+    model,
+    baseURL,
+    apiKey,
+    apiKeyEnvName: defaults.apiKeyEnv || EMBEDDING_DEFAULTS.apiKeyEnv,
+  };
+}
+
+function assertEmbeddingConfig() {
+  const cfg = getEmbeddingAIConfig();
+  if (cfg.adapter !== 'openai-compatible') {
+    const error = new Error(`Embeddings require an OpenAI-compatible provider. "${cfg.provider}" uses adapter "${cfg.adapter}".`);
+    error.status = 400;
+    error.expose = true;
+    throw error;
+  }
+  if (!cfg.model) {
+    const error = new Error('AI embeddings are not configured. Set AI_EMBED_MODEL.');
+    error.status = 400;
+    error.expose = true;
+    throw error;
+  }
+  if (!cfg.apiKey && cfg.provider !== 'ollama') {
+    const error = new Error(`AI embeddings are not configured. Set AI_EMBED_API_KEY, ${cfg.apiKeyEnvName}, or AI_API_KEY.`);
+    error.status = 400;
+    error.expose = true;
+    throw error;
+  }
+  return cfg;
+}
+
 function getAIStatus() {
   const cfg = getActiveAIConfig();
   return {
@@ -135,6 +202,8 @@ module.exports = {
   getActiveProvider,
   getActiveAdapterId,
   getActiveAIConfig,
+  getEmbeddingAIConfig,
   getAIStatus,
   assertAIConfig,
+  assertEmbeddingConfig,
 };

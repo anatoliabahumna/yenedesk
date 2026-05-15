@@ -10,6 +10,7 @@
 //     maxTokens,     // default 700
 //     stream,        // optional, returns async iterator of normalized events
 //     attachments,   // optional normalized [{ type:'image', mime, data }]
+//     purpose,       // optional 'chat' | 'embed'
 //   })
 //   → { content: string|null, toolCalls: [{ name, arguments(JSON-string) }] }
 //
@@ -220,6 +221,8 @@ function observeStream({
 }
 
 async function chatComplete({
+  purpose = 'chat',
+  input,
   system,
   messages,
   tools,
@@ -238,12 +241,17 @@ async function chatComplete({
     ? { ...LEGACY_OPENAI_COMPATIBLE_DEFAULTS, ...options.config }
     : assertAIConfig();
   const adapter = getAdapter(config.adapter);
+  if (purpose === 'embed' && config.adapter !== 'openai-compatible') {
+    throw new Error(`AI adapter "${config.adapter}" does not support embeddings`);
+  }
   const visionInput = prepareVisionInput({ adapter, messages, attachments });
 
-  const url = `${config.baseURL}${adapter.endpointPath({ model: config.model, apiKey: config.apiKey, stream })}`;
+  const url = `${config.baseURL}${adapter.endpointPath({ model: config.model, apiKey: config.apiKey, stream, purpose })}`;
   const headers = adapter.buildHeaders({ apiKey: config.apiKey });
   const body = adapter.buildRequestBody({
+    purpose,
     model: config.model,
+    input,
     system,
     messages: visionInput.messages,
     tools,
@@ -300,7 +308,7 @@ async function chatComplete({
     }
 
     const json = await response.json();
-    const parsed = adapter.parseResponse(json);
+    const parsed = adapter.parseResponse(json, { purpose });
     observedResponse = {
       ...parsed,
       usage: typeof adapter.parseUsage === 'function' ? adapter.parseUsage(json) : null,

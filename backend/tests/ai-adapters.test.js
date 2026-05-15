@@ -188,6 +188,39 @@ test('openai-compatible: inserts image attachments as image_url content blocks',
   ]);
 });
 
+test('openai-compatible: builds embedding requests and parses vectors', async () => {
+  const captured = {};
+  const result = await chatComplete(
+    {
+      purpose: 'embed',
+      input: 'semantic note text',
+    },
+    {
+      fetchImpl: fakeFetch(captured, {
+        data: [{ embedding: [0.1, 0.2, 0.3] }],
+        usage: { prompt_tokens: 4, total_tokens: 4 },
+      }),
+      observer: NOOP_OBSERVER,
+      retryOptions: FAST_RETRY_OPTIONS,
+      config: {
+        provider: 'openai',
+        adapter: 'openai-compatible',
+        baseURL: 'https://api.example.com/v1',
+        model: 'text-embedding-3-small',
+        apiKey: 'sk-test',
+        apiKeyEnvName: 'OPENAI_API_KEY',
+      },
+    },
+  );
+
+  assert.equal(captured.url, 'https://api.example.com/v1/embeddings');
+  assert.deepEqual(captured.body, {
+    model: 'text-embedding-3-small',
+    input: 'semantic note text',
+  });
+  assert.deepEqual(result.embedding, [0.1, 0.2, 0.3]);
+});
+
 test('openai-compatible: streams normalized events and records observer totals', async () => {
   const context = createTestApp();
   try {
