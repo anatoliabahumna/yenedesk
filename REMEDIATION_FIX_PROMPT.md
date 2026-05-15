@@ -6,6 +6,15 @@ named gaps from a state-based review. Your job is to land each fix as its
 own commit, then reconcile the ledger and blocker files. You will write
 code. You will not redesign anything.
 
+**Default disposition: adapt and proceed.** The plan was written before
+the current state of the repo and the registry. When reality and the plan
+disagree on a detail that does not change the underlying goal — a version
+that was never published, a file that was renamed, a verification command
+that targets the wrong path — you decide, document the deviation in your
+commit message, and keep moving. Stop only when a true safety condition
+trips (see "When to actually stop" below). Do **not** halt on cosmetic
+mismatches, optional files, lint warnings, or registry quirks.
+
 ## Working directory
 
 `/Users/mac/Desktop/YeneDesk_clean_main` — this is the YeneDesk monorepo
@@ -14,15 +23,23 @@ prompt is relative to that directory.
 
 ## Session-start ritual
 
-Before touching code:
+Before touching task code:
 
 1. `pwd` confirms you are in `/Users/mac/Desktop/YeneDesk_clean_main`.
-2. `git status --short` should be clean before you start; report and stop
-   if it is dirty.
+2. `git status --short`. If dirty, inspect what is dirty:
+   - Untracked markdown files at the repo root (e.g. `REVIEW_REPORT.md`,
+     `REMEDIATION_*.md`, `*.draft.md`) are review/docs artifacts. Either
+     commit them as `docs: ...` in a single bookkeeping commit, or move
+     them outside the repo. Then proceed.
+   - Untracked source files or modified tracked files in `backend/`,
+     `frontend/`, `ops-dashboard/`, `ios/` — that is in-progress work
+     from a prior session. Stop and report.
 3. Read these files end-to-end:
    - `IMPLEMENTATION_PLAN.md` — canonical task definitions for T-101,
      T-301, T-502, T-505, T-901, T-902, T-904, T-1002. Your fixes must
-     match the plan's "Steps" and "Verification" sections.
+     match the plan's **intent**. Treat its specific version pins,
+     line numbers, and exact verification commands as guidance — the
+     repo's current state is ground truth.
    - `PROGRESS.md` — the ledger you will reconcile at the end.
    - `BLOCKED-T-502.md`, `BLOCKED-T-803.md`, `BLOCKED-T-1001.md` —
      read each so you know what the prior agent flagged.
@@ -32,49 +49,74 @@ Before touching code:
    - `frontend/src/lib/query.js` — the `queryKeys` registry to extend.
    - `frontend/src/test/Home.test.jsx` — the working page-test pattern to
      mirror in T-904.
-4. Confirm the test baselines:
-   - `npm test` (run from repo root) — backend 209, frontend 27, ops 16
-     passing. Anything else and you stop and report.
-5. Confirm you can write the workspaces:
-   - `npm install` succeeds with no audit-floor regressions.
+4. Confirm the test baselines by running `npm test` from the repo root.
+   Record the counts. Targets to beat by end of run: backend ≥ 209,
+   frontend ≥ 35 (currently 27 — the gap-close lifts it), ops ≥ 16. If
+   the baseline run itself has failing tests unrelated to your work,
+   note them and proceed — you will rerun at task boundaries.
+5. `npm install` succeeds. Treat any audit advisory `npm audit
+   --omit=dev --audit-level=high` already reports green as the floor;
+   do not regress it.
 
-If any of these checks fail, stop and report. Do not proceed.
+Only stop here if `git status` shows in-progress source changes you did
+not make, or if `npm install` itself fails. Everything else: adapt.
 
 ## Tasks to land
 
 Nine tasks, ordered by dependency and effort. Each is one commit.
 
-### Task 1 — T-1002 — Bump `express-rate-limit` to satisfy version floor
+### Task 1 — T-1002 — Resolve `express-rate-limit` advisory
 
 Plan reference: `IMPLEMENTATION_PLAN.md` §3 T-1002 (line ~1076).
 
-- **Current state:** Both `backend/package.json` (line 26) and
-  `ops-dashboard/package.json` (line 27) pin `^8.5.2`. Plan requires
-  `>=8.6.0`.
-- **Fix:**
-  1. Edit both manifests to `"express-rate-limit": "^8.6.0"`.
-  2. From the repo root: `npm install`.
-  3. `npm audit --omit=dev --audit-level=high` exits 0.
-  4. `npm test` (full workspace) still passes ≥ baseline counts.
-- **Files:** `backend/package.json`, `ops-dashboard/package.json`,
-  `package-lock.json` (auto).
-- **Commit:** `T-1002: bump express-rate-limit to ^8.6.0`
+- **Real goal:** Advisory GHSA-v2v4-37r5-5v8g (`ip-address` transitive)
+  is cleared. The plan's stated floor (`>=8.6.0`) is informational; the
+  registry decides what is actually installable.
+- **Procedure:**
+  1. `npm view express-rate-limit versions --json` and
+     `npm view express-rate-limit dist-tags` — find the highest version
+     that is (a) published, (b) within the major used by the codebase or
+     a clean major bump, and (c) clears the advisory.
+  2. If a version `>=8.6.0` exists: bump both manifests to
+     `"express-rate-limit": "^<version>"`, `npm install`, run tests.
+  3. If `>=8.6.0` does not exist AND `npm audit --omit=dev
+     --audit-level=high` already exits 0 at the current pin: the
+     security objective is already satisfied. Do not edit the manifests.
+     Mark this task DONE in your reconciliation with the note that the
+     plan's documented floor was never released by upstream.
+  4. If a major-version bump (e.g. `^9.x`) is the only path to clearing
+     the advisory, inspect its breaking changes against the rate-limit
+     usage in `backend/server.js` and `ops-dashboard/server/app.js`. If
+     the surface in use is unchanged, bump. If not, leave at the current
+     pin and document.
+- **Verification (whichever path):** `npm audit --omit=dev
+  --audit-level=high` exits 0; full `npm test` passes ≥ baseline.
+- **Commit (only if you edited manifests):** `T-1002: <verb> express-rate-limit
+  to ^<version>` with a one-line body explaining the advisory cleared.
+  If no manifest change was needed, this task contributes no commit;
+  record the disposition in Task 9 instead.
 
-### Task 2 — T-101 — Bump `sanitize-html` to plan floor
+### Task 2 — T-101 — Resolve `sanitize-html` advisory
 
 Plan reference: `IMPLEMENTATION_PLAN.md` §3 T-101 (line ~206).
 
-- **Current state:** `backend/package.json` line 28 pins `^2.17.4`. Plan
-  state check expects `^2.18.0` or later.
-- **Fix:**
-  1. Edit `backend/package.json` to `"sanitize-html": "^2.18.0"`.
-  2. `npm install`.
-  3. `npm audit --omit=dev --audit-level=critical` exits 0 (it already
-     does; this confirms no regression).
-  4. `npm -w @yenedesk/backend test` passes (sanitize tests in
-     particular: `backend/tests/sanitize.test.js`).
-- **Files:** `backend/package.json`, `package-lock.json` (auto).
-- **Commit:** `T-101: bump sanitize-html to ^2.18.0`
+- **Real goal:** CVE GHSA-rpr9-rxv7-x643 is cleared. Plan's documented
+  floor is `^2.18.0`.
+- **Procedure:**
+  1. `npm view sanitize-html versions --json` and
+     `npm view sanitize-html dist-tags`. Pick the highest installable
+     version `>= 2.18.0`. If none exists, pick the highest installable
+     version that clears the CVE (check the advisory page or
+     `npm audit`).
+  2. Bump `backend/package.json` to `"sanitize-html": "^<version>"`,
+     `npm install`, run `npm -w @yenedesk/backend test` (especially
+     `backend/tests/sanitize.test.js`).
+  3. If `^2.18.0` is unavailable AND `npm audit --omit=dev
+     --audit-level=critical` exits 0 at the current pin, the goal is met;
+     mark DONE in Task 9 with a note, no commit.
+- **Verification:** `npm audit --omit=dev --audit-level=critical`
+  exits 0; backend tests pass.
+- **Commit (if edited):** `T-101: <verb> sanitize-html to ^<version>`
 
 ### Task 3 — T-301 — Re-export `getUserTimezone` from `lib/dates.js`
 
@@ -303,6 +345,68 @@ Not a remediation task — bookkeeping after the eight above land.
     `BLOCKED-T-803.md`.
 - **Commit:** `chore: reconcile PROGRESS.md and remove stale BLOCKED markers`
 
+## Adapt-and-proceed protocol
+
+The plan was written before the current state. When they disagree, you
+decide and proceed. Examples of "adapt, don't halt":
+
+- **Version pin doesn't exist in the registry.** Use the highest
+  installable version that satisfies the underlying goal (security
+  advisory cleared, feature available). Note the deviation in the
+  commit body.
+- **Line number in the plan is off by a few.** Re-grep for the symbol
+  the plan names. Read the surrounding code and proceed.
+- **File path renamed or moved.** Find the new path. If the rename was
+  intentional (e.g. T-704 fireworks → ai-workspace), use the new path.
+- **Verification command targets a missing test pattern.** Run the
+  closest equivalent. Commit anyway if the underlying goal is met.
+- **Test count target unrealistic.** If you've added the tests the task
+  requires and the count still falls short by 1-2, that is fine —
+  document and proceed.
+- **`grep` invariant has one acceptable hit the plan didn't anticipate**
+  (e.g. a code comment that references the removed pattern). Inspect the
+  hit; if it is harmless, proceed.
+- **`useState`/`useEffect` remains in a hook after a TanStack migration**
+  because it manages non-fetched UI state (form draft, debounce timer).
+  That is fine; the plan's grep was about *data-fetching* state.
+- **Lint warning surfaces during your edit.** Fix it inline if cheap;
+  leave it if it is preexisting and not on a line you touched.
+- **A blocker file documents something already resolved.** Delete it.
+  Note the deletion in Task 9.
+
+For every adaptation, leave a paper trail in the commit body
+(`Adaptation: <one line>`) so the next reviewer can follow your decision.
+
+## When to actually stop
+
+Halt only for these:
+
+1. **`git status` shows source changes you did not make** in
+   `backend/`, `frontend/`, `ops-dashboard/`, or `ios/` at session start.
+   Someone else has uncommitted work; don't touch it.
+2. **`npm install` itself fails** (network, lockfile corruption,
+   peer-dep conflict you cannot resolve in 2 minutes). The workspace is
+   broken; nothing else will work.
+3. **A task's real goal cannot be met by any reasonable adaptation.**
+   You tried the plan as written, you tried the obvious workaround, both
+   fail for a reason that requires a human call (e.g. the API contract
+   needs to change, a security advisory needs a custom patch, a refactor
+   would touch out-of-scope code).
+4. **You discover the work would require deleting or rewriting
+   committed code that another task already landed.** That is a
+   sequencing problem the human needs to untangle.
+5. **A test that was passing at baseline starts failing because of your
+   edit and you cannot find a fix in 15 minutes.** Revert your edit,
+   record the BLOCKED note, move on.
+
+For (3), (4), and (5), write a short `BLOCKED-T-xxx.md` at the repo root
+explaining what you tried, then move to the next task. Do not block the
+whole run.
+
+For (1) and (2), stop the run entirely and report.
+
+Everything else — adapt and keep going.
+
 ## Per-task workflow — apply for each task above
 
 1. Read the plan section the task references (linked above).
@@ -347,43 +451,53 @@ Not a remediation task — bookkeeping after the eight above land.
 
 ## Blocker protocol
 
-If a task fails after a sincere fix attempt:
+If a single task fails after a sincere fix attempt **and** the failure
+fits "When to actually stop" criteria (3), (4), or (5):
 
-1. Write `BLOCKED-T-xxx.md` at the repo root explaining what you tried,
-   what broke, and what you would need to proceed.
-2. Skip that task. Continue with the next.
-3. In the final reconciliation, leave the task as BLOCKED in
-   `PROGRESS.md` (not DONE).
+1. `git checkout -- <files>` to revert your edits for that task.
+2. Write `BLOCKED-T-xxx.md` at the repo root explaining what you tried,
+   what broke, and what a human would need to do.
+3. **Continue with the next task.** A single blocked task does not
+   block the run.
+4. In the final reconciliation, leave that task as BLOCKED in
+   `PROGRESS.md`.
 
-If `npm install` or `npm test` breaks unexpectedly:
+If `npm install` itself breaks (criterion 2), stop the whole run and
+report — a broken workspace contaminates every task.
 
-1. Do not commit the change.
-2. `git checkout -- <files>` for the task you were working on.
-3. Stop and report. Do not continue down the task list — a broken
-   workspace contaminates every subsequent task.
+If a task succeeds but the plan's exact verification command fails
+because the command is wrong (e.g. it references a renamed file), run
+the corrected equivalent, document the adaptation in the commit body,
+and proceed. Do not write a BLOCKED file for command drift.
 
 ## Stop condition
 
 You are done when:
 
-- All eight remediation tasks (T-101, T-301, T-502, T-505, T-901, T-902,
-  T-904, T-1002) are committed.
+- Every remediation task (T-101, T-301, T-502, T-505, T-901, T-902,
+  T-904, T-1002) has reached a terminal state: a commit, a "no-op DONE"
+  recorded in Task 9, or a `BLOCKED-T-xxx.md` with a real reason.
 - The reconciliation commit is in.
-- Final verification block (Task 9) is fully green except for T-803
-  (Docker — left BLOCKED).
+- Final verification block (Task 9) is green for everything except
+  genuinely blocked items (T-803 if Docker is unavailable, plus any task
+  you BLOCKED with documented justification).
 - `git status --short` is clean.
+
+A run with 7 of 8 tasks DONE and 1 task with a real BLOCKED reason is a
+**successful** run, not a failed one. Land what you can.
 
 Print to chat:
 
 ```
 REMEDIATION GAP-CLOSE COMPLETE.
-Commits landed: 9
-PROGRESS.md DONE: <n>  BLOCKED: 1 (T-803, Docker)
+Commits landed: <n>
+Tasks DONE: <n>  BLOCKED: <n> (<task ids + one-line reasons>)
+Adaptations recorded: <n> (see commit bodies for details)
 Backend tests: <n> passing
 Frontend tests: <n> passing
 Ops tests: <n> passing
-npm audit (critical/high): 0/0
-Outstanding: T-803 needs Docker-capable host to run plan Verification.
+npm audit (critical/high): <n>/<n>
+Outstanding: <list, one line each>
 ```
 
 Then stop. Do not open a PR. Do not start any AI overhaul work. Do not
