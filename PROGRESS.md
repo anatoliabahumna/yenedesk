@@ -8,9 +8,9 @@ BLOCKED     failed twice; see BLOCKED-<id>.md
 DEFERRED    intentionally not addressed; see §7 of IMPLEMENTATION_PLAN.md
 
 ## Last verification
-Timestamp: 2026-05-15T16:01:09Z
-Command:   swiftc -parse $(find ios/YeneDeskNative -name '*.swift' -print); grep -rn "YeneDeskKit\\|YeneDeskAPI\\|YeneDeskApplication" ios/YeneDeskNative/; npm test
-Result:    PASS for T-802 verification and full regression
+Timestamp: 2026-05-15T16:08:27Z
+Command:   wc -l frontend/src/pages/Home.jsx; npm test; npm -w @yenedesk/frontend run lint
+Result:    PASS for T-903 verification, full regression, and frontend lint
 Tests:     backend 208/208, frontend 25/25, ops 16/16
 Audit:     0 critical/high for T-101 audit scope; moderate advisories deferred to T-1002
 
@@ -74,12 +74,12 @@ Audit:     0 critical/high for T-101 audit scope; moderate advisories deferred t
 ### Milestone 8 — Cleanup
 - [x] T-801 DONE (commit 768d7b5) Delete shared/schemas (I-07, I-19)
 - [x] T-802 DONE (commit 596ba51) Delete ios/Packages/YeneDeskKit (I-20)
-- [ ] T-803  TODO  Root-context Dockerfiles (I-04)
+- [ ] T-803  BLOCKED  Root-context Dockerfiles (I-04) — see BLOCKED-T-803.md
 
 ### Milestone 9 — UX & docs
 - [ ] T-901  TODO  Notes FTS (I-27)
 - [ ] T-902  TODO  Split Settings.jsx (I-23)
-- [ ] T-903  TODO  Split Home.jsx (I-23)
+- [x] T-903 DONE (commit 59db1c3) Split Home.jsx (I-23)
 - [ ] T-904  TODO  Page-level tests (I-29)
 - [ ] T-905  TODO  Sanitize sync + iOS README (I-25, I-08)
 
