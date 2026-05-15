@@ -8,10 +8,10 @@ BLOCKED     failed twice; see BLOCKED-<id>.md
 DEFERRED    intentionally not addressed; see §7 of IMPLEMENTATION_PLAN.md
 
 ## Last verification
-Timestamp: 2026-05-15T14:43:29Z
-Command:   npm -w @yenedesk/backend test -- --test-name-pattern="finance category"; npm test; npm -w @yenedesk/backend run lint
-Result:    PASS for T-203 verification, full regression, and backend lint
-Tests:     backend 178/178, frontend 21/21, ops 16/16
+Timestamp: 2026-05-15T14:44:55Z
+Command:   npm -w @yenedesk/backend test -- --test-name-pattern="finance transaction"; npm test; npm -w @yenedesk/backend run lint
+Result:    PASS for T-204 verification, full regression, and backend lint
+Tests:     backend 180/180, frontend 21/21, ops 16/16
 Audit:     0 critical/high for T-101 audit scope; moderate advisories deferred to T-1002
 
 ## Tasks
@@ -34,7 +34,7 @@ Audit:     0 critical/high for T-101 audit scope; moderate advisories deferred t
 - [x] T-201 DONE (commit 0362721) queryFinance soft-delete (I-05)
 - [x] T-202 DONE (commit b38515f) Notes PATCH dynamic UPDATE (I-09)
 - [x] T-203 DONE (commit 71f1960) Finance categories PATCH (I-09)
-- [ ] T-204  TODO  Finance transactions PATCH (I-09)
+- [x] T-204 DONE (commit fb802f4) Finance transactions PATCH (I-09)
 - [ ] T-205  TODO  Meal recipes PATCH (I-09)
 - [ ] T-206  TODO  Meal plans PATCH (I-09)
 - [ ] T-207  TODO  Task reorder safety (I-11)
