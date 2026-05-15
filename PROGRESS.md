@@ -8,9 +8,9 @@ BLOCKED     failed twice; see BLOCKED-<id>.md
 DEFERRED    intentionally not addressed; see §7 of IMPLEMENTATION_PLAN.md
 
 ## Last verification
-Timestamp: 2026-05-15T15:08:08Z
-Command:   npm -w @yenedesk/backend test -- --test-name-pattern=dashboard; npm test; npm -w @yenedesk/backend run lint
-Result:    PASS for T-401 verification, full regression, and backend lint
+Timestamp: 2026-05-15T15:09:37Z
+Command:   swiftc -parse $(find ios/YeneDeskNative -name '*.swift' -print); npm test
+Result:    PASS for T-402 verification and full regression
 Tests:     backend 196/196, frontend 21/21, ops 16/16
 Audit:     0 critical/high for T-101 audit scope; moderate advisories deferred to T-1002
 
@@ -50,7 +50,7 @@ Audit:     0 critical/high for T-101 audit scope; moderate advisories deferred t
 
 ### Milestone 4 — Dashboard summary
 - [x] T-401 DONE (commit 091bd97) Extend summary with daily series (I-10)
-- [ ] T-402  TODO  iOS summary compatibility (I-10)
+- [x] T-402 DONE (commit cdc9100) iOS summary compatibility (I-10)
 - [ ] T-403  TODO  useDashboardData → query+summary (I-10)
 
 ### Milestone 5 — TanStack Query rollout
