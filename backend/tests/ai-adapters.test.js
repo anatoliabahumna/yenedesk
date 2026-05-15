@@ -99,6 +99,51 @@ test('openai-compatible: builds correct request shape and parses tool calls', as
   assert.equal(result.toolCalls[0].arguments, '{"items":[]}');
 });
 
+test('openai-compatible: maps strict function choice shorthand and response_format', async () => {
+  const captured = {};
+  await chatComplete(
+    {
+      ...COMMON_REQUEST,
+      toolChoice: { type: 'function', name: 'answer_query' },
+      responseFormat: {
+        type: 'json_schema',
+        name: 'answer_query_response',
+        strict: true,
+        schema: {
+          type: 'object',
+          additionalProperties: false,
+          required: ['reply'],
+          properties: { reply: { type: 'string' } },
+        },
+      },
+    },
+    {
+      fetchImpl: fakeFetch(captured, {
+        choices: [{ message: { content: null, tool_calls: [] } }],
+      }),
+      observer: NOOP_OBSERVER,
+      retryOptions: FAST_RETRY_OPTIONS,
+      config: {
+        provider: 'openai',
+        adapter: 'openai-compatible',
+        baseURL: 'https://api.example.com/v1',
+        model: 'gpt-test',
+        apiKey: 'sk-test',
+        apiKeyEnvName: 'OPENAI_API_KEY',
+      },
+    },
+  );
+
+  assert.deepEqual(captured.body.tool_choice, {
+    type: 'function',
+    function: { name: 'answer_query' },
+  });
+  assert.equal(captured.body.response_format.type, 'json_schema');
+  assert.equal(captured.body.response_format.json_schema.name, 'answer_query_response');
+  assert.equal(captured.body.response_format.json_schema.strict, true);
+  assert.deepEqual(captured.body.response_format.json_schema.schema.required, ['reply']);
+});
+
 // ---------- anthropic ----------
 
 test('anthropic: lifts system to top-level, converts tools, parses tool_use blocks', async () => {
@@ -132,7 +177,7 @@ test('anthropic: lifts system to top-level, converts tools, parses tool_use bloc
   assert.equal(captured.body.tools[0].name, 'capture_items');
   assert.equal(captured.body.tools[0].input_schema.type, 'object');
   // Tool choice mapped: 'auto' -> { type: 'auto' }.
-  assert.deepEqual(captured.body.tool_choice, { type: 'auto' });
+  assert.deepEqual(captured.body.tool_choice, { type: 'auto', disable_parallel_tool_use: false });
 
   assert.equal(result.content, 'sure thing');
   assert.equal(result.toolCalls.length, 1);
@@ -155,7 +200,11 @@ test('anthropic: maps explicit-function tool_choice to { type: tool, name }', as
       },
     },
   );
-  assert.deepEqual(captured.body.tool_choice, { type: 'tool', name: 'answer_query' });
+  assert.deepEqual(captured.body.tool_choice, {
+    type: 'tool',
+    name: 'answer_query',
+    disable_parallel_tool_use: false,
+  });
 });
 
 // ---------- gemini ----------

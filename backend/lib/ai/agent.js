@@ -108,6 +108,19 @@ function createPreviewText(actions) {
   return `Preview ready for ${actions.length} item${actions.length === 1 ? '' : 's'}.`;
 }
 
+function looksLikeQuestion(text) {
+  const normalized = String(text || '').trim().toLowerCase();
+  if (!normalized) return false;
+  if (/[?？]\s*$/.test(normalized)) return true;
+  return /^(who|what|when|where|why|how|which|do|does|did|is|are|am|can|could|should|would|will)\b/.test(normalized);
+}
+
+function looksLikeCaptureIntent(text) {
+  const normalized = String(text || '').trim().toLowerCase();
+  if (!normalized || looksLikeQuestion(normalized)) return false;
+  return /\b(add|create|log|record|remember|remind|note|journal|spent|paid|bought|had|ate|did|ran|walked|workout|task|todo|budget)\b/.test(normalized);
+}
+
 function fallbackProviderMessageId(surface, conversationId, input) {
   const hash = crypto
     .createHash('sha256')
@@ -128,6 +141,23 @@ function stageMutation({ surface, conversationId, input, options, actions }) {
   });
 }
 
+async function completeStep({
+  chatComplete,
+  messages,
+  options,
+  surface,
+  toolChoice,
+}) {
+  return chatComplete({
+    system: parsePrompt.systemPrefix,
+    messages,
+    tools: AGENT_TOOLS,
+    toolChoice,
+    temperature: 0.1,
+    maxTokens: 700,
+  }, providerOptions(options, surface));
+}
+
 async function runAgent({
   surface = 'system',
   conversationId,
@@ -146,21 +176,43 @@ async function runAgent({
     { role: 'user', content: `${parsePrompt.todaySuffix(today)}\n\n${text}` },
   ];
   const calls = [];
+  let requiredRetryUsed = false;
 
   for (let step = 1; step <= MAX_STEPS; step += 1) {
-    const message = await chatComplete({
-      system: parsePrompt.systemPrefix,
+    let message = await completeStep({
+      chatComplete,
       messages,
-      tools: AGENT_TOOLS,
+      options,
+      surface,
       toolChoice: 'auto',
-      temperature: 0.1,
-      maxTokens: 700,
-    }, providerOptions(options, surface));
-    const toolCalls = getToolCalls(message);
+    });
+    let toolCalls = getToolCalls(message);
     calls.push({ step, tool_calls: toolCalls.map((call) => call.name).filter(Boolean) });
 
     if (!toolCalls.length) {
-      return { reply: String(message.content || '').trim() || FALLBACK_REPLY, calls };
+      if (!requiredRetryUsed && looksLikeCaptureIntent(text)) {
+        requiredRetryUsed = true;
+        message = await completeStep({
+          chatComplete,
+          messages,
+          options,
+          surface,
+          toolChoice: 'required',
+        });
+        toolCalls = getToolCalls(message);
+        calls.push({
+          step,
+          retry: true,
+          tool_calls: toolCalls.map((call) => call.name).filter(Boolean),
+        });
+        if (toolCalls.length) {
+          // Fall through and dispatch the required-tool response below.
+        } else {
+          return { reply: String(message.content || '').trim() || FALLBACK_REPLY, calls };
+        }
+      } else {
+        return { reply: String(message.content || '').trim() || FALLBACK_REPLY, calls };
+      }
     }
 
     const draftActions = [];

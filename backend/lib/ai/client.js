@@ -66,6 +66,7 @@ async function chatComplete({
   messages,
   tools,
   toolChoice,
+  responseFormat,
   temperature = 0.1,
   maxTokens = 700,
 } = {}, options = {}) {
@@ -86,6 +87,7 @@ async function chatComplete({
     messages,
     tools,
     toolChoice,
+    responseFormat,
     temperature,
     maxTokens,
   });

@@ -18,7 +18,42 @@ function buildHeaders({ apiKey }) {
   return headers;
 }
 
-function buildRequestBody({ model, system, messages, tools, toolChoice, temperature, maxTokens }) {
+function normalizeToolChoice(toolChoice) {
+  if (toolChoice?.type === 'function' && toolChoice.name) {
+    return { type: 'function', function: { name: toolChoice.name } };
+  }
+  return toolChoice;
+}
+
+function normalizeResponseFormat(responseFormat) {
+  if (!responseFormat) return undefined;
+  if (responseFormat.type !== 'json_schema') return responseFormat;
+  if (responseFormat.json_schema) return responseFormat;
+
+  return {
+    type: 'json_schema',
+    json_schema: {
+      name: responseFormat.name || 'structured_response',
+      strict: responseFormat.strict !== false,
+      schema: responseFormat.schema || {
+        type: 'object',
+        additionalProperties: false,
+        properties: {},
+      },
+    },
+  };
+}
+
+function buildRequestBody({
+  model,
+  system,
+  messages,
+  tools,
+  toolChoice,
+  responseFormat,
+  temperature,
+  maxTokens,
+}) {
   const fullMessages = system
     ? [{ role: 'system', content: system }, ...messages]
     : messages;
@@ -32,8 +67,10 @@ function buildRequestBody({ model, system, messages, tools, toolChoice, temperat
 
   if (tools && tools.length) {
     body.tools = tools;
-    if (toolChoice !== undefined) body.tool_choice = toolChoice;
+    if (toolChoice !== undefined) body.tool_choice = normalizeToolChoice(toolChoice);
   }
+  const normalizedResponseFormat = normalizeResponseFormat(responseFormat);
+  if (normalizedResponseFormat) body.response_format = normalizedResponseFormat;
 
   return body;
 }

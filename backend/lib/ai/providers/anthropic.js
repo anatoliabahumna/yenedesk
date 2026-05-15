@@ -42,12 +42,14 @@ function convertTools(tools) {
 
 function convertToolChoice(toolChoice) {
   if (!toolChoice) return undefined;
-  if (toolChoice === 'auto') return { type: 'auto' };
-  if (toolChoice === 'required' || toolChoice === 'any') return { type: 'any' };
-  if (toolChoice?.type === 'function' && toolChoice.function?.name) {
-    return { type: 'tool', name: toolChoice.function.name };
+  if (toolChoice === 'auto') return { type: 'auto', disable_parallel_tool_use: false };
+  if (toolChoice === 'required' || toolChoice === 'any') {
+    return { type: 'any', disable_parallel_tool_use: false };
   }
-  return { type: 'auto' };
+  if (toolChoice?.type === 'function' && toolChoice.function?.name) {
+    return { type: 'tool', name: toolChoice.function.name, disable_parallel_tool_use: false };
+  }
+  return { type: 'auto', disable_parallel_tool_use: false };
 }
 
 function buildRequestBody({ model, system, messages, tools, toolChoice, temperature, maxTokens }) {

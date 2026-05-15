@@ -48,6 +48,38 @@ test('runAgent returns a terminal answer_query reply', async () => {
   }
 });
 
+test('runAgent retries clear capture statements once with required tool use', async () => {
+  const context = createTestApp();
+  try {
+    const { getOrCreateConversation } = require('../lib/ai/conversations');
+    const { runAgent } = require('../lib/ai/agent');
+    const conversation = getOrCreateConversation({ surface: 'telegram', externalKey: 'chat-retry' });
+    const chat = createChatStub([
+      { content: 'Sure, I can do that.', toolCalls: [] },
+      { content: null, toolCalls: [toolCall('create_task', { content: 'Buy milk', type: 'general' })] },
+    ]);
+
+    const result = await runAgent({
+      surface: 'telegram',
+      conversationId: conversation.id,
+      input: 'add task: buy milk',
+      options: {
+        chatComplete: chat.chatComplete,
+        providerMessageId: 'retry-message',
+        requestId: 'agent-required-retry',
+      },
+    });
+
+    assert.equal(chat.calls.length, 2);
+    assert.equal(chat.calls[0].request.toolChoice, 'auto');
+    assert.equal(chat.calls[1].request.toolChoice, 'required');
+    assert.deepEqual(result.calls.map((call) => call.tool_calls), [[], ['create_task']]);
+    assert.equal(result.ingestionId > 0, true);
+  } finally {
+    context.cleanup();
+  }
+});
+
 test('runAgent executes query_data then answers with query result context', async () => {
   const context = createTestApp();
   try {
