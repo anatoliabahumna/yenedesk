@@ -6,7 +6,7 @@ import os from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
 import { createActionManager, resolveCwd } from '../server/actions.js'
-import { createApp } from '../server/app.js'
+import { createApp, READ_ONLY_OR_AUTH_ROUTES } from '../server/app.js'
 import { createAuditStore, validateAuditChain } from '../server/audit.js'
 import { hashPassword } from '../server/auth.js'
 import { getDockerRuntime } from '../server/deployment-manager.js'
@@ -38,16 +38,7 @@ async function request(baseUrl, pathName, options = {}) {
   return { response, body }
 }
 
-const ALL_MUTATING_ROUTES = new Map([
-  ['POST /admin-api/auth/setup', 'exempt: first-run auth setup before a session exists'],
-  ['POST /admin-api/auth/login', 'exempt: establishes the owner session'],
-  ['POST /admin-api/agent/enroll', 'exempt: enrollment token exchange before a session exists'],
-  ['POST /admin-api/auth/logout', 'exempt: destroys only the current authenticated session'],
-  ['POST /admin-api/owner/diagnostic-bundle', 'exempt: read-only diagnostic snapshot'],
-  ['POST /admin-api/owner/fixer/parse', 'exempt: parses supplied text without side effects'],
-  ['POST /admin-api/config/env/preview', 'exempt: computes a config diff without writing'],
-  ['POST /admin-api/deployments/preflight', 'exempt: read-only deployment preflight'],
-])
+const ALL_MUTATING_ROUTES = READ_ONLY_OR_AUTH_ROUTES
 
 function mutatingAdminRoutes(app) {
   return (app._router?.stack || [])

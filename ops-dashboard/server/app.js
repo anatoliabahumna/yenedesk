@@ -45,6 +45,19 @@ const __dirname = path.dirname(__filename)
 const projectRoot = path.resolve(__dirname, '..')
 const ADMIN_PREFIX = '/admin-api'
 
+// Mutation policy: every mutating /admin-api route must use
+// requireMutationConfirmation unless it appears here with a rationale.
+export const READ_ONLY_OR_AUTH_ROUTES = new Map([
+  ['POST /admin-api/auth/setup', 'first-run auth setup before a session exists'],
+  ['POST /admin-api/auth/login', 'establishes the owner session'],
+  ['POST /admin-api/agent/enroll', 'enrollment token exchange before a session exists'],
+  ['POST /admin-api/auth/logout', 'destroys only the current authenticated session'],
+  ['POST /admin-api/owner/diagnostic-bundle', 'read-only diagnostic snapshot'],
+  ['POST /admin-api/owner/fixer/parse', 'parses supplied text without side effects'],
+  ['POST /admin-api/config/env/preview', 'computes a config diff without writing'],
+  ['POST /admin-api/deployments/preflight', 'read-only deployment preflight'],
+])
+
 function publicConfig(config) {
   return {
     backendUrl: config.backendUrl,

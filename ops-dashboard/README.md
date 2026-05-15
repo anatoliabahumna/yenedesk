@@ -39,15 +39,17 @@ Use `YENEDESK_ADMIN_*` for dashboard config and `YENEDESK_*` for product targets
 
 Keep the host bound to loopback unless a trusted HTTPS perimeter, VPN, or SSH tunnel is in front of it.
 
-## Mutation Gate
+## Mutation Policy
 
-Mutating deployment, CI, webhook, rollback, and systemd restart actions are disabled unless:
+Every route registered with `app.post`, `app.put`, `app.patch`, or `app.delete` under `/admin-api` is default-deny for side effects. It must either include `requireMutationConfirmation` in its route stack or be listed in `READ_ONLY_OR_AUTH_ROUTES` in `server/app.js` with a rationale.
+
+Guarded mutating actions are disabled unless:
 
 - `YENEDESK_ADMIN_ENABLE_MUTATIONS=true`
 - the request body includes `confirmation` equal to `YENEDESK_ADMIN_ACTION_CONFIRMATION`
 - the request has a valid server-side session and CSRF token
 
-Routine checks, preflights, integration tests, env backup/restore, and support bundles still require auth and CSRF where applicable.
+Exemptions are limited to auth/session lifecycle routes and read-only computation endpoints such as diagnostic snapshots, parser previews, config previews, and deployment preflights. The regression suite enumerates all mutating `/admin-api/*` routes and fails if a new route is neither guarded nor allowlisted.
 
 ## Capabilities
 
