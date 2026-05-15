@@ -167,12 +167,13 @@ function createScheduler(options) {
       )
       .all();
 
-    let generated = 0;
+    let totalGenerated = 0;
     for (const row of rows) {
       try {
         const parsed = parseRule(row.recurrence_rule);
         if (!parsed) continue;
 
+        let generated = 0;
         let cursor = new Date(`${String(row.next_due_date).slice(0, 10)}T00:00:00.000Z`);
         let skipCount = Number(row.skip_next_count || 0);
         for (let count = 0; count < perSourceLimit && cursor.getTime() <= reference.getTime(); count += 1) {
@@ -184,6 +185,7 @@ function createScheduler(options) {
                VALUES (?, ?, ?, ?, datetime('now'), datetime('now'))`,
             ).run(row.category_id, row.amount, iso(cursor).slice(0, 10), row.note || '');
             generated += 1;
+            totalGenerated += 1;
           }
           cursor = nextOccurrence(parsed, cursor, timezone);
         }
@@ -201,7 +203,7 @@ function createScheduler(options) {
       }
     }
 
-    return generated;
+    return totalGenerated;
   }
 
   function tick() {

@@ -1,6 +1,51 @@
 const { describe, it } = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
 const { humanize, nextOccurrence, parseRule } = require('../lib/recurrence');
+
+function clearBackendModules() {
+  for (const key of Object.keys(require.cache)) {
+    if (key.includes(`${path.sep}backend${path.sep}`) && !key.endsWith(`${path.sep}lib${path.sep}recurrence.js`)) {
+      delete require.cache[key];
+    }
+  }
+}
+
+function cleanupDatabaseFiles(dbPath) {
+  for (const suffix of ['', '-shm', '-wal']) {
+    try {
+      fs.rmSync(`${dbPath}${suffix}`, { force: true });
+    } catch {
+      // Ignore missing SQLite sidecar files.
+    }
+  }
+}
+
+function loadSchedulerContext() {
+  const dbPath = path.join(
+    os.tmpdir(),
+    `yenedesk-scheduler-${process.pid}-${Date.now()}-${Math.random().toString(16).slice(2)}.sqlite`,
+  );
+
+  process.env.DATABASE_PATH = dbPath;
+  clearBackendModules();
+
+  const db = require('../database');
+  const { createScheduler } = require('../lib/scheduler');
+
+  return {
+    db,
+    createScheduler,
+    teardown() {
+      db.close();
+      cleanupDatabaseFiles(dbPath);
+      delete process.env.DATABASE_PATH;
+      clearBackendModules();
+    },
+  };
+}
 
 describe('parseRule', () => {
   it('parses supported recurrence DSL forms', () => {
@@ -123,5 +168,45 @@ describe('humanize', () => {
     assert.equal(humanize(parseRule('weekdays@12:00')), 'Every weekday at noon');
     assert.equal(humanize(parseRule('monthly:1')), 'On the 1st of each month');
     assert.equal(humanize(parseRule('yearly:12-25@10:00')), 'Every year on December 25th at 10:00 AM');
+  });
+});
+
+describe('scheduler recurring finance', () => {
+  it('updates last_generated_at only for rows that generate transactions', () => {
+    const ctx = loadSchedulerContext();
+    try {
+      const category = ctx.db
+        .prepare("INSERT INTO finance_categories (name, kind) VALUES (?, ?)")
+        .run('Rent', 'expense');
+      const originalGeneratedAt = '2026-01-01T00:00:00.000Z';
+
+      ctx.db.prepare(`
+        INSERT INTO finance_recurring (
+          category_id, amount, recurrence_rule, next_due_date, note, skip_next_count, last_generated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?)
+      `).run(category.lastInsertRowid, 100, 'monthly:1', '2026-03-01', 'Generated', 0, null);
+
+      const skipped = ctx.db.prepare(`
+        INSERT INTO finance_recurring (
+          category_id, amount, recurrence_rule, next_due_date, note, skip_next_count, last_generated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?)
+      `).run(category.lastInsertRowid, 200, 'monthly:1', '2026-03-01', 'Skipped', 1, originalGeneratedAt);
+
+      const scheduler = ctx.createScheduler({
+        db: ctx.db,
+        now: () => new Date('2026-03-02T00:00:00.000Z'),
+        timezone: 'UTC',
+      });
+
+      const result = scheduler.tick();
+      const skippedRow = ctx.db
+        .prepare('SELECT last_generated_at FROM finance_recurring WHERE id = ?')
+        .get(skipped.lastInsertRowid);
+
+      assert.equal(result.transactionsGenerated, 1);
+      assert.equal(skippedRow.last_generated_at, originalGeneratedAt);
+    } finally {
+      ctx.teardown();
+    }
   });
 });
