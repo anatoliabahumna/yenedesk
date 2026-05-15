@@ -8,9 +8,9 @@ BLOCKED     failed twice; see BLOCKED-<id>.md
 DEFERRED    intentionally not addressed; see §7 of IMPLEMENTATION_PLAN.md
 
 ## Last verification
-Timestamp: 2026-05-15T15:17:20Z
-Command:   grep -n "Promise.allSettled" frontend/src/hooks/useDashboardData.js; npm -w @yenedesk/frontend test -- src/test/Home.test.jsx; manual Vite Home smoke at http://127.0.0.1:5173/ after backend login; npm test; npm -w @yenedesk/frontend run lint
-Result:    PASS for T-403 verification, full regression, and frontend lint
+Timestamp: 2026-05-15T15:19:35Z
+Command:   grep -n "getLocalDateString\|getWeekStart" frontend/src/hooks/useDashboardData.js; npm -w @yenedesk/frontend run build; npm test; npm -w @yenedesk/frontend run lint
+Result:    PASS for T-304 verification, full regression, and frontend lint
 Tests:     backend 196/196, frontend 22/22, ops 16/16
 Audit:     0 critical/high for T-101 audit scope; moderate advisories deferred to T-1002
 
@@ -46,7 +46,7 @@ Audit:     0 critical/high for T-101 audit scope; moderate advisories deferred t
 - [x] T-301 DONE (commit feb674f) getUserTimezone helper (I-14)
 - [x] T-302 DONE (commit 569c34e) query-executor uses user TZ (I-14)
 - [x] T-303 DONE (commit 5f29fea) Dashboard uses user TZ (I-14)
-- [ ] T-304  TODO  Frontend drops local dates (I-14)
+- [x] T-304 DONE (commit dbc3625) Frontend drops local dates (I-14)
 
 ### Milestone 4 — Dashboard summary
 - [x] T-401 DONE (commit 091bd97) Extend summary with daily series (I-10)
