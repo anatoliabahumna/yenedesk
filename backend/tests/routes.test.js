@@ -80,6 +80,46 @@ function mockDashboardFetch() {
   };
 }
 
+function mockAiFetch(responses) {
+  const originalFetch = global.fetch;
+  const calls = [];
+  const queued = [...responses];
+
+  global.fetch = async (url, options = {}) => {
+    calls.push({ url, options });
+
+    if (!String(url).includes('api.fireworks.ai')) {
+      throw new Error(`Unhandled fetch URL in test: ${url}`);
+    }
+
+    const response = queued.shift() || {};
+    const toolCalls = response.toolCalls || (response.toolCall ? [response.toolCall] : null);
+    const message = toolCalls
+      ? {
+          tool_calls: toolCalls.map((call) => ({
+            function: {
+              name: call.name,
+              arguments: JSON.stringify(call.arguments),
+            },
+          })),
+        }
+      : { content: response.textContent || '' };
+
+    return {
+      ok: true,
+      status: 200,
+      json: async () => ({ choices: [{ message }] }),
+    };
+  };
+
+  return {
+    calls,
+    restore() {
+      global.fetch = originalFetch;
+    },
+  };
+}
+
 describe('route validation', () => {
   it('rejects invalid notes payloads with structured details', async () => {
     const { request } = setupTestApp();
@@ -666,6 +706,64 @@ describe('dashboard configuration', () => {
     assert.deepEqual(response.body.dailyMealCount[4], { date: '2025-01-06', count: 2 });
     assert.deepEqual(response.body.dailyTaskCounts[5], { date: '2025-01-07', completed: 1, created: 2 });
     assert.equal(response.body.weekly.spend.expense, 12.5);
+  });
+
+  it('persists dashboard ask messages by device id', async () => {
+    const aiFetch = mockAiFetch([
+      {
+        toolCall: {
+          name: 'query_data',
+          arguments: { module: 'tasks', period: 'all', filter: '' },
+        },
+      },
+      {
+        toolCall: {
+          name: 'answer_query',
+          arguments: { reply: 'You have one open task.' },
+        },
+      },
+    ]);
+    cleanups.push(aiFetch.restore);
+
+    const { request, db } = setupTestApp({
+      env: {
+        FIREWORKS_API_KEY: 'test-key',
+        FIREWORKS_MODEL: 'test-model',
+      },
+    });
+
+    db.prepare("INSERT INTO tasks (content, type, is_completed) VALUES (?, ?, ?)")
+      .run('Review launch checklist', 'focus', 0);
+
+    const response = await request.post('/api/dashboard/ask', {
+      headers: { 'X-YeneDesk-Device-Id': 'ios-device-1' },
+      body: { question: 'what are my tasks?' },
+    });
+
+    assert.equal(response.status, 200);
+    assert.equal(response.body.mode, 'query');
+    assert.equal(response.body.reply, 'You have one open task.');
+
+    const messages = db
+      .prepare(
+        `SELECT c.surface, c.external_key, m.role, m.content
+         FROM ai_conversations c
+         JOIN ai_messages m ON m.conversation_id = c.id
+         ORDER BY m.id`,
+      )
+      .all();
+
+    assert.deepEqual(messages.map((message) => [message.role, message.content]), [
+      ['user', 'what are my tasks?'],
+      ['assistant', 'You have one open task.'],
+    ]);
+    assert.equal(messages[0].surface, 'web');
+    assert.equal(messages[0].external_key, 'device:ios-device-1');
+
+    const answerRequest = JSON.parse(aiFetch.calls[1].options.body);
+    const [, answerContextJson] = answerRequest.messages[1].content.split('\n\n');
+    const answerContext = JSON.parse(answerContextJson);
+    assert.equal(answerContext.history[0].content, 'what are my tasks?');
   });
 });
 

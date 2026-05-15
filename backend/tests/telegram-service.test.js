@@ -185,6 +185,17 @@ function makeCallback(callbackId, data, messageId = 901) {
   };
 }
 
+function getConversationMessages(db) {
+  return db
+    .prepare(
+      `SELECT c.surface, c.external_key, m.role, m.content
+       FROM ai_conversations c
+       JOIN ai_messages m ON m.conversation_id = c.id
+       ORDER BY m.id`,
+    )
+    .all();
+}
+
 const overrides = {
   config: { apiKey: 'test-key', model: 'test-model' },
 };
@@ -251,6 +262,7 @@ test('unauthorized users are ignored', async () => {
       context.db.prepare('SELECT COUNT(*) AS count FROM message_ingestions').get().count,
       0,
     );
+    assert.deepEqual(getConversationMessages(context.db), []);
   } finally {
     context.teardown();
   }
@@ -376,6 +388,14 @@ test('conversational message sends reply without creating ingestion', async () =
       context.db.prepare('SELECT COUNT(*) AS count FROM message_ingestions').get().count,
       0,
     );
+
+    const messages = getConversationMessages(context.db);
+    assert.deepEqual(messages.map((message) => [message.role, message.content]), [
+      ['user', 'hello'],
+      ['assistant', 'Hello! How can I help you today?'],
+    ]);
+    assert.equal(messages[0].surface, 'telegram');
+    assert.equal(messages[0].external_key, '555');
   } finally {
     context.teardown();
   }
@@ -419,6 +439,16 @@ test('query_data message sends immediate response without ingestion or buttons',
     // No ingestion created
     assert.equal(
       context.db.prepare('SELECT COUNT(*) AS count FROM message_ingestions').get().count,
+      0,
+    );
+
+    const messages = getConversationMessages(context.db);
+    assert.deepEqual(messages.map((message) => [message.role, message.content]), [
+      ['user', 'what are my tasks?'],
+      ['assistant', body.text],
+    ]);
+    assert.equal(
+      context.db.prepare('SELECT COUNT(*) AS count FROM telegram_recent_queries').get().count,
       0,
     );
   } finally {
@@ -600,7 +630,7 @@ test('query_data falls back safely when Fireworks leaks prompt-like answer text'
   }
 });
 
-test('follow-up question reuses recent query context', async () => {
+test('follow-up question is parsed normally and persisted in the durable thread', async () => {
   const context = loadTelegramTestContext();
 
   const tomorrow = new Date();
@@ -627,6 +657,12 @@ test('follow-up question reuses recent query context', async () => {
       },
       {
         toolCall: {
+          name: 'query_data',
+          arguments: { module: 'tasks', period: 'tomorrow', filter: 'doctor' },
+        },
+      },
+      {
+        toolCall: {
           name: 'answer_query',
           arguments: { reply: 'Tomorrow.' },
         },
@@ -646,14 +682,26 @@ test('follow-up question reuses recent query context', async () => {
     );
 
     assert.equal(followUpResult.query, true);
-    assert.equal(followUpResult.followUp, true);
+    assert.equal(followUpResult.module, 'tasks');
 
     const sendCalls = calls.filter((c) => c.url.includes('/sendMessage'));
     assert.equal(sendCalls.length, 2);
     assert.equal(JSON.parse(sendCalls[1].options.body).text, 'Tomorrow.');
 
     const fireworksCalls = calls.filter((c) => c.url.includes('api.fireworks.ai'));
-    assert.equal(fireworksCalls.length, 3);
+    assert.equal(fireworksCalls.length, 4);
+
+    const messages = getConversationMessages(context.db);
+    assert.deepEqual(messages.map((message) => [message.role, message.content]), [
+      ['user', 'when do i go to doctor'],
+      ['assistant', 'Tomorrow at 8.'],
+      ['user', 'what about tomorrow?'],
+      ['assistant', 'Tomorrow.'],
+    ]);
+    assert.equal(
+      context.db.prepare('SELECT COUNT(*) AS count FROM telegram_recent_queries').get().count,
+      0,
+    );
   } finally {
     context.teardown();
   }

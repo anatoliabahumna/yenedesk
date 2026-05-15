@@ -23,91 +23,11 @@ const {
 } = require('./telegram-api');
 const { assertTelegramConfig, getTelegramConfig } = require('./config');
 const { nowInTimezone, getUserTimezone } = require('../dates');
-const db = require('../../database');
-
-const RECENT_QUERY_WINDOW_MS = 15 * 60 * 1000;
-
-// Recent-query context survives process restarts (the watchdog restarts
-// backend regularly). Stored in SQLite keyed on chat_id; stale rows are
-// treated as missing and replaced on write.
-function getRecentQueryContext(chatId) {
-  const key = String(chatId || '');
-  if (!key) return null;
-
-  const row = db
-    .prepare(
-      `SELECT question, query_json, data_json, answer, updated_at
-       FROM telegram_recent_queries WHERE chat_id = ?`,
-    )
-    .get(key);
-
-  if (!row) return null;
-
-  const updatedAtMs = Date.parse(`${row.updated_at}Z`);
-  if (Number.isNaN(updatedAtMs) || Date.now() - updatedAtMs > RECENT_QUERY_WINDOW_MS) {
-    db.prepare('DELETE FROM telegram_recent_queries WHERE chat_id = ?').run(key);
-    return null;
-  }
-
-  try {
-    return {
-      question: row.question,
-      query: JSON.parse(row.query_json),
-      data: JSON.parse(row.data_json),
-      answer: row.answer,
-      updatedAt: updatedAtMs,
-    };
-  } catch {
-    db.prepare('DELETE FROM telegram_recent_queries WHERE chat_id = ?').run(key);
-    return null;
-  }
-}
-
-function rememberQueryContext(chatId, context) {
-  const key = String(chatId || '');
-  if (!key) return;
-
-  db.prepare(
-    `INSERT INTO telegram_recent_queries (chat_id, question, query_json, data_json, answer, updated_at)
-     VALUES (?, ?, ?, ?, ?, datetime('now'))
-     ON CONFLICT(chat_id) DO UPDATE SET
-       question = excluded.question,
-       query_json = excluded.query_json,
-       data_json = excluded.data_json,
-       answer = excluded.answer,
-       updated_at = excluded.updated_at`,
-  ).run(
-    key,
-    String(context?.question || ''),
-    JSON.stringify(context?.query ?? null),
-    JSON.stringify(context?.data ?? null),
-    String(context?.answer || ''),
-  );
-}
-
-function clearRecentQueryContext(chatId) {
-  const key = String(chatId || '');
-  if (!key) return;
-  db.prepare('DELETE FROM telegram_recent_queries WHERE chat_id = ?').run(key);
-}
-
-function looksLikeFollowUpQuestion(text) {
-  const normalized = String(text || '').trim().toLowerCase();
-  if (!normalized) return false;
-
-  const explicitWorkspaceTopic = /\b(reminder|reminders|task|tasks|note|notes|journal|journals|workout|workouts|fitness|expense|expenses|spend|spent|finance|meal|meals)\b/i;
-  if (explicitWorkspaceTopic.test(normalized)) {
-    return false;
-  }
-
-  if (normalized.split(/\s+/).length <= 6) {
-    return /^(and\b|what about\b|how about\b|which\b|when\b|what time\b|is it\b|are they\b|do i\b|does it\b|them\b|that\b|those\b|it\b)/i.test(
-      normalized,
-    );
-  }
-
-  return /^(and\b|what about\b|how about\b)/i.test(normalized);
-}
+const {
+  appendMessage,
+  getOrCreateConversation,
+  loadThread,
+} = require('../ai/conversations');
 
 function mentionsReminder(text) {
   return /\breminder(s)?\b/i.test(String(text || ''));
@@ -273,6 +193,15 @@ async function replyTextOnly(message, dependencies) {
   });
 }
 
+async function sendAndRememberAssistant(dependencies, conversation, payload) {
+  const sent = await dependencies.sendMessage(payload);
+  dependencies.appendMessage(conversation.id, {
+    role: 'assistant',
+    content: payload.text,
+  });
+  return sent;
+}
+
 async function handleTelegramMessage(message, dependencies) {
   if (!isAuthorizedUser(message?.from?.id)) {
     return { ignored: true, reason: 'unauthorized' };
@@ -283,40 +212,19 @@ async function handleTelegramMessage(message, dependencies) {
     return { ignored: true, reason: 'non_text' };
   }
 
+  let conversation = null;
+
   try {
-    const recentQuery = getRecentQueryContext(message.chat.id);
-
-    if (recentQuery && looksLikeFollowUpQuestion(message.text)) {
-      let text;
-
-      try {
-        text = await dependencies.answerWorkspaceQuery({
-          question: message.text,
-          query: recentQuery.query,
-          data: recentQuery.data,
-          history: {
-            previousQuestion: recentQuery.question,
-            previousAnswer: recentQuery.answer,
-          },
-        });
-      } catch {
-        text = dependencies.formatNaturalQueryFallback(recentQuery.query, recentQuery.data);
-      }
-
-      rememberQueryContext(message.chat.id, {
-        question: message.text,
-        query: recentQuery.query,
-        data: recentQuery.data,
-        answer: text,
-      });
-
-      await dependencies.sendMessage({
-        chatId: message.chat.id,
-        text,
-      });
-
-      return { query: true, module: recentQuery.query.module, followUp: true };
-    }
+    conversation = dependencies.getOrCreateConversation({
+      surface: 'telegram',
+      externalKey: message.chat.id,
+    });
+    const priorThread = dependencies.loadThread(conversation.id);
+    const userMessage = dependencies.appendMessage(conversation.id, {
+      role: 'user',
+      content: message.text,
+    });
+    const history = [...priorThread, userMessage];
 
     const parseResult = await dependencies.parseMessage(message.text);
     const parseResults = Array.isArray(parseResult) ? parseResult : [parseResult];
@@ -325,8 +233,7 @@ async function handleTelegramMessage(message, dependencies) {
     // Conversational message — no tool called
     if (parseResults.every((result) => result.tool === null)) {
       const reply = firstResult.textContent || 'I could not turn that into an action. Rephrase it more directly and try again.';
-      clearRecentQueryContext(message.chat.id);
-      await dependencies.sendMessage({
+      await sendAndRememberAssistant(dependencies, conversation, {
         chatId: message.chat.id,
         text: reply,
       });
@@ -350,25 +257,13 @@ async function handleTelegramMessage(message, dependencies) {
           question: message.text,
           query: queryWithDateContext,
           data,
-          history: recentQuery
-            ? {
-                previousQuestion: recentQuery.question,
-                previousAnswer: recentQuery.answer,
-              }
-            : null,
+          history,
         });
       } catch {
         text = dependencies.formatNaturalQueryFallback(firstResult.payload, data);
       }
 
-      rememberQueryContext(message.chat.id, {
-        question: message.text,
-        query: queryWithDateContext,
-        data,
-        answer: text,
-      });
-
-      await dependencies.sendMessage({
+      await sendAndRememberAssistant(dependencies, conversation, {
         chatId: message.chat.id,
         text,
       });
@@ -378,8 +273,7 @@ async function handleTelegramMessage(message, dependencies) {
     // Write operation — confirm/cancel flow
     const actions = normalizeToDraftActions(parseResults.filter((result) => !result.isQuery));
     if (!actions.length) {
-      clearRecentQueryContext(message.chat.id);
-      await dependencies.sendMessage({
+      await sendAndRememberAssistant(dependencies, conversation, {
         chatId: message.chat.id,
         text: 'I could not turn that into an action. Rephrase it more directly and try again.',
       });
@@ -395,15 +289,14 @@ async function handleTelegramMessage(message, dependencies) {
       draftActions: actions,
     });
 
-    clearRecentQueryContext(message.chat.id);
-
     if (ingestion.preview_message_id) {
       return { ignored: true, reason: 'duplicate', ingestionId: ingestion.id };
     }
 
-    const previewMessage = await dependencies.sendMessage({
+    const previewText = formatPreviewMessage(actions);
+    const previewMessage = await sendAndRememberAssistant(dependencies, conversation, {
       chatId: message.chat.id,
-      text: formatPreviewMessage(actions),
+      text: previewText,
       replyMarkup: buildPreviewKeyboard(ingestion.id),
     });
 
@@ -411,7 +304,6 @@ async function handleTelegramMessage(message, dependencies) {
 
     return { ingestionId: ingestion.id, status: 'pending' };
   } catch (error) {
-    clearRecentQueryContext(message.chat.id);
     createIngestion({
       provider: 'telegram',
       providerUserId: message.from.id,
@@ -423,10 +315,17 @@ async function handleTelegramMessage(message, dependencies) {
       errorMessage: error.message,
     });
 
+    const errorText = 'The AI parser failed for that message. Nothing was created. Check the backend configuration and try again.';
     await dependencies.sendMessage({
       chatId: message.chat.id,
-      text: 'The AI parser failed for that message. Nothing was created. Check the backend configuration and try again.',
+      text: errorText,
     });
+    if (conversation) {
+      dependencies.appendMessage(conversation.id, {
+        role: 'assistant',
+        content: errorText,
+      });
+    }
 
     return { ignored: true, reason: 'fireworks_error' };
   }
@@ -561,6 +460,9 @@ async function handleTelegramUpdate(update, overrides = {}) {
     executeQuery,
     formatNaturalQueryFallback,
     formatQueryResponse,
+    appendMessage,
+    getOrCreateConversation,
+    loadThread,
   };
 
   if (update.message) {

@@ -9,6 +9,11 @@ const {
 const { executeQuery } = require('../lib/integrations/query-executor');
 const { formatNaturalQueryFallback } = require('../lib/integrations/response-formatter');
 const { normalizeQueryPayloadForMessage } = require('../lib/integrations/telegram-service');
+const {
+  appendMessage,
+  getOrCreateConversation,
+  loadThread,
+} = require('../lib/ai/conversations');
 const { validate } = require('../validators/middleware');
 const { askQuestionSchema, weatherLocationSchema } = require('../validators/dashboard');
 const db = require('../database');
@@ -36,6 +41,17 @@ const DEFAULT_LOCATION = {
   location: 'Warsaw, PL',
   timezone: 'Europe/Warsaw',
 };
+
+function getAskConversationExternalKey(req) {
+  const explicitKey = req.get('X-YeneDesk-Device-Id') || req.get('X-Device-Id') || req.get('X-Session-Id');
+  if (explicitKey && explicitKey.trim()) return `device:${explicitKey.trim()}`;
+
+  if (req.auth?.type === 'session' && req.auth.csrf) {
+    return `session:${req.auth.csrf}`;
+  }
+
+  return `${req.auth?.type || 'web'}:default`;
+}
 
 function getWeatherLocation() {
   const saved = getSavedSetting('WEATHER_LOCATION');
@@ -529,12 +545,25 @@ router.get('/open-loops', (_req, res) => {
 router.post('/ask', askLimiter, validate(askQuestionSchema), asyncRoute(async (req, res) => {
   const question = req.body.question;
 
+  const conversation = getOrCreateConversation({
+    surface: 'web',
+    externalKey: getAskConversationExternalKey(req),
+  });
+  const priorThread = loadThread(conversation.id);
+  const userMessage = appendMessage(conversation.id, {
+    role: 'user',
+    content: question,
+  });
+  const history = [...priorThread, userMessage];
+
   const parseResult = await parseMessageWithFireworks(question);
+  const parseResults = Array.isArray(parseResult) ? parseResult : [parseResult];
+  const firstResult = parseResults[0] || { tool: null, payload: null, isQuery: false };
 
   res.set('Cache-Control', 'no-store');
 
-  if (parseResult.isQuery) {
-    const queryPayload = normalizeQueryPayloadForMessage(question, parseResult.payload);
+  if (parseResults.length === 1 && firstResult.isQuery) {
+    const queryPayload = normalizeQueryPayloadForMessage(question, firstResult.payload);
     const timezone = getUserTimezone();
     const queryWithDateContext = {
       ...queryPayload,
@@ -549,10 +578,16 @@ router.post('/ask', askLimiter, validate(askQuestionSchema), asyncRoute(async (r
         question,
         query: queryWithDateContext,
         data,
+        history,
       });
     } catch {
       reply = formatNaturalQueryFallback(queryPayload, data);
     }
+
+    appendMessage(conversation.id, {
+      role: 'assistant',
+      content: reply,
+    });
 
     return res.json({
       mode: 'query',
@@ -561,15 +596,27 @@ router.post('/ask', askLimiter, validate(askQuestionSchema), asyncRoute(async (r
     });
   }
 
-  if (parseResult.tool === null) {
+  if (parseResults.every((result) => result.tool === null)) {
+    const reply = firstResult.textContent || 'I could not find an answer.';
+    appendMessage(conversation.id, {
+      role: 'assistant',
+      content: reply,
+    });
+
     return res.json({
       mode: 'assistant',
-      reply: parseResult.textContent || 'I could not find an answer.',
+      reply,
     });
   }
 
+  const reply = 'Ask a question instead of creating a new record.';
+  appendMessage(conversation.id, {
+    role: 'assistant',
+    content: reply,
+  });
+
   return res.status(400).json({
-    error: 'Ask a question instead of creating a new record.',
+    error: reply,
   });
 }));
 
