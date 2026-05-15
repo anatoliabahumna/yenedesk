@@ -8,10 +8,10 @@ BLOCKED     failed twice; see BLOCKED-<id>.md
 DEFERRED    intentionally not addressed; see §7 of IMPLEMENTATION_PLAN.md
 
 ## Last verification
-Timestamp: 2026-05-15T14:35:03Z
-Command:   npm -w @yenedesk/backend test -- --test-name-pattern=upload; npm test; npm -w @yenedesk/backend run lint
-Result:    PASS for T-106 verification, full regression, and backend lint
-Tests:     backend 171/171, frontend 21/21, ops 16/16
+Timestamp: 2026-05-15T14:37:32Z
+Command:   npm -w @yenedesk/backend test -- --test-name-pattern=normalizeAmount; npm test; npm -w @yenedesk/backend run lint
+Result:    PASS for T-107 verification, full regression, and backend lint
+Tests:     backend 172/172, frontend 21/21, ops 16/16
 Audit:     0 critical/high for T-101 audit scope; moderate advisories deferred to T-1002
 
 ## Tasks
@@ -28,7 +28,7 @@ Audit:     0 critical/high for T-101 audit scope; moderate advisories deferred t
 - [x] T-104 DONE (commit c4d6861) Document mutation policy (I-03)
 - [x] T-105 DONE (commit 08f2f5f) CSV file_id UUID validation (I-06)
 - [x] T-106 DONE (commit 9b611f0) CSV path containment guard (I-06)
-- [ ] T-107  TODO  Fix normalizeAmount parens (I-06)
+- [x] T-107 DONE (commit 6883c66) Fix normalizeAmount parens (I-06)
 
 ### Milestone 2 — Backend correctness
 - [ ] T-201  TODO  queryFinance soft-delete (I-05)
