@@ -8,9 +8,9 @@ BLOCKED     failed twice; see BLOCKED-<id>.md
 DEFERRED    intentionally not addressed; see §7 of IMPLEMENTATION_PLAN.md
 
 ## Last verification
-Timestamp: 2026-05-15T15:19:35Z
-Command:   grep -n "getLocalDateString\|getWeekStart" frontend/src/hooks/useDashboardData.js; npm -w @yenedesk/frontend run build; npm test; npm -w @yenedesk/frontend run lint
-Result:    PASS for T-304 verification, full regression, and frontend lint
+Timestamp: 2026-05-15T15:22:35Z
+Command:   npm -w @yenedesk/frontend test -- src/hooks/useFinanceData.test.jsx; npm test; npm -w @yenedesk/frontend run lint
+Result:    PASS for T-501 verification, full regression, and frontend lint
 Tests:     backend 196/196, frontend 22/22, ops 16/16
 Audit:     0 critical/high for T-101 audit scope; moderate advisories deferred to T-1002
 
@@ -54,7 +54,7 @@ Audit:     0 critical/high for T-101 audit scope; moderate advisories deferred t
 - [x] T-403 DONE (commit 064cd21) useDashboardData → query+summary (I-10)
 
 ### Milestone 5 — TanStack Query rollout
-- [ ] T-501  TODO  useFinanceData (I-24)
+- [x] T-501 DONE (commit 50aa21d) useFinanceData (I-24)
 - [ ] T-502  TODO  useMealsData (I-24)
 - [ ] T-503  TODO  useReviewData (I-24)
 - [ ] T-504  TODO  useInboxData (I-24)
