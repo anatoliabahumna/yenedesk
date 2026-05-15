@@ -27,11 +27,28 @@ function emitUnauthorized(url) {
   }
 }
 
+function readCookieValue(name) {
+  if (typeof document === 'undefined') return ''
+  return document.cookie
+    .split(';')
+    .map((entry) => entry.trim())
+    .find((entry) => entry.startsWith(`${name}=`))
+    ?.slice(name.length + 1) || ''
+}
+
 export function apiFetch(url, options = {}) {
   const headers = { ...options.headers };
+  const method = String(options.method || 'GET').toUpperCase();
 
   if (options.body && !headers['Content-Type']) {
     headers['Content-Type'] = 'application/json';
+  }
+
+  if (!['GET', 'HEAD', 'OPTIONS'].includes(method) && !headers['X-CSRF-Token']) {
+    const csrfToken = readCookieValue('yenedesk_csrf')
+    if (csrfToken) {
+      headers['X-CSRF-Token'] = csrfToken
+    }
   }
 
   return fetch(url, {

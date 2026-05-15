@@ -24,7 +24,13 @@ function authMiddleware(req, res, next) {
 
   const session = readSessionFromRequest(req);
   if (session) {
-    req.auth = { type: 'session', expiresAt: session.exp };
+    req.auth = { type: 'session', expiresAt: session.exp, csrf: session.csrf };
+    if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method)) {
+      const csrfToken = req.get('X-CSRF-Token');
+      if (!session.csrf || csrfToken !== session.csrf) {
+        return res.status(403).json({ error: 'CSRF token required' });
+      }
+    }
     return next();
   }
 

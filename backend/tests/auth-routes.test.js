@@ -22,6 +22,17 @@ function getCookieHeader(response) {
   return String(values[0] || '').split(';')[0];
 }
 
+function getCookieHeaders(response) {
+  const setCookie = response.headers['set-cookie'];
+  const values = Array.isArray(setCookie) ? setCookie : [setCookie];
+  return values.filter(Boolean).map((value) => String(value).split(';')[0]);
+}
+
+function getCookieValue(response, name) {
+  const cookie = getCookieHeaders(response).find((value) => value.startsWith(`${name}=`));
+  return cookie ? cookie.slice(name.length + 1) : '';
+}
+
 describe('auth routes', () => {
   it('creates a session cookie on login and authorizes subsequent requests', async () => {
     const { request, db } = setupTestApp({
@@ -137,5 +148,62 @@ describe('auth routes', () => {
     assert.deepEqual(change.body, { ok: true });
     assert.equal(oldPasswordLogin.status, 401);
     assert.equal(newPasswordLogin.status, 200);
+  });
+
+  it('requires matching CSRF headers for cookie-authenticated mutations', async () => {
+    const { request } = setupTestApp({
+      env: {
+        NODE_ENV: 'production',
+        ADMIN_PASSWORD: 'correct horse battery staple',
+        SESSION_SECRET: 'test-session-secret',
+        API_KEY: '',
+      },
+    });
+
+    const login = await request.post('/api/auth/login', {
+      body: { password: 'correct horse battery staple' },
+    });
+    const cookie = getCookieHeaders(login).join('; ');
+    const csrf = getCookieValue(login, 'yenedesk_csrf');
+
+    const missingHeader = await request.post('/api/tasks', {
+      headers: { Cookie: cookie },
+      body: { content: 'Missing CSRF task' },
+    });
+    const wrongHeader = await request.post('/api/tasks', {
+      headers: { Cookie: cookie, 'X-CSRF-Token': 'wrong-token' },
+      body: { content: 'Wrong CSRF task' },
+    });
+    const validHeader = await request.post('/api/tasks', {
+      headers: { Cookie: cookie, 'X-CSRF-Token': csrf },
+      body: { content: 'Valid CSRF task' },
+    });
+
+    assert.match(csrf, /.+/);
+    assert.equal(missingHeader.status, 403);
+    assert.deepEqual(missingHeader.body, { error: 'CSRF token required' });
+    assert.equal(wrongHeader.status, 403);
+    assert.deepEqual(wrongHeader.body, { error: 'CSRF token required' });
+    assert.equal(validHeader.status, 201);
+    assert.equal(validHeader.body.content, 'Valid CSRF task');
+  });
+
+  it('skips CSRF checks for API-key authenticated mutations', async () => {
+    const { request } = setupTestApp({
+      env: {
+        NODE_ENV: 'production',
+        ADMIN_PASSWORD: 'correct horse battery staple',
+        SESSION_SECRET: 'test-session-secret',
+        API_KEY: 'test-api-key',
+      },
+    });
+
+    const response = await request.post('/api/tasks', {
+      headers: { Authorization: 'Bearer test-api-key' },
+      body: { content: 'API key task' },
+    });
+
+    assert.equal(response.status, 201);
+    assert.equal(response.body.content, 'API key task');
   });
 });
