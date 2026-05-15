@@ -103,6 +103,45 @@ function getTelegramUpdates({ offset = 0, timeout = 25, options = {} }) {
   );
 }
 
+function getTelegramFile(fileId, options = {}) {
+  return telegramRequest(
+    'getFile',
+    {
+      file_id: fileId,
+    },
+    options,
+  );
+}
+
+function encodeTelegramFilePath(filePath) {
+  return String(filePath).split('/').map((part) => encodeURIComponent(part)).join('/');
+}
+
+async function downloadTelegramFile(file, options = {}) {
+  const filePath = file?.file_path;
+  if (!filePath) {
+    throw createTelegramApiError('Telegram file path is missing.', 400);
+  }
+
+  const fetchImpl = options.fetchImpl || fetchWithTimeout;
+  const token = options.token || getTelegramConfig().botToken;
+  if (!token) {
+    throw createTelegramApiError('Telegram bot token is not configured.', 400);
+  }
+
+  const response = await fetchImpl(
+    `https://api.telegram.org/file/bot${token}/${encodeTelegramFilePath(filePath)}`,
+    {},
+    { timeoutMs: 10000 },
+  );
+
+  if (!response.ok) {
+    throw createTelegramApiError('Telegram file download failed.');
+  }
+
+  return Buffer.from(await response.arrayBuffer());
+}
+
 function setTelegramWebhook(options = {}) {
   const config = assertTelegramConfig({ requireAppBaseUrl: true });
 
@@ -152,7 +191,9 @@ module.exports = {
   answerTelegramCallbackQuery,
   buildPreviewKeyboard,
   deleteTelegramWebhook,
+  downloadTelegramFile,
   editTelegramMessageText,
+  getTelegramFile,
   getTelegramUpdates,
   getTelegramWebhookInfo,
   getTelegramWebhookUrl,
