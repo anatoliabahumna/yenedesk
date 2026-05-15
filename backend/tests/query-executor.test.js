@@ -206,6 +206,26 @@ test('queryTasks returns seeded tasks', () => {
   }
 });
 
+test('queryTasks trims content to 200 characters and projects narrow columns', () => {
+  const ctx = loadTestContext();
+  try {
+    const longContent = 'x'.repeat(260);
+    ctx.db
+      .prepare("INSERT INTO tasks (content, type, is_completed, recurrence_rule) VALUES (?, ?, ?, ?)")
+      .run(longContent, 'general', 0, 'weekdays@08:30');
+
+    const result = ctx.queryTasks({ period: 'all' });
+
+    assert.equal(result.items[0].content.length, 200);
+    assert.equal(result.items[0].type, 'general');
+    assert.equal(result.items[0].recurrence_rule, 'weekdays@08:30');
+    assert.equal(Object.prototype.hasOwnProperty.call(result.items[0], 'created_at'), false);
+    assert.equal(Object.prototype.hasOwnProperty.call(result.items[0], 'deleted_at'), false);
+  } finally {
+    ctx.teardown();
+  }
+});
+
 test('queryTasks excludes soft-deleted tasks', () => {
   const ctx = loadTestContext();
   try {
@@ -304,6 +324,42 @@ test('queryNotes excludes soft-deleted notes', () => {
     const result = ctx.queryNotes({ period: 'all' });
     assert.equal(result.total, 1);
     assert.equal(result.items[0].title, 'Visible note');
+  } finally {
+    ctx.teardown();
+  }
+});
+
+test('queryNotes returns content_preview without full content by default', () => {
+  const ctx = loadTestContext();
+  try {
+    const body = 'Preview text '.repeat(40);
+    ctx.db
+      .prepare("INSERT INTO notes (title, content, content_text, kind) VALUES (?, ?, ?, ?)")
+      .run('Preview note', `<p>${body}</p>`, body, 'note');
+
+    const result = ctx.queryNotes({ period: 'all' });
+
+    assert.equal(result.total, 1);
+    assert.equal(Object.prototype.hasOwnProperty.call(result.items[0], 'content'), false);
+    assert.equal(result.items[0].content_preview, body.slice(0, 240));
+  } finally {
+    ctx.teardown();
+  }
+});
+
+test('queryNotes payload size drops by at least 90 percent for large notes', () => {
+  const ctx = loadTestContext();
+  try {
+    const largeBody = 'a'.repeat(4096);
+    const insert = ctx.db.prepare("INSERT INTO notes (title, content, content_text, kind) VALUES (?, ?, ?, ?)");
+    for (let i = 0; i < 10; i += 1) {
+      insert.run(`Large note ${i}`, `<p>${largeBody}</p>`, largeBody, 'note');
+    }
+
+    const fullPayload = JSON.stringify(ctx.queryNotes({ period: 'all', include_content_full: true }));
+    const previewPayload = JSON.stringify(ctx.queryNotes({ period: 'all' }));
+
+    assert.ok(previewPayload.length <= fullPayload.length * 0.1);
   } finally {
     ctx.teardown();
   }

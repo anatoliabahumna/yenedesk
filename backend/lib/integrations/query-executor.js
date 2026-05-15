@@ -98,7 +98,15 @@ function queryTasks(payload = {}) {
 
   const items = db
     .prepare(
-      `SELECT * FROM tasks
+      `SELECT
+         id,
+         substr(content, 1, 200) AS content,
+         type,
+         due_date,
+         is_completed,
+         completed_at,
+         recurrence_rule
+       FROM tasks
        WHERE deleted_at IS NULL ${typeClause} ${searchClause} ${dateFilter}
        ORDER BY
          is_completed ASC,
@@ -122,6 +130,9 @@ function queryTasks(payload = {}) {
 function queryNotes(payload = {}) {
   const { filter } = payload;
   const { start, end } = resolveQueryDateRange(payload, 'all');
+  const contentProjection = payload.include_content_full
+    ? 'content_text AS content, substr(content_text, 1, 240) AS content_preview'
+    : 'substr(content_text, 1, 240) AS content_preview';
 
   let kindClause = '';
   let searchClause = '';
@@ -133,7 +144,7 @@ function queryNotes(payload = {}) {
     kindClause = 'AND kind = ?';
     params.push(normalizedFilter);
   } else if (trimmedFilter) {
-    searchClause = 'AND (LOWER(title) LIKE ? OR LOWER(content) LIKE ?)';
+    searchClause = 'AND (LOWER(title) LIKE ? OR LOWER(content_text) LIKE ?)';
     const keyword = `%${normalizedFilter}%`;
     params.push(keyword, keyword);
   }
@@ -143,7 +154,7 @@ function queryNotes(payload = {}) {
 
   const items = db
     .prepare(
-      `SELECT id, title, kind, content, created_at
+      `SELECT id, title, kind, ${contentProjection}, created_at
        FROM notes
        WHERE deleted_at IS NULL ${kindClause} ${searchClause} ${dateFilter}
        ORDER BY created_at DESC
