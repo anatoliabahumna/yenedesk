@@ -8,11 +8,11 @@ BLOCKED     failed twice; see BLOCKED-<id>.md
 DEFERRED    intentionally not addressed; see §7 of IMPLEMENTATION_PLAN.md
 
 ## Last verification
-Timestamp: 2026-05-15T14:20:09Z
-Command:   bash scripts/verify-plan.sh
-Result:    FAILED clearly at npm audit with 1 critical sanitize-html advisory after npm ci and all tests passed
+Timestamp: 2026-05-15T14:22:55Z
+Command:   npm audit --omit=dev --audit-level=critical; npm -w @yenedesk/backend test -- --test-name-pattern=sanitiz; npm test; npm -w @yenedesk/backend run lint
+Result:    PASS for T-101 verification, full regression, and backend lint
 Tests:     backend 169/169, frontend 21/21, ops 13/13
-Audit:     1 critical (sanitize-html), 2 moderate (ip-address/express-rate-limit) — pre-fix baseline
+Audit:     0 critical/high for T-101 audit scope; moderate advisories deferred to T-1002
 
 ## Tasks
 
@@ -22,7 +22,7 @@ Audit:     1 critical (sanitize-html), 2 moderate (ip-address/express-rate-limit
 - [x] T-003 DONE (commit 1cd2c6c) Initialise PROGRESS.md and verification scripts
 
 ### Milestone 1 — Critical security
-- [ ] T-101  TODO  Bump sanitize-html (I-01)
+- [x] T-101 DONE (commit 2b7b5a4) Bump sanitize-html (I-01)
 - [ ] T-102  TODO  Stop leaking actionConfirmation (I-02)
 - [ ] T-103  TODO  Audit mutating ops-dashboard routes (I-03)
 - [ ] T-104  TODO  Document mutation policy (I-03)
@@ -89,3 +89,4 @@ Audit:     1 critical (sanitize-html), 2 moderate (ip-address/express-rate-limit
 
 ## Deviations from plan
 - T-001: root package-lock.json must be updated even though the task file list omits it, because adding backend devDependencies otherwise leaves npm ci/package-lock out of sync.
+- T-101: plan requested sanitize-html ^2.18.0, but npm registry has no 2.18.0 release; used ^2.17.4, the current published patched version.
