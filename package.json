@@ -6,8 +6,7 @@
   "workspaces": [
     "frontend",
     "backend",
-    "ops-dashboard",
-    "shared/schemas"
+    "ops-dashboard"
   ],
   "scripts": {
     "dev:web": "npm -w @yenedesk/frontend run dev",
