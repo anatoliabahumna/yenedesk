@@ -43,6 +43,14 @@ function ensureUploadDir() {
   fs.mkdirSync(UPLOAD_DIR, { recursive: true });
 }
 
+function resolveUploadFilePath(fileId) {
+  const filePath = path.join(UPLOAD_DIR, `${fileId}.csv`);
+  const baseDir = path.resolve(UPLOAD_DIR);
+  const resolved = path.resolve(filePath);
+  if (!resolved.startsWith(baseDir + path.sep)) return null;
+  return resolved;
+}
+
 function monthBounds(month) {
   const start = `${month}-01`;
   const date = new Date(`${start}T00:00:00.000Z`);
@@ -407,7 +415,8 @@ router.post('/import/preview', uploadLimiter, validate(importPreviewSchema), (re
 });
 
 router.post('/import/commit', uploadLimiter, validate(importCommitSchema), (req, res) => {
-  const filePath = path.join(UPLOAD_DIR, `${req.body.file_id}.csv`);
+  const filePath = resolveUploadFilePath(req.body.file_id);
+  if (!filePath) return res.status(400).json({ error: 'file_id is not a valid upload' });
   if (!fs.existsSync(filePath)) return res.status(404).json({ error: 'Import file expired' });
 
   const content = fs.readFileSync(filePath, 'utf8');
@@ -456,7 +465,9 @@ router.post('/import/commit', uploadLimiter, validate(importCommitSchema), (req,
   });
 
   const result = tx();
-  fs.rmSync(filePath, { force: true });
+  const deletePath = resolveUploadFilePath(req.body.file_id);
+  if (!deletePath) return res.status(400).json({ error: 'file_id is not a valid upload' });
+  fs.rmSync(deletePath, { force: true });
   return res.json({ inserted: result.inserted, skipped: errors.length, errors, batch_id: result.batchId });
 });
 
@@ -588,3 +599,4 @@ router.delete('/transactions/:id', validate(deleteTransactionSchema), (req, res)
 });
 
 module.exports = router;
+module.exports.resolveUploadFilePath = resolveUploadFilePath;

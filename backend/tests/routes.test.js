@@ -90,6 +90,16 @@ describe('route validation', () => {
     );
   });
 
+  it('keeps finance import file paths inside the upload directory', () => {
+    const { resolveUploadFilePath } = require('../routes/finance');
+
+    assert.equal(resolveUploadFilePath('../../etc/passwd'), null);
+    assert.match(
+      resolveUploadFilePath('11111111-1111-4111-8111-111111111111'),
+      /11111111-1111-4111-8111-111111111111\.csv$/,
+    );
+  });
+
   it('rejects invalid fitness payloads', async () => {
     const { request } = setupTestApp();
     const response = await request.post('/api/fitness/workouts', { body: { date: '03/30/2026' } });
