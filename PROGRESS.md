@@ -8,10 +8,10 @@ BLOCKED     failed twice; see BLOCKED-<id>.md
 DEFERRED    intentionally not addressed; see §7 of IMPLEMENTATION_PLAN.md
 
 ## Last verification
-Timestamp: 2026-05-15T15:44:47Z
-Command:   npm -w @yenedesk/backend test; manual login + CSRF-protected mutation smoke on temporary backend; npm test; npm -w @yenedesk/backend run lint; npm -w @yenedesk/frontend run lint
-Result:    PASS for T-603 verification, full regression, backend/frontend lint, and manual CSRF mutation smoke
-Tests:     backend 201/201, frontend 25/25, ops 16/16
+Timestamp: 2026-05-15T15:48:09Z
+Command:   npm -w @yenedesk/backend test; grep -Rn "await fetch(" backend/routes backend/lib | grep -v "fetchImpl\|fetchWithTimeout"; npm test; npm -w @yenedesk/backend run lint
+Result:    PASS for T-701 verification, full regression, backend lint, and recursive fetch audit
+Tests:     backend 203/203, frontend 25/25, ops 16/16
 Audit:     0 critical/high for T-101 audit scope; moderate advisories deferred to T-1002
 
 ## Tasks
@@ -66,7 +66,7 @@ Audit:     0 critical/high for T-101 audit scope; moderate advisories deferred t
 - [x] T-603 DONE (commit 3f136c3) CSRF header required (I-22)
 
 ### Milestone 7 — Infrastructure
-- [ ] T-701  TODO  fetchWithTimeout helper (I-18)
+- [x] T-701 DONE (commit de115ed) fetchWithTimeout helper (I-18)
 - [ ] T-702  TODO  Backup scheduler (I-16)
 - [ ] T-703  TODO  Multi tool-call parser (I-17)
 - [ ] T-704  TODO  Rename fireworks.js → ai-workspace.js (I-26)
@@ -88,6 +88,7 @@ Audit:     0 critical/high for T-101 audit scope; moderate advisories deferred t
 - [ ] T-1002 TODO  Bump express-rate-limit
 
 ## Deviations from plan
+- T-701 verification grep required `-R` on this environment because plain `grep -n` rejects directory operands.
 - T-001: root package-lock.json must be updated even though the task file list omits it, because adding backend devDependencies otherwise leaves npm ci/package-lock out of sync.
 - T-101: plan requested sanitize-html ^2.18.0, but npm registry has no 2.18.0 release; used ^2.17.4, the current published patched version.
 - T-102: verification requires a new ops-dashboard regression test, so ops-dashboard/tests/regressions.test.js is touched even though the task file list only names server/app.js.
