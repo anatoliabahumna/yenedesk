@@ -8,10 +8,10 @@ BLOCKED     failed twice; see BLOCKED-<id>.md
 DEFERRED    intentionally not addressed; see §7 of IMPLEMENTATION_PLAN.md
 
 ## Last verification
-Timestamp: 2026-05-15T15:02:09Z
-Command:   npm -w @yenedesk/backend test -- --test-name-pattern="saved user timezone"; npm test; npm -w @yenedesk/backend run lint
-Result:    PASS for T-302 verification, full regression, and backend lint
-Tests:     backend 194/194, frontend 21/21, ops 16/16
+Timestamp: 2026-05-15T15:04:18Z
+Command:   npm -w @yenedesk/backend test -- --test-name-pattern=dashboard; npm test; npm -w @yenedesk/backend run lint
+Result:    PASS for T-303 verification, full regression, and backend lint
+Tests:     backend 195/195, frontend 21/21, ops 16/16
 Audit:     0 critical/high for T-101 audit scope; moderate advisories deferred to T-1002
 
 ## Tasks
@@ -45,7 +45,7 @@ Audit:     0 critical/high for T-101 audit scope; moderate advisories deferred t
 ### Milestone 3 — Timezone
 - [x] T-301 DONE (commit feb674f) getUserTimezone helper (I-14)
 - [x] T-302 DONE (commit 569c34e) query-executor uses user TZ (I-14)
-- [ ] T-303  TODO  Dashboard uses user TZ (I-14)
+- [x] T-303 DONE (commit 5f29fea) Dashboard uses user TZ (I-14)
 - [ ] T-304  TODO  Frontend drops local dates (I-14)
 
 ### Milestone 4 — Dashboard summary
@@ -96,3 +96,4 @@ Audit:     0 critical/high for T-101 audit scope; moderate advisories deferred t
 - T-105: verification requires a backend route regression test, so backend/tests/routes.test.js is touched even though the task file list only names the validator.
 - T-106: verification requires a backend route/unit regression test, so backend/tests/routes.test.js is touched even though the task file list only names the route.
 - T-301: verification requires a dates unit test, so backend/tests/dates.test.js is touched even though the task file list omits it.
+- T-303: verification requires a dashboard route test, so backend/tests/routes.test.js is touched even though the task file list only names backend/routes/dashboard.js.
