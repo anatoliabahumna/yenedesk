@@ -14,6 +14,7 @@ const {
 } = require('./telegram-api');
 const { assertTelegramConfig } = require('./config');
 const { runAgent } = require('../ai/agent');
+const { normalizeTelegramInput } = require('./input-normalizer');
 const {
   appendMessage,
   getOrCreateConversation,
@@ -108,13 +109,6 @@ function parseCallbackData(value) {
   };
 }
 
-async function replyTextOnly(message, dependencies) {
-  await dependencies.sendMessage({
-    chatId: message.chat.id,
-    text: 'Text only for now. Send a plain text message and I will turn it into actions or answer questions about your workspace.',
-  });
-}
-
 async function sendAndRememberAssistant(dependencies, conversation, payload) {
   const sent = await dependencies.sendMessage(payload);
   dependencies.appendMessage(conversation.id, {
@@ -128,31 +122,37 @@ function hasToolCall(result, name) {
   return (result.calls || []).some((call) => (call.tool_calls || []).includes(name));
 }
 
+function userMessageContent(input) {
+  const text = String(input?.text || '').trim();
+  if (text) return text;
+  if ((input?.attachments || []).some((attachment) => attachment.type === 'image')) {
+    return '[image attachment]';
+  }
+  return '';
+}
+
 async function handleTelegramMessage(message, dependencies) {
   if (!isAuthorizedUser(message?.from?.id)) {
     return { ignored: true, reason: 'unauthorized' };
   }
 
-  if (!message?.text?.trim()) {
-    await replyTextOnly(message, dependencies);
-    return { ignored: true, reason: 'non_text' };
-  }
-
   let conversation = null;
+  let input = null;
 
   try {
+    input = await dependencies.normalizeInput(message);
     conversation = dependencies.getOrCreateConversation({
       surface: 'telegram',
       externalKey: message.chat.id,
     });
     dependencies.appendMessage(conversation.id, {
       role: 'user',
-      content: message.text,
+      content: userMessageContent(input),
     });
     const result = await dependencies.runAgent({
       surface: 'telegram',
       conversationId: conversation.id,
-      input: { text: message.text },
+      input,
       options: dependencies.agentOptions(message),
     });
 
@@ -194,7 +194,7 @@ async function handleTelegramMessage(message, dependencies) {
       providerUserId: message.from.id,
       providerChatId: message.chat.id,
       providerMessageId: message.message_id,
-      rawText: message.text,
+      rawText: input?.text || message.text || message.caption || '',
       draftActions: [],
       status: 'failed',
       errorMessage: error.message,
@@ -337,6 +337,7 @@ async function handleTelegramUpdate(update, overrides = {}) {
   const { runAgent: runAgentOverride, ...agentOverrides } = overrides;
   const dependencies = {
     runAgent: runAgentOverride || runAgent,
+    normalizeInput: (message) => normalizeTelegramInput(message, agentOverrides),
     agentOptions: (message) => ({
       ...agentOverrides,
       providerUserId: message.from.id,

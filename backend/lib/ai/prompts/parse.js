@@ -36,6 +36,8 @@ QUERIES - Use query_data:
 - Example: "What reminders do I have tomorrow?" -> module: tasks, period: tomorrow, filter: "reminder".
 - Use period "tomorrow" when the user explicitly asks about tomorrow.
 
+MULTIMODAL INPUT - Telegram voice messages arrive as transcripts and should be treated exactly like typed user text. Receipt or product photos may arrive with an image attachment and optional caption; extract visible merchant, amount, date, category, and meal/workout details only when readable, ask a clarifying question when key fields are missing, and do not invent unseen values.
+
 Rules:
 - Do not invent data that is not present in the message.
 - Use the appropriate tool for every actionable message.

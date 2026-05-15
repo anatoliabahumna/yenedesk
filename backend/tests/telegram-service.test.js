@@ -136,19 +136,105 @@ test('unauthorized users are ignored before runAgent', async () => {
   }
 });
 
-test('non-text messages get a text-only reply', async () => {
+test('photo messages call runAgent with an image attachment', async () => {
   const context = loadTelegramTestContext();
   const { calls, fetchImpl } = createTelegramFetchMock();
+  const image = Buffer.from([9, 8, 7]);
+  let agentPayload;
 
   try {
     const result = await context.handleTelegramUpdate(
-      { message: { message_id: 1002, from: { id: 12345 }, chat: { id: 555 } } },
-      { fetchImpl, runAgent: async () => ({ reply: 'unused' }) },
+      {
+        message: {
+          message_id: 1002,
+          caption: 'receipt from cafe',
+          photo: [
+            { file_id: 'small-photo', width: 100, height: 100, file_size: 100 },
+            { file_id: 'large-photo', width: 1200, height: 900, file_size: 9000 },
+          ],
+          from: { id: 12345 },
+          chat: { id: 555 },
+        },
+      },
+      {
+        fetchImpl,
+        getTelegramFile: async (fileId) => {
+          assert.equal(fileId, 'large-photo');
+          return { file_path: 'photos/large.jpg' };
+        },
+        downloadTelegramFile: async (file) => {
+          assert.equal(file.file_path, 'photos/large.jpg');
+          return image;
+        },
+        runAgent: async (payload) => {
+          agentPayload = payload;
+          return { reply: 'Got the receipt.', calls: [] };
+        },
+      },
     );
 
-    assert.equal(result.reason, 'non_text');
-    const sendBody = JSON.parse(calls[0].options.body);
-    assert.equal(sendBody.text.includes('Text only for now'), true);
+    assert.equal(result.reason, 'conversational');
+    assert.equal(agentPayload.input.text, 'receipt from cafe');
+    assert.equal(agentPayload.input.attachments.length, 1);
+    assert.equal(agentPayload.input.attachments[0].type, 'image');
+    assert.equal(agentPayload.input.attachments[0].mime, 'image/jpeg');
+    assert.deepEqual(agentPayload.input.attachments[0].data, image);
+    assert.equal(JSON.parse(calls[0].options.body).text, 'Got the receipt.');
+    assert.deepEqual(conversationMessages(context.db).map((m) => [m.role, m.content]), [
+      ['user', 'receipt from cafe'],
+      ['assistant', 'Got the receipt.'],
+    ]);
+  } finally {
+    context.teardown();
+  }
+});
+
+test('voice messages insert the transcript into runAgent input', async () => {
+  const context = loadTelegramTestContext();
+  const { calls, fetchImpl } = createTelegramFetchMock();
+  const audio = Buffer.from([1, 3, 5]);
+  let agentPayload;
+
+  try {
+    const result = await context.handleTelegramUpdate(
+      {
+        message: {
+          message_id: 1003,
+          voice: { file_id: 'voice-file', mime_type: 'audio/ogg' },
+          from: { id: 12345 },
+          chat: { id: 555 },
+        },
+      },
+      {
+        fetchImpl,
+        getTelegramFile: async (fileId) => {
+          assert.equal(fileId, 'voice-file');
+          return { file_path: 'voice/message.ogg' };
+        },
+        downloadTelegramFile: async (file) => {
+          assert.equal(file.file_path, 'voice/message.ogg');
+          return audio;
+        },
+        transcribe: async (buffer, options) => {
+          assert.deepEqual(buffer, audio);
+          assert.equal(options.mime, 'audio/ogg');
+          return 'log lunch at noon';
+        },
+        runAgent: async (payload) => {
+          agentPayload = payload;
+          return { reply: 'Lunch noted.', calls: [] };
+        },
+      },
+    );
+
+    assert.equal(result.reason, 'conversational');
+    assert.equal(agentPayload.input.text, 'log lunch at noon');
+    assert.deepEqual(agentPayload.input.attachments, []);
+    assert.equal(JSON.parse(calls[0].options.body).text, 'Lunch noted.');
+    assert.deepEqual(conversationMessages(context.db).map((m) => [m.role, m.content]), [
+      ['user', 'log lunch at noon'],
+      ['assistant', 'Lunch noted.'],
+    ]);
   } finally {
     context.teardown();
   }
