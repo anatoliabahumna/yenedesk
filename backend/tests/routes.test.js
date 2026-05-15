@@ -107,6 +107,52 @@ describe('route validation', () => {
     assertValidationDetail(invalidLimit.body, 'query.limit');
   });
 
+  it('rejects task order requests that include soft-deleted tasks', async () => {
+    const { request, db } = setupTestApp();
+    const openTask = await request.post('/api/tasks', { body: { content: 'Open reorder task' } });
+    const deletedTask = await request.post('/api/tasks', { body: { content: 'Deleted reorder task' } });
+    db.prepare("UPDATE tasks SET sort_order = 9, deleted_at = datetime('now') WHERE id = ?").run(deletedTask.body.id);
+
+    const response = await request.patch('/api/tasks/order', {
+      body: { ids: [deletedTask.body.id, openTask.body.id], view: 'all' },
+    });
+    const deletedRow = db.prepare('SELECT sort_order FROM tasks WHERE id = ?').get(deletedTask.body.id);
+
+    assert.equal(response.status, 400);
+    assert.equal(deletedRow.sort_order, 9);
+  });
+
+  it('updates known-good task reorder lists', async () => {
+    const { request, db } = setupTestApp();
+    const first = await request.post('/api/tasks', { body: { content: 'First reorder task' } });
+    const second = await request.post('/api/tasks', { body: { content: 'Second reorder task' } });
+
+    const response = await request.patch('/api/tasks/reorder', {
+      body: { ids: [second.body.id, first.body.id] },
+    });
+    const firstRow = db.prepare('SELECT sort_order FROM tasks WHERE id = ?').get(first.body.id);
+    const secondRow = db.prepare('SELECT sort_order FROM tasks WHERE id = ?').get(second.body.id);
+
+    assert.equal(response.status, 204);
+    assert.equal(secondRow.sort_order, 0);
+    assert.equal(firstRow.sort_order, 1);
+  });
+
+  it('rejects back-compat reorder requests that include soft-deleted tasks', async () => {
+    const { request, db } = setupTestApp();
+    const openTask = await request.post('/api/tasks', { body: { content: 'Open compat reorder task' } });
+    const deletedTask = await request.post('/api/tasks', { body: { content: 'Deleted compat reorder task' } });
+    db.prepare("UPDATE tasks SET sort_order = 7, deleted_at = datetime('now') WHERE id = ?").run(deletedTask.body.id);
+
+    const response = await request.patch('/api/tasks/reorder', {
+      body: { ids: [deletedTask.body.id, openTask.body.id] },
+    });
+    const deletedRow = db.prepare('SELECT sort_order FROM tasks WHERE id = ?').get(deletedTask.body.id);
+
+    assert.equal(response.status, 400);
+    assert.equal(deletedRow.sort_order, 7);
+  });
+
   it('rejects invalid finance payloads', async () => {
     const { request } = setupTestApp();
     const response = await request.post('/api/finance/categories', {

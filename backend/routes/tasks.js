@@ -247,15 +247,18 @@ router.get('/', validate(getTasksSchema), (req, res) => {
 
 router.patch('/order', validate(reorderTasksSchema), (req, res) => {
   const { ids, view } = req.body;
-  const update = db.prepare('UPDATE tasks SET sort_order = ?, updated_at = datetime(\'now\') WHERE id = ?');
+  const update = db.prepare('UPDATE tasks SET sort_order = ?, updated_at = datetime(\'now\') WHERE id = ? AND deleted_at IS NULL');
   const allowed = new Set(
     listTasks({ view, limit: 500 })
       .map((task) => Number(task.id)),
   );
 
+  if (ids.some((id) => !allowed.has(Number(id)))) {
+    return res.status(400).json({ error: 'Cannot reorder tasks outside the current view' });
+  }
+
   const tx = db.transaction(() => {
     ids.forEach((id, index) => {
-      if (view === 'today' && !allowed.has(Number(id))) return;
       update.run(index, id);
     });
   });
@@ -266,7 +269,17 @@ router.patch('/order', validate(reorderTasksSchema), (req, res) => {
 
 // Back-compat for the previous frontend route.
 router.patch('/reorder', validate(reorderTasksSchema), (req, res) => {
-  const update = db.prepare('UPDATE tasks SET sort_order = ?, updated_at = datetime(\'now\') WHERE id = ?');
+  const allowed = new Set(
+    db.prepare('SELECT id FROM tasks WHERE deleted_at IS NULL AND is_completed = 0')
+      .all()
+      .map((task) => Number(task.id)),
+  );
+  const update = db.prepare('UPDATE tasks SET sort_order = ?, updated_at = datetime(\'now\') WHERE id = ? AND deleted_at IS NULL');
+
+  if (req.body.ids.some((id) => !allowed.has(Number(id)))) {
+    return res.status(400).json({ error: 'Cannot reorder tasks outside the open task set' });
+  }
+
   const tx = db.transaction((orderedIds) => {
     orderedIds.forEach((id, index) => update.run(index, id));
   });
