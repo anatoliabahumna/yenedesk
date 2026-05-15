@@ -8,10 +8,10 @@ BLOCKED     failed twice; see BLOCKED-<id>.md
 DEFERRED    intentionally not addressed; see §7 of IMPLEMENTATION_PLAN.md
 
 ## Last verification
-Timestamp: 2026-05-15T15:09:37Z
-Command:   swiftc -parse $(find ios/YeneDeskNative -name '*.swift' -print); npm test
-Result:    PASS for T-402 verification and full regression
-Tests:     backend 196/196, frontend 21/21, ops 16/16
+Timestamp: 2026-05-15T15:17:20Z
+Command:   grep -n "Promise.allSettled" frontend/src/hooks/useDashboardData.js; npm -w @yenedesk/frontend test -- src/test/Home.test.jsx; manual Vite Home smoke at http://127.0.0.1:5173/ after backend login; npm test; npm -w @yenedesk/frontend run lint
+Result:    PASS for T-403 verification, full regression, and frontend lint
+Tests:     backend 196/196, frontend 22/22, ops 16/16
 Audit:     0 critical/high for T-101 audit scope; moderate advisories deferred to T-1002
 
 ## Tasks
@@ -51,7 +51,7 @@ Audit:     0 critical/high for T-101 audit scope; moderate advisories deferred t
 ### Milestone 4 — Dashboard summary
 - [x] T-401 DONE (commit 091bd97) Extend summary with daily series (I-10)
 - [x] T-402 DONE (commit cdc9100) iOS summary compatibility (I-10)
-- [ ] T-403  TODO  useDashboardData → query+summary (I-10)
+- [x] T-403 DONE (commit 064cd21) useDashboardData → query+summary (I-10)
 
 ### Milestone 5 — TanStack Query rollout
 - [ ] T-501  TODO  useFinanceData (I-24)
