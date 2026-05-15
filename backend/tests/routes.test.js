@@ -45,6 +45,47 @@ describe('route validation', () => {
     assert.equal(updated.body.is_pinned, 1);
   });
 
+  it('supports clearing note content through validated payloads', async () => {
+    const { request } = setupTestApp();
+    const created = await request.post('/api/notes', {
+      body: { title: 'Clear content', content: '<p>Remove me</p>' },
+    });
+    const updated = await request.patch(`/api/notes/${created.body.id}`, {
+      body: { content: null },
+    });
+
+    assert.equal(updated.status, 200);
+    assert.equal(updated.body.content, null);
+  });
+
+  it('leaves note content unchanged when omitted from a PATCH', async () => {
+    const { request } = setupTestApp();
+    const created = await request.post('/api/notes', {
+      body: { title: 'Original title', content: '<p>Keep me</p>' },
+    });
+    const updated = await request.patch(`/api/notes/${created.body.id}`, {
+      body: { title: 'Updated title' },
+    });
+
+    assert.equal(updated.status, 200);
+    assert.equal(updated.body.title, 'Updated title');
+    assert.equal(updated.body.content, '<p>Keep me</p>');
+  });
+
+  it('accepts an empty note PATCH without changing the note', async () => {
+    const { request } = setupTestApp();
+    const created = await request.post('/api/notes', {
+      body: { title: 'Noop title', content: '<p>Noop content</p>' },
+    });
+    const updated = await request.patch(`/api/notes/${created.body.id}`, {
+      body: {},
+    });
+
+    assert.equal(updated.status, 200);
+    assert.equal(updated.body.title, 'Noop title');
+    assert.equal(updated.body.content, '<p>Noop content</p>');
+  });
+
   it('rejects invalid task query params and limit bounds', async () => {
     const { request } = setupTestApp();
     const invalidCompleted = await request.get('/api/tasks?completed=maybe');

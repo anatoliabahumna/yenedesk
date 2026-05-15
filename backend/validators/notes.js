@@ -42,25 +42,13 @@ const updateNoteSchema = z.object({
   }),
   body: z.object({
     title: z.string().trim().min(1).optional(),
-    content: z.string().optional(),
+    content: z.string().nullable().optional(),
     kind: noteKindSchema.optional(),
     is_pinned: pinnedFlagSchema.optional(),
     is_dashboard_pinned: pinnedFlagSchema.optional(),
     journal_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
     tags: tagListSchema,
-  }).refine(
-    (data) =>
-      data.title !== undefined ||
-      data.content !== undefined ||
-      data.kind !== undefined ||
-      data.is_pinned !== undefined ||
-      data.is_dashboard_pinned !== undefined ||
-      data.journal_date !== undefined ||
-      data.tags !== undefined,
-    {
-      message: 'At least one note field must be provided',
-    },
-  ),
+  }),
 });
 
 const deleteNoteSchema = z.object({

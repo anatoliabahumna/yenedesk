@@ -327,12 +327,12 @@ router.patch('/:id', validate(updateNoteSchema), (req, res) => {
     }
 
     if (req.body.content !== undefined) {
-      const safeContent = sanitizeNoteHtml(req.body.content || '');
-      if (safeContent !== (current.content || '') && shouldSnapshot(current.id, safeContent)) {
+      const safeContent = req.body.content === null ? null : sanitizeNoteHtml(req.body.content);
+      if (safeContent !== current.content && shouldSnapshot(current.id, safeContent)) {
         snapshotNote(current);
       }
       fields.push('content = ?', 'content_text = ?');
-      values.push(safeContent, htmlToText(safeContent));
+      values.push(safeContent, safeContent === null ? '' : htmlToText(safeContent));
     }
 
     if (req.body.kind !== undefined) {
