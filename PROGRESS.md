@@ -8,10 +8,10 @@ BLOCKED     failed twice; see BLOCKED-<id>.md
 DEFERRED    intentionally not addressed; see §7 of IMPLEMENTATION_PLAN.md
 
 ## Last verification
-Timestamp: 2026-05-15T14:48:05Z
-Command:   npm -w @yenedesk/backend test -- --test-name-pattern="meal plan"; npm test; npm -w @yenedesk/backend run lint
-Result:    PASS for T-206 verification, full regression, and backend lint
-Tests:     backend 182/182, frontend 21/21, ops 16/16
+Timestamp: 2026-05-15T14:50:11Z
+Command:   npm -w @yenedesk/backend test -- --test-name-pattern="reorder"; npm test; npm -w @yenedesk/backend run lint
+Result:    PASS for T-207 verification, full regression, and backend lint
+Tests:     backend 185/185, frontend 21/21, ops 16/16
 Audit:     0 critical/high for T-101 audit scope; moderate advisories deferred to T-1002
 
 ## Tasks
@@ -37,7 +37,7 @@ Audit:     0 critical/high for T-101 audit scope; moderate advisories deferred t
 - [x] T-204 DONE (commit fb802f4) Finance transactions PATCH (I-09)
 - [x] T-205 DONE (commit 85958a6) Meal recipes PATCH (I-09)
 - [x] T-206 DONE (commit 5a17764) Meal plans PATCH (I-09)
-- [ ] T-207  TODO  Task reorder safety (I-11)
+- [x] T-207 DONE (commit 790c578) Task reorder safety (I-11)
 - [ ] T-208  TODO  Task parent cycle check (I-12)
 - [ ] T-209  TODO  Scheduler per-row counter (I-13)
 - [ ] T-210  TODO  Settings null preservation (I-15)
