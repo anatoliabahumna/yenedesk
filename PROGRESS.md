@@ -8,9 +8,9 @@ BLOCKED     failed twice; see BLOCKED-<id>.md
 DEFERRED    intentionally not addressed; see §7 of IMPLEMENTATION_PLAN.md
 
 ## Last verification
-Timestamp: 2026-05-15T14:17:02Z
-Command:   npm -w @yenedesk/backend run lint && echo OK; npm test
-Result:    PASS for T-001 verification and full regression (npm test required escalation for ops-dashboard local 127.0.0.1 test server sockets)
+Timestamp: 2026-05-15T14:18:21Z
+Command:   npm -w @yenedesk/backend run lint && npm -w @yenedesk/frontend run lint && npm -w @yenedesk/ops-dashboard run lint; npm test
+Result:    PASS for T-002 verification and full regression (npm test required escalation for ops-dashboard local 127.0.0.1 test server sockets)
 Tests:     backend 169/169, frontend 21/21, ops 13/13
 Audit:     1 critical (sanitize-html), 2 moderate (ip-address/express-rate-limit) — pre-fix baseline
 
@@ -18,7 +18,7 @@ Audit:     1 critical (sanitize-html), 2 moderate (ip-address/express-rate-limit
 
 ### Milestone 0 — Verification harness
 - [x] T-001 DONE (commit 1544748) Add backend ESLint config
-- [ ] T-002  TODO  Wire ESLint into CI
+- [x] T-002 DONE (commit 73f8d9c) Wire ESLint into CI
 - [ ] T-003  TODO  Initialise PROGRESS.md and verification scripts
 
 ### Milestone 1 — Critical security
