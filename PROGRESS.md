@@ -8,10 +8,10 @@ BLOCKED     failed twice; see BLOCKED-<id>.md
 DEFERRED    intentionally not addressed; see §7 of IMPLEMENTATION_PLAN.md
 
 ## Last verification
-Timestamp: 2026-05-15T15:31:00Z
-Command:   npm -w @yenedesk/frontend test -- src/hooks/useInboxData.test.jsx; npm test; npm -w @yenedesk/frontend run lint
-Result:    PASS for T-504 verification, full regression, and frontend lint
-Tests:     backend 196/196, frontend 25/25, ops 16/16
+Timestamp: 2026-05-15T15:36:05Z
+Command:   npm -w @yenedesk/backend test; npm test; npm -w @yenedesk/backend run lint; manual POST /api/auth/login smoke on temporary backend
+Result:    PASS for T-601 verification, full regression, backend lint, and manual login smoke
+Tests:     backend 199/199, frontend 25/25, ops 16/16
 Audit:     0 critical/high for T-101 audit scope; moderate advisories deferred to T-1002
 
 ## Tasks
@@ -61,7 +61,7 @@ Audit:     0 critical/high for T-101 audit scope; moderate advisories deferred t
 - [ ] T-505  TODO  Audit remaining ad-hoc fetches (I-24)
 
 ### Milestone 6 — Auth + CSRF
-- [ ] T-601  TODO  PBKDF2 admin password (I-21)
+- [x] T-601 DONE (commit e9f0440) PBKDF2 admin password (I-21)
 - [ ] T-602  TODO  CSRF token issuance (I-22)
 - [ ] T-603  TODO  CSRF header required (I-22)
 
