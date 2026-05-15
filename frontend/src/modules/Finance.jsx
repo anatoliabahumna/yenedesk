@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import { Loader2, Upload, Repeat2, WalletCards } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -15,9 +16,10 @@ import { DeleteConfirmDialog } from '@/components/app/DeleteConfirmDialog'
 import { PageHeader } from '@/components/app/PageHeader'
 import { SegmentedControl } from '@/components/app/SegmentedControl'
 import { useFinanceData } from '@/hooks/useFinanceData'
-import { apiJson, apiJsonRequest } from '@/lib/api'
+import { apiJsonRequest } from '@/lib/api'
 import { getLocalDateString } from '@/lib/dates'
 import { formatCurrency } from '@/lib/formatters'
+import { queryKeys } from '@/lib/query'
 
 const TABS = [
   { id: 'overview', label: 'Overview' },
@@ -101,8 +103,6 @@ export default function Finance({ embedded = false } = {}) {
 
   const [activeTab, setActiveTab] = useState('overview')
   const [month, setMonth] = useState(currentMonth())
-  const [summary, setSummary] = useState(null)
-  const [recurring, setRecurring] = useState([])
   const [quickAdd, setQuickAdd] = useState('')
   const [importContent, setImportContent] = useState('')
   const [importPreview, setImportPreview] = useState(null)
@@ -136,14 +136,27 @@ export default function Finance({ embedded = false } = {}) {
   const [deleteType, setDeleteType] = useState(null)
   const [formErrors, setFormErrors] = useState({})
 
+  const {
+    data: summary = null,
+    refetch: reloadFinanceSummary,
+  } = useQuery({
+    queryKey: queryKeys.financeSummary({ month }),
+    queryFn: () => apiJsonRequest(`/api/finance/summary?month=${month}`, {}, 'Failed to load finance summary'),
+  })
+
+  const {
+    data: recurringData,
+    refetch: reloadFinanceRecurring,
+  } = useQuery({
+    queryKey: queryKeys.financeRecurring,
+    queryFn: () => apiJsonRequest('/api/finance/recurring', {}, 'Failed to load recurring transactions'),
+  })
+
+  const recurring = Array.isArray(recurringData) ? recurringData : []
+
   const loadFinanceExtras = async () => {
     try {
-      const [summaryData, recurringData] = await Promise.all([
-        apiJson(`/api/finance/summary?month=${month}`, {}, 'Failed to load finance summary'),
-        apiJson('/api/finance/recurring', {}, 'Failed to load recurring transactions'),
-      ])
-      setSummary(summaryData)
-      setRecurring(Array.isArray(recurringData) ? recurringData : [])
+      await Promise.all([reloadFinanceSummary(), reloadFinanceRecurring()])
     } catch (error) {
       toast.error('Failed to load finance extras', error.message)
     }

@@ -1,5 +1,7 @@
+import { QueryClientProvider } from '@tanstack/react-query'
 import { fireEvent, screen, waitFor } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
+import { createQueryClient } from '@/lib/query'
 import { renderWithProviders } from '@/test/test-utils'
 import { mockJsonResponse } from '@/test/http'
 
@@ -12,6 +14,16 @@ vi.mock('@/components/AuthProvider', () => ({
 }))
 
 import Settings from './Settings'
+
+function renderSettings() {
+  const queryClient = createQueryClient()
+
+  return renderWithProviders(
+    <QueryClientProvider client={queryClient}>
+      <Settings />
+    </QueryClientProvider>,
+  )
+}
 
 function createStatusResponse(overrides = {}) {
   return {
@@ -88,7 +100,7 @@ describe('Settings', () => {
       throw new Error(`Unhandled request: ${options.method || 'GET'} ${url}`)
     })
 
-    renderWithProviders(<Settings />)
+    renderSettings()
 
     fireEvent.click(await screen.findByRole('tab', { name: 'Integrations' }))
     await screen.findByText('AI')
@@ -149,7 +161,7 @@ describe('Settings', () => {
       throw new Error(`Unhandled request: ${options.method || 'GET'} ${url}`)
     })
 
-    renderWithProviders(<Settings />)
+    renderSettings()
 
     const searchInput = await screen.findByLabelText('Find City')
     fireEvent.change(searchInput, { target: { value: 'Warsaw' } })

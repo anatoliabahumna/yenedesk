@@ -26,7 +26,7 @@ import { RichEditor } from '@/components/ui/rich-editor'
 import { useToast } from '@/components/ui/use-toast'
 import { PageHeader } from '@/components/app/PageHeader'
 import { formatDateTime } from '@/lib/formatters'
-import { apiJson, apiJsonRequest, apiRequest } from '@/lib/api'
+import { apiJsonRequest, apiRequest } from '@/lib/api'
 import { queryKeys } from '@/lib/query'
 import { sanitizeRichHtml, stripRichText } from '@/lib/sanitize'
 import { useDebouncedValue } from '@/hooks/useDebouncedValue'
@@ -73,19 +73,19 @@ export default function Notes() {
     queryFn: ({ signal }) => {
       const params = new URLSearchParams()
       if (tagFilter) params.set('tag', tagFilter)
-      return apiJson(`/api/notes${params.toString() ? `?${params.toString()}` : ''}`, { signal }, 'Failed to fetch notes')
+      return apiJsonRequest(`/api/notes${params.toString() ? `?${params.toString()}` : ''}`, { signal }, 'Failed to fetch notes')
     },
   })
 
   const tagsQuery = useQuery({
     queryKey: queryKeys.noteTags,
-    queryFn: ({ signal }) => apiJson('/api/notes/tags', { signal }, 'Failed to fetch tags'),
+    queryFn: ({ signal }) => apiJsonRequest('/api/notes/tags', { signal }, 'Failed to fetch tags'),
   })
 
   const notesSearchQuery = useQuery({
     queryKey: queryKeys.notesSearch({ q: trimmedSearchQuery, limit: 50 }),
     queryFn: ({ signal }) =>
-      apiJson(
+      apiJsonRequest(
         `/api/notes/search?${new URLSearchParams({ q: trimmedSearchQuery, limit: '50' }).toString()}`,
         { signal },
         'Failed to search notes',

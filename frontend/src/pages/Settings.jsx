@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   Bot,
   CloudSun,
@@ -23,7 +24,8 @@ import { Label } from '@/components/ui/label'
 import { useAuth } from '@/components/AuthProvider'
 import { useTheme } from '@/components/use-theme'
 import { useToast } from '@/components/ui/use-toast'
-import { apiJson, apiJsonRequest } from '@/lib/api'
+import { apiJsonRequest } from '@/lib/api'
+import { queryKeys } from '@/lib/query'
 
 const EMPTY_CONFIG = {
   ai: {
@@ -150,30 +152,24 @@ export default function Settings() {
   const { theme, toggleTheme } = useTheme()
   const { session, status } = useAuth()
   const { toast } = useToast()
+  const queryClient = useQueryClient()
   const [activeSection, setActiveSection] = useState('workspace')
   const [config, setConfig] = useState(EMPTY_CONFIG)
-  const [isLoadingConfig, setIsLoadingConfig] = useState(true)
   const [configError, setConfigError] = useState('')
   const [webhookInfo, setWebhookInfo] = useState(null)
   const [webhookError, setWebhookError] = useState('')
-  const [isLoadingWebhookInfo, setIsLoadingWebhookInfo] = useState(false)
   const [weatherLocation, setWeatherLocation] = useState({
     location: '',
     latitude: '',
     longitude: '',
     timezone: '',
   })
-  const [isLoadingWeather, setIsLoadingWeather] = useState(true)
   const [isSavingWeather, setIsSavingWeather] = useState(false)
   const [weatherSearch, setWeatherSearch] = useState('')
-  const [isSearchingCity, setIsSearchingCity] = useState(false)
   const [cityResults, setCityResults] = useState([])
   const [coreSettings, setCoreSettings] = useState(DEFAULT_CORE_SETTINGS)
-  const [isLoadingCoreSettings, setIsLoadingCoreSettings] = useState(true)
   const [isSavingCoreSettings, setIsSavingCoreSettings] = useState(false)
-  const [backups, setBackups] = useState([])
   const [backupPassphrase, setBackupPassphrase] = useState('')
-  const [isLoadingBackups, setIsLoadingBackups] = useState(true)
   const [isCreatingBackup, setIsCreatingBackup] = useState(false)
 
   const applyConfig = useCallback((nextConfig) => {
@@ -191,130 +187,107 @@ export default function Settings() {
     })
   }, [])
 
-  const fetchConfig = useCallback(async ({ silent = false, signal } = {}) => {
-    try {
-      if (!silent) setIsLoadingConfig(true)
-      setConfigError('')
+  const configQuery = useQuery({
+    queryKey: queryKeys.settingsIntegrationsStatus,
+    queryFn: ({ signal }) => apiJsonRequest('/api/integrations/status', { signal }, 'Failed to load integration status'),
+  })
 
-      const data = await apiJson('/api/integrations/status', { signal }, 'Failed to load integration status')
-      if (signal?.aborted) return null
+  const webhookQuery = useQuery({
+    queryKey: queryKeys.settingsTelegramWebhook,
+    queryFn: ({ signal }) => apiJsonRequest('/api/integrations/telegram/webhook', { signal }, 'Failed to load webhook status'),
+    enabled: Boolean(configQuery.data?.telegram?.botTokenSet),
+  })
 
-      applyConfig(data)
-      return data
-    } catch (error) {
-      if (error.name === 'AbortError') return null
+  const weatherLocationQuery = useQuery({
+    queryKey: queryKeys.settingsWeatherLocation,
+    queryFn: ({ signal }) => apiJsonRequest('/api/dashboard/weather-location', { signal }, 'Failed to load weather location'),
+  })
 
-      setConfigError(error.message)
-      if (!silent) toast.error('Failed to load settings', error.message)
-      return null
-    } finally {
-      if (!silent && !signal?.aborted) setIsLoadingConfig(false)
-    }
-  }, [applyConfig, toast])
+  const coreSettingsQuery = useQuery({
+    queryKey: queryKeys.settingsCore,
+    queryFn: ({ signal }) => apiJsonRequest('/api/settings', { signal }, 'Failed to load core settings'),
+  })
 
-  const loadWebhookInfo = useCallback(async ({ silent = false, signal } = {}) => {
-    try {
-      setIsLoadingWebhookInfo(true)
-      setWebhookError('')
+  const backupsQuery = useQuery({
+    queryKey: queryKeys.settingsBackups,
+    queryFn: ({ signal }) => apiJsonRequest('/api/backup/list', { signal }, 'Failed to load backups'),
+  })
 
-      const data = await apiJson('/api/integrations/telegram/webhook', { signal }, 'Failed to load webhook status')
-      if (signal?.aborted) return null
+  const citySearchMutation = useMutation({
+    mutationFn: (query) => apiJsonRequest(`/api/dashboard/weather-search?q=${encodeURIComponent(query)}`, {}, 'Failed to search cities'),
+  })
 
-      setWebhookInfo(data.webhookInfo)
-      return data
-    } catch (error) {
-      if (error.name === 'AbortError') return null
-
-      setWebhookInfo(null)
-      setWebhookError(error.message)
-      if (!silent) toast.error('Webhook status failed', error.message)
-      return null
-    } finally {
-      if (!signal?.aborted) setIsLoadingWebhookInfo(false)
-    }
-  }, [toast])
-
-  const fetchWeatherLocation = useCallback(async ({ signal } = {}) => {
-    try {
-      setIsLoadingWeather(true)
-
-      const data = await apiJson('/api/dashboard/weather-location', { signal }, 'Failed to load weather location')
-      if (signal?.aborted) return null
-
-      setWeatherLocation({
-        location: data.location || '',
-        latitude: String(data.latitude ?? ''),
-        longitude: String(data.longitude ?? ''),
-        timezone: data.timezone || '',
-      })
-
-      return data
-    } catch (error) {
-      if (error.name === 'AbortError') return null
-
-      toast.error('Weather location failed', error.message)
-      return null
-    } finally {
-      if (!signal?.aborted) setIsLoadingWeather(false)
-    }
-  }, [toast])
-
-  const fetchCoreSettings = useCallback(async ({ signal } = {}) => {
-    try {
-      setIsLoadingCoreSettings(true)
-      const data = await apiJson('/api/settings', { signal }, 'Failed to load core settings')
-      if (signal?.aborted) return null
-
-      setCoreSettings({
-        ...DEFAULT_CORE_SETTINGS,
-        ...(data?.values || {}),
-      })
-      return data
-    } catch (error) {
-      if (error.name === 'AbortError') return null
-      toast.error('Core settings failed', error.message)
-      return null
-    } finally {
-      if (!signal?.aborted) setIsLoadingCoreSettings(false)
-    }
-  }, [toast])
-
-  const fetchBackups = useCallback(async ({ signal } = {}) => {
-    try {
-      setIsLoadingBackups(true)
-      const data = await apiJson('/api/backup/list', { signal }, 'Failed to load backups')
-      if (signal?.aborted) return null
-
-      setBackups(Array.isArray(data) ? data : [])
-      return data
-    } catch (error) {
-      if (error.name === 'AbortError') return null
-      toast.error('Backups failed', error.message)
-      return null
-    } finally {
-      if (!signal?.aborted) setIsLoadingBackups(false)
-    }
-  }, [toast])
+  const backups = Array.isArray(backupsQuery.data) ? backupsQuery.data : []
+  const isLoadingConfig = configQuery.isLoading
+  const isLoadingWebhookInfo = webhookQuery.isFetching
+  const isLoadingWeather = weatherLocationQuery.isLoading
+  const isLoadingCoreSettings = coreSettingsQuery.isLoading
+  const isLoadingBackups = backupsQuery.isLoading
+  const isSearchingCity = citySearchMutation.isPending
 
   useEffect(() => {
-    const abortController = new AbortController()
+    if (!configQuery.data) return
+    setConfigError('')
+    applyConfig(configQuery.data)
+  }, [applyConfig, configQuery.data])
 
-    async function load() {
-      const [data] = await Promise.all([
-        fetchConfig({ signal: abortController.signal }),
-        fetchWeatherLocation({ signal: abortController.signal }),
-        fetchCoreSettings({ signal: abortController.signal }),
-        fetchBackups({ signal: abortController.signal }),
-      ])
-      if (!data?.telegram?.botTokenSet || abortController.signal.aborted) return
+  useEffect(() => {
+    if (!configQuery.error) return
+    setConfigError(configQuery.error.message)
+    toast.error('Failed to load settings', configQuery.error.message)
+  }, [configQuery.error, toast])
 
-      await loadWebhookInfo({ silent: true, signal: abortController.signal })
-    }
+  useEffect(() => {
+    if (!webhookQuery.data) return
+    setWebhookError('')
+    setWebhookInfo(webhookQuery.data.webhookInfo)
+  }, [webhookQuery.data])
 
-    load()
+  useEffect(() => {
+    if (!webhookQuery.error) return
+    setWebhookInfo(null)
+    setWebhookError(webhookQuery.error.message)
+    toast.error('Webhook status failed', webhookQuery.error.message)
+  }, [toast, webhookQuery.error])
 
-    return () => abortController.abort()
-  }, [fetchBackups, fetchConfig, fetchCoreSettings, fetchWeatherLocation, loadWebhookInfo])
+  useEffect(() => {
+    const data = weatherLocationQuery.data
+    if (!data) return
+
+    setWeatherLocation({
+      location: data.location || '',
+      latitude: String(data.latitude ?? ''),
+      longitude: String(data.longitude ?? ''),
+      timezone: data.timezone || '',
+    })
+  }, [weatherLocationQuery.data])
+
+  useEffect(() => {
+    if (weatherLocationQuery.error) toast.error('Weather location failed', weatherLocationQuery.error.message)
+  }, [toast, weatherLocationQuery.error])
+
+  useEffect(() => {
+    if (!coreSettingsQuery.data) return
+    setCoreSettings({
+      ...DEFAULT_CORE_SETTINGS,
+      ...(coreSettingsQuery.data?.values || {}),
+    })
+  }, [coreSettingsQuery.data])
+
+  useEffect(() => {
+    if (coreSettingsQuery.error) toast.error('Core settings failed', coreSettingsQuery.error.message)
+  }, [coreSettingsQuery.error, toast])
+
+  useEffect(() => {
+    if (backupsQuery.error) toast.error('Backups failed', backupsQuery.error.message)
+  }, [backupsQuery.error, toast])
+
+  const reloadConfig = configQuery.refetch
+  const reloadWebhookInfo = webhookQuery.refetch
+  const reloadBackups = backupsQuery.refetch
+  const fetchConfig = useCallback(() => reloadConfig(), [reloadConfig])
+  const loadWebhookInfo = useCallback(() => reloadWebhookInfo(), [reloadWebhookInfo])
+  const fetchBackups = useCallback(() => reloadBackups(), [reloadBackups])
 
   const saveCoreSettings = async () => {
     try {
@@ -336,6 +309,7 @@ export default function Settings() {
         ...DEFAULT_CORE_SETTINGS,
         ...(data?.values || {}),
       })
+      await queryClient.invalidateQueries({ queryKey: queryKeys.settingsCore })
       toast.success('Core settings saved')
     } catch (error) {
       toast.error('Save failed', error.message)
@@ -357,7 +331,7 @@ export default function Settings() {
         body: { passphrase: backupPassphrase },
       }, 'Failed to create backup')
       setBackupPassphrase('')
-      await fetchBackups()
+      await queryClient.invalidateQueries({ queryKey: queryKeys.settingsBackups })
       toast.success('Backup created')
     } catch (error) {
       toast.error('Backup failed', error.message)
@@ -399,6 +373,7 @@ export default function Settings() {
         timezone: data.timezone,
       })
       setCityResults([])
+      await queryClient.invalidateQueries({ queryKey: queryKeys.settingsWeatherLocation })
       toast.success('Weather location saved')
     } catch (error) {
       toast.error('Save failed', error.message)
@@ -412,14 +387,9 @@ export default function Settings() {
     if (!query) return
 
     try {
-      setIsSearchingCity(true)
       setCityResults([])
 
-      const data = await apiJson(
-        `/api/dashboard/weather-search?q=${encodeURIComponent(query)}`,
-        {},
-        'Failed to search cities',
-      )
+      const data = await citySearchMutation.mutateAsync(query)
       const results = Array.isArray(data?.results) ? data.results : []
 
       setCityResults(results)
@@ -428,8 +398,6 @@ export default function Settings() {
       }
     } catch (error) {
       toast.error('Search failed', error.message)
-    } finally {
-      setIsSearchingCity(false)
     }
   }
 

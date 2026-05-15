@@ -3,7 +3,7 @@ import { fireEvent, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import Notes from '@/modules/Notes'
-import { apiJson } from '@/lib/api'
+import { apiJsonRequest } from '@/lib/api'
 import { createQueryClient } from '@/lib/query'
 import { renderWithProviders } from '@/test/test-utils'
 
@@ -52,7 +52,7 @@ function renderNotes() {
 
 describe('Notes', () => {
   beforeEach(() => {
-    apiJson.mockImplementation((url) => {
+    apiJsonRequest.mockImplementation((url) => {
       if (url === '/api/notes/tags') return Promise.resolve([])
       if (url.startsWith('/api/notes/search')) {
         return Promise.resolve({
@@ -81,7 +81,7 @@ describe('Notes', () => {
     })
 
     await waitFor(() =>
-      expect(apiJson).toHaveBeenCalledWith(
+      expect(apiJsonRequest).toHaveBeenCalledWith(
         '/api/notes/search?q=needle&limit=50',
         expect.any(Object),
         'Failed to search notes',

@@ -21,7 +21,7 @@ import { Input } from '@/components/ui/input'
 import { Select } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
 import { useToast } from '@/components/ui/use-toast'
-import { apiJson, apiJsonRequest, apiRequest } from '@/lib/api'
+import { apiJsonRequest, apiRequest } from '@/lib/api'
 import { formatRelativeDate } from '@/lib/formatters'
 import { queryKeys } from '@/lib/query'
 
@@ -109,7 +109,7 @@ function sameTaskId(left, right) {
 async function fetchTasks({ view, search }) {
   const params = new URLSearchParams({ view })
   if (view === 'all' && search.trim()) params.set('q', search.trim())
-  const data = await apiJson(`/api/tasks?${params.toString()}`, {}, 'Failed to load tasks')
+  const data = await apiJsonRequest(`/api/tasks?${params.toString()}`, {}, 'Failed to load tasks')
   return Array.isArray(data) ? data : []
 }
 

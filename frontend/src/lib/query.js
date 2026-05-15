@@ -10,6 +10,13 @@ export const queryKeys = {
   notes: ({ tag = '' } = {}) => ['notes', { tag: tag.trim() }],
   notesSearch: ({ q = '', limit = 50 } = {}) => ['notes', 'search', { q: q.trim(), limit }],
   noteTags: ['notes', 'tags'],
+  financeSummary: ({ month = '' } = {}) => ['finance', 'summary', { month }],
+  financeRecurring: ['finance', 'recurring'],
+  settingsIntegrationsStatus: ['settings', 'integrations', 'status'],
+  settingsTelegramWebhook: ['settings', 'integrations', 'telegram-webhook'],
+  settingsWeatherLocation: ['settings', 'weather-location'],
+  settingsCore: ['settings', 'core'],
+  settingsBackups: ['settings', 'backups'],
   tasksRoot: ['tasks'],
   tasks: ({ view = 'today', search = '' } = {}) => [
     'tasks',
