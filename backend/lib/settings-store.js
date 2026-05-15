@@ -5,6 +5,13 @@ const NON_PERSISTABLE_SETTINGS = new Set([
   'TELEGRAM_BOT_TOKEN',
   'TELEGRAM_WEBHOOK_SECRET',
 ]);
+const USER_TIMEZONE_KEY = 'user.timezone';
+const USER_TIMEZONE_CACHE_MS = 60 * 1000;
+
+let userTimezoneCache = {
+  value: '',
+  expiresAt: 0,
+};
 
 function getSavedSetting(key) {
   const row = db.prepare('SELECT value FROM app_settings WHERE key = ?').get(key);
@@ -31,6 +38,27 @@ function getSetting(key, fallback = '') {
   return {
     value: '',
     source: 'missing',
+  };
+}
+
+function getUserTimezone() {
+  const now = Date.now();
+  if (userTimezoneCache.value && userTimezoneCache.expiresAt > now) {
+    return userTimezoneCache.value;
+  }
+
+  const value = getSavedSetting(USER_TIMEZONE_KEY) || String(process.env.TZ || '').trim() || 'UTC';
+  userTimezoneCache = {
+    value,
+    expiresAt: now + USER_TIMEZONE_CACHE_MS,
+  };
+  return value;
+}
+
+function clearUserTimezoneCache() {
+  userTimezoneCache = {
+    value: '',
+    expiresAt: 0,
   };
 }
 
@@ -66,10 +94,15 @@ function saveSettings(values) {
   });
 
   transaction(values);
+
+  if (Object.hasOwn(values, USER_TIMEZONE_KEY)) {
+    clearUserTimezoneCache();
+  }
 }
 
 module.exports = {
   getSavedSetting,
   getSetting,
+  getUserTimezone,
   saveSettings,
 };
