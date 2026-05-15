@@ -100,6 +100,17 @@ describe('route validation', () => {
     );
   });
 
+  it('normalizes imported finance amounts', () => {
+    const { normalizeAmount } = require('../routes/finance');
+
+    assert.equal(normalizeAmount('(45.00)'), -45);
+    assert.equal(normalizeAmount('45'), 45);
+    assert.equal(normalizeAmount('-45'), -45);
+    assert.equal(normalizeAmount('$1,234.56'), 1234.56);
+    assert.equal(normalizeAmount('abc'), null);
+    assert.equal(normalizeAmount('0'), null);
+  });
+
   it('rejects invalid fitness payloads', async () => {
     const { request } = setupTestApp();
     const response = await request.post('/api/fitness/workouts', { body: { date: '03/30/2026' } });

@@ -138,11 +138,12 @@ function normalizeDate(value) {
 }
 
 function normalizeAmount(value) {
-  const cleaned = String(value || '').replace(/[$,()]/g, '').trim();
+  const raw = String(value || '').trim();
+  const negativeByParens = /^\(.*\)$/.test(raw);
+  const cleaned = raw.replace(/[$,()]/g, '').trim();
   const amount = Number(cleaned);
-  if (Number.isFinite(amount) && amount !== 0) return amount;
-  if (String(value || '').includes('(') && Number.isFinite(Number(cleaned))) return -Math.abs(Number(cleaned));
-  return null;
+  if (!Number.isFinite(amount) || amount === 0) return null;
+  return negativeByParens ? -Math.abs(amount) : amount;
 }
 
 function findOrCreateCategory(name, kind = 'expense') {
@@ -599,4 +600,5 @@ router.delete('/transactions/:id', validate(deleteTransactionSchema), (req, res)
 });
 
 module.exports = router;
+module.exports.normalizeAmount = normalizeAmount;
 module.exports.resolveUploadFilePath = resolveUploadFilePath;
