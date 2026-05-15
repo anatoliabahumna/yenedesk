@@ -548,7 +548,8 @@ test('reminder questions are normalized to task queries even if Fireworks routes
     assert.equal(fireworksCalls.length, 2);
 
     const answerRequest = JSON.parse(fireworksCalls[1].options.body);
-    const answerContext = JSON.parse(answerRequest.messages[1].content);
+    const [, answerContextJson] = answerRequest.messages[1].content.split('\n\n');
+    const answerContext = JSON.parse(answerContextJson);
 
     assert.equal(answerContext.query.module, 'tasks');
     assert.equal(answerContext.query.filter, 'reminder');

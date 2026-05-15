@@ -15,6 +15,8 @@ const {
   buildSystemPrompt,
 } = require('../lib/integrations/ai-workspace');
 const { getToolDefinitions } = require('../lib/ai/tools/registry');
+const parsePrompt = require('../lib/ai/prompts/parse');
+const answerPrompt = require('../lib/ai/prompts/answer');
 
 test('tool registry parse purpose includes parse tools and excludes answer_query', () => {
   const names = getToolDefinitions({ purpose: 'parse' })
@@ -465,9 +467,16 @@ test('parseToolResponse preserves multiple tool calls in order', () => {
 // buildSystemPrompt tests
 // ---------------------------------------------------------------------------
 
-test('buildSystemPrompt includes today date', () => {
+test('prompt system prefixes are deterministic and date-free', () => {
+  assert.equal(parsePrompt.systemPrefix.includes('Today'), false);
+  assert.equal(answerPrompt.systemPrefix.includes('Today'), false);
+  assert.equal(parsePrompt.todaySuffix('2026-03-30'), 'Today is 2026-03-30. Resolve relative dates against this.');
+  assert.equal(answerPrompt.todaySuffix('2026-03-30'), 'Today is 2026-03-30. Resolve relative dates against this.');
+});
+
+test('buildSystemPrompt keeps the back-compat combined prompt', () => {
   const prompt = buildSystemPrompt();
-  assert.ok(prompt.includes("Today's date is"));
+  assert.ok(prompt.includes('Today is'));
   // Should contain a date-like pattern
   assert.ok(/\d{4}-\d{2}-\d{2}/.test(prompt));
 });
@@ -477,13 +486,15 @@ test('buildSystemPrompt includes today date', () => {
 // ---------------------------------------------------------------------------
 
 test('parseMessageWithFireworks returns new shape for capture_items', async () => {
+  let capturedBody = null;
   const [result] = await parseMessageWithFireworks('remember to review my notes later', {
     config: {
       apiKey: 'test-key',
       model: 'test-model',
     },
-    fetchImpl: async () =>
-      new Response(
+    fetchImpl: async (_url, init) => {
+      capturedBody = JSON.parse(init.body);
+      return new Response(
         JSON.stringify({
           choices: [
             {
@@ -512,9 +523,16 @@ test('parseMessageWithFireworks returns new shape for capture_items', async () =
           status: 200,
           headers: { 'Content-Type': 'application/json' },
         },
-      ),
+      );
+    },
   });
 
+  assert.equal(capturedBody.messages[0].role, 'system');
+  assert.equal(capturedBody.messages[0].content, parsePrompt.systemPrefix);
+  assert.equal(capturedBody.messages[0].content.includes('Today is'), false);
+  assert.equal(capturedBody.messages[1].role, 'user');
+  assert.ok(capturedBody.messages[1].content.includes('Today is'));
+  assert.ok(capturedBody.messages[1].content.endsWith('\n\nremember to review my notes later'));
   assert.equal(result.tool, 'capture_items');
   assert.equal(result.isQuery, false);
   assert.equal(result.payload.length, 1);
