@@ -8,10 +8,10 @@ BLOCKED     failed twice; see BLOCKED-<id>.md
 DEFERRED    intentionally not addressed; see §7 of IMPLEMENTATION_PLAN.md
 
 ## Last verification
-Timestamp: 2026-05-15T16:11:18Z
-Command:   npm audit --omit=dev --audit-level=high; npm test; npm -w @yenedesk/backend run lint; npm -w @yenedesk/ops-dashboard run lint
-Result:    PASS for T-1002 audit verification, full regression, backend lint, and ops-dashboard lint
-Tests:     backend 208/208, frontend 25/25, ops 16/16
+Timestamp: 2026-05-15T16:14:26Z
+Command:   grep -n "no longer mounts" ios/README.md; npm test; npm -w @yenedesk/backend run lint; npm -w @yenedesk/frontend run lint
+Result:    PASS for T-905 verification, full regression, backend lint, and frontend lint; grep produced no hits
+Tests:     backend 209/209, frontend 27/27, ops 16/16
 Audit:     0 critical/high for T-101 audit scope; moderate advisories deferred to T-1002
 
 ## Tasks
@@ -81,7 +81,7 @@ Audit:     0 critical/high for T-101 audit scope; moderate advisories deferred t
 - [ ] T-902  TODO  Split Settings.jsx (I-23)
 - [x] T-903 DONE (commit 59db1c3) Split Home.jsx (I-23)
 - [ ] T-904  TODO  Page-level tests (I-29)
-- [ ] T-905  TODO  Sanitize sync + iOS README (I-25, I-08)
+- [x] T-905 DONE (commit a55d255) Sanitize sync + iOS README (I-25, I-08)
 
 ### Milestone 10 — CI
 - [ ] T-1001 BLOCKED  Lint in CI (I-28) — see BLOCKED-T-1001.md
