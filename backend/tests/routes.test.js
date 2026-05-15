@@ -22,6 +22,15 @@ function assertValidationDetail(responseBody, field) {
   assert.equal(responseBody.details.some((detail) => detail.field === field), true);
 }
 
+function assertValidationMessage(responseBody, field, message) {
+  assert.equal(responseBody.error, 'Validation failed');
+  assert.equal(Array.isArray(responseBody.details), true);
+  assert.equal(
+    responseBody.details.some((detail) => detail.field === field && detail.message === message),
+    true,
+  );
+}
+
 describe('route validation', () => {
   it('rejects invalid notes payloads with structured details', async () => {
     const { request } = setupTestApp();
@@ -106,6 +115,44 @@ describe('route validation', () => {
 
     assert.equal(response.status, 400);
     assertValidationDetail(response.body, 'body.kind');
+  });
+
+  it('supports partial finance category updates', async () => {
+    const { request } = setupTestApp();
+    const created = await request.post('/api/finance/categories', {
+      body: { name: 'Groceries', kind: 'expense' },
+    });
+    const nameUpdate = await request.patch(`/api/finance/categories/${created.body.id}`, {
+      body: { name: 'Food' },
+    });
+    const kindUpdate = await request.patch(`/api/finance/categories/${created.body.id}`, {
+      body: { kind: 'income' },
+    });
+
+    assert.equal(nameUpdate.status, 200);
+    assert.equal(nameUpdate.body.name, 'Food');
+    assert.equal(nameUpdate.body.kind, 'expense');
+    assert.equal(kindUpdate.status, 200);
+    assert.equal(kindUpdate.body.name, 'Food');
+    assert.equal(kindUpdate.body.kind, 'income');
+  });
+
+  it('rejects null finance category fields', async () => {
+    const { request } = setupTestApp();
+    const created = await request.post('/api/finance/categories', {
+      body: { name: 'Transport', kind: 'expense' },
+    });
+    const nameResponse = await request.patch(`/api/finance/categories/${created.body.id}`, {
+      body: { name: null },
+    });
+    const kindResponse = await request.patch(`/api/finance/categories/${created.body.id}`, {
+      body: { kind: null },
+    });
+
+    assert.equal(nameResponse.status, 400);
+    assertValidationMessage(nameResponse.body, 'body.name', 'Category name cannot be null');
+    assert.equal(kindResponse.status, 400);
+    assertValidationMessage(kindResponse.body, 'body.kind', 'Category kind cannot be null');
   });
 
   it('rejects finance import commit file_id traversal payloads', async () => {

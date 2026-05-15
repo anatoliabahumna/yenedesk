@@ -513,8 +513,20 @@ router.post('/categories', validate(createCategorySchema), (req, res) => {
 
 router.patch('/categories/:id', validate(updateCategorySchema), (req, res) => {
   const { id } = req.params;
-  const { name, kind } = req.body;
-  const result = db.prepare('UPDATE finance_categories SET name = COALESCE(?, name), kind = COALESCE(?, kind) WHERE id = ?').run(name ?? null, kind ?? null, id);
+  const fields = [];
+  const values = [];
+
+  for (const key of ['name', 'kind']) {
+    if (req.body[key] !== undefined) {
+      fields.push(`${key} = ?`);
+      values.push(req.body[key]);
+    }
+  }
+
+  const result = db.prepare(`UPDATE finance_categories SET ${fields.join(', ')} WHERE id = ?`).run(
+    ...values,
+    id,
+  );
   if (result.changes === 0) return res.status(404).json({ error: 'Category not found' });
   return res.json(db.prepare('SELECT * FROM finance_categories WHERE id = ?').get(id));
 });
