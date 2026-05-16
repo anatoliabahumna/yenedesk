@@ -1,29 +1,30 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
   AlertTriangle,
-  CalendarDays,
   CheckCircle2,
   Inbox,
   NotebookPen,
   Plus,
-  RefreshCcw,
   Target,
 } from 'lucide-react'
 import { useDashboardData } from '@/hooks/useDashboardData'
 import { useToast } from '@/components/ui/use-toast'
 import { Button } from '@/components/ui/button'
+import { Card } from '@/components/ui/card'
+import { ListRow } from '@/components/ui/list-row'
+import { Skeleton } from '@/components/ui/skeleton'
 import { apiJsonRequest, apiRequest } from '@/lib/api'
 import { StatStrip } from '@/components/app/StatStrip'
 import {
   formatCurrency,
   formatDateTime,
-  formatLongDate,
   formatNumber,
   formatRelativeDate,
 } from '@/lib/formatters'
 import { sanitizeRichHtml } from '@/lib/sanitize'
 import { UniversalCaptureDialog } from './home/QuickActions'
+import { TodayBand } from './home/TodayBand'
 
 // ── Home Page ──────────────────────────────────────────────────
 
@@ -41,41 +42,40 @@ function buildNoteTitle(kind, title, content) {
   return kind === 'journal' ? 'Journal entry' : `Quick note · ${formatDateTime(new Date())}`
 }
 
-function getGreeting(date) {
-  const hour = date.getHours()
-  if (hour < 12) return 'Good morning'
-  if (hour < 18) return 'Good afternoon'
-  return 'Good evening'
-}
-
 function LoadingShell() {
   return (
     <div className="min-h-screen bg-background px-4 py-8 text-foreground sm:px-6 lg:px-8">
       <div className="mx-auto flex max-w-7xl flex-col gap-6">
-        <div className="rounded-xl border border-border/70 bg-card/80 p-6">
-          <div className="h-4 w-32 animate-pulse rounded bg-muted" />
-          <div className="mt-4 h-9 w-64 max-w-full animate-pulse rounded bg-muted" />
-          <div className="mt-3 h-4 w-80 max-w-full animate-pulse rounded bg-muted" />
-        </div>
-        <div className="grid gap-4 rounded-xl border border-border/70 bg-card/80 px-5 py-4 md:grid-cols-4">
+        <Card>
+          <Card.Body className="p-6">
+            <Skeleton className="h-4 w-32" />
+            <Skeleton className="mt-4 h-9 w-64 max-w-full" />
+            <Skeleton className="mt-3 h-4 w-80 max-w-full" />
+          </Card.Body>
+        </Card>
+        <Card>
+          <Card.Body className="grid gap-4 px-5 py-4 md:grid-cols-4">
           {Array.from({ length: 4 }).map((_, index) => (
             <div key={index} className="space-y-2">
-              <div className="h-3 w-20 animate-pulse rounded bg-muted" />
-              <div className="h-6 w-16 animate-pulse rounded bg-muted" />
-              <div className="h-3 w-24 animate-pulse rounded bg-muted" />
+              <Skeleton className="h-3 w-20" />
+              <Skeleton className="h-6 w-16" />
+              <Skeleton className="h-3 w-24" />
             </div>
           ))}
-        </div>
+          </Card.Body>
+        </Card>
         <div className="grid gap-4 lg:grid-cols-3">
           {Array.from({ length: 3 }).map((_, index) => (
-            <div key={index} className="min-h-56 rounded-xl border border-border/70 bg-card/80 p-5">
-              <div className="h-4 w-28 animate-pulse rounded bg-muted" />
-              <div className="mt-6 space-y-3">
-                <div className="h-12 animate-pulse rounded bg-muted" />
-                <div className="h-12 animate-pulse rounded bg-muted" />
-                <div className="h-12 animate-pulse rounded bg-muted" />
-              </div>
-            </div>
+            <Card key={index} className="min-h-56">
+              <Card.Header>
+                <Skeleton className="h-4 w-28" />
+              </Card.Header>
+              <Card.Body className="space-y-3">
+                <Skeleton className="h-12" />
+                <Skeleton className="h-12" />
+                <Skeleton className="h-12" />
+              </Card.Body>
+            </Card>
           ))}
         </div>
       </div>
@@ -87,8 +87,8 @@ function PriorityCard({ icon, title, count, action, children }) {
   const CardIcon = icon
 
   return (
-    <section className="rounded-xl border border-border/70 bg-card/80 p-5 shadow-sm" aria-label={title}>
-      <div className="flex items-start justify-between gap-3 border-b border-border/60 pb-4">
+    <Card aria-label={title}>
+      <Card.Header className="flex-row items-start justify-between gap-3">
         <div className="flex items-center gap-3">
           <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-muted text-muted-foreground">
             <CardIcon className="h-4 w-4" aria-hidden="true" />
@@ -99,9 +99,9 @@ function PriorityCard({ icon, title, count, action, children }) {
           </div>
         </div>
         {action}
-      </div>
-      <div className="pt-3">{children}</div>
-    </section>
+      </Card.Header>
+      <Card.Body className="space-y-2">{children}</Card.Body>
+    </Card>
   )
 }
 
@@ -111,25 +111,24 @@ function TaskRows({ tasks, onComplete }) {
   }
 
   return (
-    <div className="divide-y divide-border/60">
+    <div className="space-y-2">
       {tasks.slice(0, 3).map((task) => (
-        <div key={task.id} className="flex items-start gap-3 py-3">
-          <button
-            type="button"
-            onClick={() => onComplete(task.id)}
-            className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-border text-muted-foreground transition-colors hover:border-primary hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            aria-label={`Complete "${task.content}"`}
-          >
-            <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-          </button>
-          <div className="min-w-0">
-            <p className="text-sm font-medium leading-5 text-foreground">{task.content}</p>
-            <p className="mt-1 text-xs text-muted-foreground">
-              {task.type === 'focus' ? 'Focus' : task.type === 'reminder' ? 'Reminder' : 'Task'}
-              {task.due_date ? ` · ${formatRelativeDate(task.due_date)}` : ''}
-            </p>
-          </div>
-        </div>
+        <ListRow
+          key={task.id}
+          leading={(
+            <button
+              type="button"
+              onClick={() => onComplete(task.id)}
+              className="flex h-5 w-5 items-center justify-center rounded-full border border-border text-muted-foreground transition-colors hover:border-primary hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+              aria-label={`Complete "${task.content}"`}
+            >
+              <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+          )}
+          title={task.content}
+          subtitle={task.type === 'focus' ? 'Focus' : task.type === 'reminder' ? 'Reminder' : 'Task'}
+          meta={task.due_date ? formatRelativeDate(task.due_date) : undefined}
+        />
       ))}
     </div>
   )
@@ -141,17 +140,14 @@ function InboxRows({ items, onNavigateInbox }) {
   }
 
   return (
-    <div className="divide-y divide-border/60">
+    <div className="space-y-2">
       {items.slice(0, 3).map((item) => (
-        <button
+        <ListRow
           key={item.id}
-          type="button"
           onClick={onNavigateInbox}
-          className="block w-full py-3 text-left transition-colors hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        >
-          <p className="line-clamp-2 text-sm font-medium leading-5">{item.raw_text || item.text || item.content || 'Pending capture'}</p>
-          <p className="mt-1 text-xs text-muted-foreground">{item.source || 'Inbox'} · waiting for review</p>
-        </button>
+          title={item.raw_text || item.text || item.content || 'Pending capture'}
+          subtitle={`${item.source || 'Inbox'} · waiting for review`}
+        />
       ))}
     </div>
   )
@@ -165,20 +161,15 @@ function NoteRows({ notes, dailyNote, onNavigateNotes }) {
   }
 
   return (
-    <div className="divide-y divide-border/60">
+    <div className="space-y-2">
       {noteItems.slice(0, 3).map((note) => (
-        <button
+        <ListRow
           key={note.id}
-          type="button"
           onClick={onNavigateNotes}
-          className="block w-full py-3 text-left transition-colors hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        >
-          <p className="line-clamp-1 text-sm font-medium leading-5">{note.title || 'Untitled note'}</p>
-          <p className="mt-1 text-xs text-muted-foreground">
-            {note.kind === 'journal' ? 'Journal' : 'Note'}
-            {note.created_at ? ` · ${formatRelativeDate(note.created_at)}` : ''}
-          </p>
-        </button>
+          title={note.title || 'Untitled note'}
+          subtitle={note.kind === 'journal' ? 'Journal' : 'Note'}
+          meta={note.created_at ? formatRelativeDate(note.created_at) : undefined}
+        />
       ))}
     </div>
   )
@@ -200,18 +191,11 @@ export default function Home() {
   const inbox = summary.inbox
   const signals = summary.signals
 
-  const [currentTime, setCurrentTime] = useState(() => new Date())
+  const [currentDate] = useState(() => new Date())
   const [captureOpen, setCaptureOpen] = useState(false)
   const [captureSeed, setCaptureSeed] = useState('')
   const [captureSeedType, setCaptureSeedType] = useState('note')
   const [isSavingCapture, setIsSavingCapture] = useState(false)
-
-  useEffect(() => {
-    const intervalId = window.setInterval(() => {
-      setCurrentTime(new Date())
-    }, 1000)
-    return () => window.clearInterval(intervalId)
-  }, [])
 
   // ── Handlers ─────────────────────────────
 
@@ -320,32 +304,13 @@ export default function Home() {
   return (
     <div className="relative min-h-screen bg-background pb-24 text-foreground">
       <div className="mx-auto flex max-w-7xl flex-col gap-6 px-4 py-8 sm:px-6 lg:px-8">
-        <section className="rounded-xl border border-border/70 bg-card/80 p-6 shadow-sm" aria-label="Today">
-          <div className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
-            <div>
-              <p className="flex items-center gap-2 text-xs font-medium uppercase tracking-[0.12em] text-muted-foreground">
-                <CalendarDays className="h-3.5 w-3.5" aria-hidden="true" />
-                {formatLongDate(currentTime)}
-              </p>
-              <h1 className="mt-3 text-3xl font-semibold tracking-tight text-foreground md:text-4xl">
-                {getGreeting(currentTime)}.
-              </h1>
-              <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">
-                {weatherLine}
-                {context.quote.text ? ` · ${context.quote.text}` : ''}
-              </p>
-            </div>
-            <div className="flex items-center gap-2">
-              <Button type="button" variant="outline" size="sm" onClick={() => refresh()}>
-                <RefreshCcw className="mr-2 h-4 w-4" aria-hidden="true" />
-                Refresh
-              </Button>
-              <Button type="button" variant="outline" size="sm" onClick={() => navigate('/review')}>
-                Review
-              </Button>
-            </div>
-          </div>
-        </section>
+        <TodayBand
+          date={currentDate}
+          weatherLine={weatherLine}
+          quoteText={context.quote.text}
+          onRefresh={() => refresh()}
+          onReview={() => navigate('/review')}
+        />
 
         {error ? (
           <div className="rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">

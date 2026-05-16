@@ -2,9 +2,12 @@ import { useMemo, useState } from 'react'
 import { Loader2, Pencil, RefreshCcw, XCircle, CheckCircle2 } from 'lucide-react'
 import { PageHeader } from '@/components/app/PageHeader'
 import { SectionCard } from '@/components/app/SectionCard'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { Card } from '@/components/ui/card'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
+import { ListRow } from '@/components/ui/list-row'
 import { Select } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
 import { useToast } from '@/components/ui/use-toast'
@@ -160,8 +163,13 @@ export default function InboxPage() {
   const [editingIngestion, setEditingIngestion] = useState(null)
   const [draftActions, setDraftActions] = useState([])
   const [isSavingEdit, setIsSavingEdit] = useState(false)
+  const [selectedId, setSelectedId] = useState(null)
 
   const hasItems = useMemo(() => pending.length > 0 || recent.length > 0, [pending.length, recent.length])
+  const selectedIngestion = useMemo(
+    () => pending.find((ingestion) => String(ingestion.id) === String(selectedId)) || pending[0] || null,
+    [pending, selectedId],
+  )
 
   const openEditor = (ingestion) => {
     setEditingIngestion(ingestion)
@@ -225,79 +233,95 @@ export default function InboxPage() {
       ) : null}
 
       {pending.length ? (
-        <SectionCard
-          title="Pending"
-          description="Captures waiting for a confirm, cancel, or edit decision."
-        >
-          <div className="space-y-4">
-            {pending.map((ingestion) => (
-              <div key={ingestion.id} className="rounded-2xl border border-border/60 bg-background/80 px-5 py-4">
-                <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
-                  <div className="min-w-0 flex-1 space-y-3">
-                    <div>
-                      <p className="text-sm font-semibold text-foreground">{ingestion.raw_text}</p>
-                      <p className="mt-1 text-xs text-muted-foreground">
-                        {ingestion.provider} · {formatDateTime(ingestion.created_at)}
-                      </p>
-                    </div>
-                    <div className="space-y-2">
-                      {(ingestion.draft_actions || []).map((action, index) => (
-                        <div key={`${ingestion.id}-${index}`} className="rounded-lg bg-muted/30 px-3 py-2 text-sm text-foreground">
-                          {formatActionSummary(action)}
-                        </div>
-                      ))}
-                    </div>
+        <div className="grid gap-4 lg:grid-cols-[minmax(0,0.9fr)_minmax(20rem,1.1fr)]">
+          <Card>
+            <Card.Header>
+              <Card.Title>Pending</Card.Title>
+              <Card.Description>Captures waiting for a confirm, cancel, or edit decision.</Card.Description>
+            </Card.Header>
+            <Card.Body className="space-y-2">
+              {pending.map((ingestion) => (
+                <ListRow
+                  key={ingestion.id}
+                  selected={String(selectedIngestion?.id) === String(ingestion.id)}
+                  onClick={() => setSelectedId(ingestion.id)}
+                  title={ingestion.raw_text || 'Pending capture'}
+                  subtitle={`${ingestion.provider} · ${formatDateTime(ingestion.created_at)}`}
+                  meta={`${ingestion.draft_actions?.length || 0} action${ingestion.draft_actions?.length === 1 ? '' : 's'}`}
+                />
+              ))}
+            </Card.Body>
+          </Card>
+
+          <Card>
+            <Card.Header>
+              <Card.Title>Capture Detail</Card.Title>
+              <Card.Description>Review the parsed actions before they are applied.</Card.Description>
+            </Card.Header>
+            <Card.Body className="space-y-4">
+              {selectedIngestion ? (
+                <>
+                  <div>
+                    <p className="text-sm font-semibold text-foreground">{selectedIngestion.raw_text}</p>
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      {selectedIngestion.provider} · {formatDateTime(selectedIngestion.created_at)}
+                    </p>
                   </div>
 
-                  <div className="flex shrink-0 flex-wrap gap-2">
-                    <Button variant="outline" onClick={() => openEditor(ingestion)}>
+                  <div className="space-y-2">
+                    {(selectedIngestion.draft_actions || []).map((action, index) => (
+                      <ListRow
+                        key={`${selectedIngestion.id}-${index}`}
+                        title={formatActionSummary(action)}
+                        trailing={<Badge tone="neutral">{action.kind}</Badge>}
+                      />
+                    ))}
+                  </div>
+
+                  <div className="flex flex-wrap gap-2 border-t border-border pt-4">
+                    <Button variant="outline" onClick={() => openEditor(selectedIngestion)}>
                       <Pencil className="h-4 w-4" aria-hidden="true" />
                       Edit
                     </Button>
                     <Button
                       variant="outline"
                       className="text-destructive hover:text-destructive"
-                      onClick={() => handleCancel(ingestion.id)}
-                      disabled={busyId === ingestion.id}
+                      onClick={() => handleCancel(selectedIngestion.id)}
+                      disabled={busyId === selectedIngestion.id}
                     >
                       <XCircle className="h-4 w-4" aria-hidden="true" />
                       Cancel
                     </Button>
-                    <Button onClick={() => handleConfirm(ingestion.id)} disabled={busyId === ingestion.id}>
-                      {busyId === ingestion.id ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <CheckCircle2 className="h-4 w-4" aria-hidden="true" />}
+                    <Button onClick={() => handleConfirm(selectedIngestion.id)} disabled={busyId === selectedIngestion.id}>
+                      {busyId === selectedIngestion.id ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <CheckCircle2 className="h-4 w-4" aria-hidden="true" />}
                       Confirm
                     </Button>
                   </div>
-                </div>
-              </div>
-            ))}
-          </div>
-        </SectionCard>
+                </>
+              ) : null}
+            </Card.Body>
+          </Card>
+        </div>
       ) : null}
 
       {recent.length ? (
-        <SectionCard
-          title="Recent Activity"
-          description="Recently applied, cancelled, failed, or expired captures."
-        >
-          <div className="space-y-3">
-            {recent.map((ingestion) => (
-              <div key={ingestion.id} className="rounded-xl border border-border/60 bg-background/70 px-4 py-3">
-                <div className="flex items-start justify-between gap-3">
-                  <div className="min-w-0 flex-1">
-                    <p className="text-sm font-semibold text-foreground">{ingestion.raw_text}</p>
-                    <p className="mt-1 text-xs text-muted-foreground">
-                      {ingestion.status} · {formatDateTime(ingestion.created_at)}
-                    </p>
-                  </div>
-                  <div className="text-right text-xs text-muted-foreground">
-                    {ingestion.draft_actions?.length || 0} action{ingestion.draft_actions?.length === 1 ? '' : 's'}
-                  </div>
-                </div>
-              </div>
-            ))}
-          </div>
-        </SectionCard>
+        <Card>
+          <details open>
+            <summary className="cursor-pointer border-b border-border/70 p-4 text-sm font-semibold text-foreground md:p-5">
+              Recent activity
+            </summary>
+            <div className="space-y-2 p-4 md:p-5">
+              {recent.map((ingestion) => (
+                <ListRow
+                  key={ingestion.id}
+                  title={ingestion.raw_text}
+                  subtitle={`${ingestion.status} · ${formatDateTime(ingestion.created_at)}`}
+                  meta={`${ingestion.draft_actions?.length || 0} action${ingestion.draft_actions?.length === 1 ? '' : 's'}`}
+                />
+              ))}
+            </div>
+          </details>
+        </Card>
       ) : null}
 
       <Dialog open={Boolean(editingIngestion)} onOpenChange={(open) => !open && setEditingIngestion(null)}>
@@ -311,10 +335,11 @@ export default function InboxPage() {
 
           <div className="space-y-5">
             {draftActions.map((action, index) => (
-              <div key={`${action.kind}-${index}`} className="space-y-3 rounded-2xl border border-border/60 bg-muted/20 px-4 py-4">
+              <Card key={`${action.kind}-${index}`}>
+                <Card.Body className="space-y-3">
                 <div className="flex items-center justify-between gap-3">
                   <p className="text-sm font-semibold text-foreground">{formatActionSummary(action)}</p>
-                  <span className="text-xs uppercase tracking-[0.12em] text-muted-foreground">{action.kind}</span>
+                  <Badge tone="neutral">{action.kind}</Badge>
                 </div>
                 <DraftActionEditor
                   action={action}
@@ -324,7 +349,8 @@ export default function InboxPage() {
                     )))
                   }}
                 />
-              </div>
+                </Card.Body>
+              </Card>
             ))}
           </div>
 

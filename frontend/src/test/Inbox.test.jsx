@@ -51,7 +51,7 @@ describe('Inbox', () => {
   it('renders pending ingestions from the inbox API', async () => {
     renderInbox()
 
-    expect(await screen.findByText('Buy oat milk tomorrow')).toBeInTheDocument()
+    expect(await screen.findAllByText('Buy oat milk tomorrow')).toHaveLength(2)
     expect(screen.getByText('Task · Buy oat milk')).toBeInTheDocument()
   })
 

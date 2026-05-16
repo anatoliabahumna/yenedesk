@@ -2,7 +2,9 @@ import { Loader2, RefreshCcw } from 'lucide-react'
 import { PageHeader } from '@/components/app/PageHeader'
 import { SectionCard } from '@/components/app/SectionCard'
 import { StatStrip } from '@/components/app/StatStrip'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { ListRow } from '@/components/ui/list-row'
 import { useToast } from '@/components/ui/use-toast'
 import { useReviewData } from '@/hooks/useReviewData'
 import { apiJsonRequest } from '@/lib/api'
@@ -13,14 +15,12 @@ function NotePreview({ note }) {
   const preview = stripRichText(note.content || '').trim()
 
   return (
-    <div className="rounded-xl border border-border/60 bg-background/70 px-4 py-3">
-      <div className="flex items-center justify-between gap-3">
-        <p className="text-sm font-semibold text-foreground">{note.title}</p>
-        <span className="text-xs uppercase tracking-[0.12em] text-muted-foreground">{note.kind === 'journal' ? 'Journal' : 'Note'}</span>
-      </div>
-      <p className="mt-1 text-xs text-muted-foreground">{formatDateTime(note.updated_at || note.created_at)}</p>
-      <p className="mt-2 line-clamp-3 text-sm text-muted-foreground">{preview || 'No preview available.'}</p>
-    </div>
+    <ListRow
+      title={note.title}
+      subtitle={preview || 'Nothing to preview here.'}
+      meta={formatDateTime(note.updated_at || note.created_at)}
+      trailing={<Badge tone="neutral">{note.kind === 'journal' ? 'Journal' : 'Note'}</Badge>}
+    />
   )
 }
 
@@ -123,13 +123,12 @@ export default function Review() {
                 Snooze all to next Monday
               </Button>
               {carryoverTasks.slice(0, 8).map((task) => (
-                <div key={task.id} className="rounded-xl border border-border/60 bg-background/70 px-4 py-3">
-                  <p className="text-sm font-semibold text-foreground">{task.content}</p>
-                  <p className="mt-1 text-xs text-muted-foreground">
-                    {task.type === 'focus' ? 'Focus item' : task.type === 'reminder' ? 'Reminder' : 'Task'}
-                    {task.due_date ? ` · ${formatRelativeDate(task.due_date)}` : ''}
-                  </p>
-                </div>
+                <ListRow
+                  key={task.id}
+                  title={task.content}
+                  subtitle={task.type === 'focus' ? 'Focus item' : task.type === 'reminder' ? 'Reminder' : 'Task'}
+                  meta={task.due_date ? formatRelativeDate(task.due_date) : undefined}
+                />
               ))}
             </div>
           ) : (
@@ -144,12 +143,11 @@ export default function Review() {
           {completedTasks.length ? (
             <div className="space-y-3">
               {completedTasks.map((task) => (
-                <div key={task.id} className="rounded-xl border border-border/60 bg-background/70 px-4 py-3">
-                  <p className="text-sm font-semibold text-foreground">{task.content}</p>
-                  <p className="mt-1 text-xs text-muted-foreground">
-                    {task.type === 'focus' ? 'Focus item' : task.type === 'reminder' ? 'Reminder' : 'Task'}
-                  </p>
-                </div>
+                <ListRow
+                  key={task.id}
+                  title={task.content}
+                  subtitle={task.type === 'focus' ? 'Focus item' : task.type === 'reminder' ? 'Reminder' : 'Task'}
+                />
               ))}
             </div>
           ) : (
@@ -182,18 +180,19 @@ export default function Review() {
             {workouts.length ? (
               <div className="space-y-3">
                 {workouts.map((workout) => (
-                  <div key={workout.id} className="rounded-xl border border-border/60 bg-background/70 px-4 py-3">
-                    <p className="text-sm font-semibold text-foreground">{workout.type || 'Workout'}</p>
-                    <p className="mt-1 text-xs text-muted-foreground">
-                      {formatRelativeDate(workout.date)}
-                      {workout.duration_minutes ? ` · ${formatNumber(workout.duration_minutes)} min` : ''}
-                      {workout.steps ? ` · ${formatNumber(workout.steps)} steps` : ''}
-                    </p>
-                  </div>
+                  <ListRow
+                    key={workout.id}
+                    title={workout.type || 'Workout'}
+                    subtitle={formatRelativeDate(workout.date)}
+                    meta={[
+                      workout.duration_minutes ? `${formatNumber(workout.duration_minutes)} min` : null,
+                      workout.steps ? `${formatNumber(workout.steps)} steps` : null,
+                    ].filter(Boolean).join(' · ')}
+                  />
                 ))}
               </div>
             ) : (
-              <p className="text-sm text-muted-foreground">No workouts were logged this week.</p>
+              <p className="text-sm text-muted-foreground">No workouts this week.</p>
             )}
           </SectionCard>
 
@@ -203,14 +202,15 @@ export default function Review() {
           >
             <div className="space-y-4">
               <div>
-                <p className="text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground">Transactions</p>
+                <p className="text-sm font-semibold text-foreground">Transactions</p>
                 {transactions.length ? (
                   <div className="mt-2 space-y-2">
                     {transactions.map((transaction) => (
-                      <div key={transaction.id} className="flex items-center justify-between rounded-lg bg-muted/30 px-3 py-2 text-sm">
-                        <span className="text-foreground">{transaction.category_name}</span>
-                        <span className="text-muted-foreground">{formatCurrency(transaction.amount)}</span>
-                      </div>
+                      <ListRow
+                        key={transaction.id}
+                        title={transaction.category_name}
+                        trailing={<span className="text-sm text-muted-foreground">{formatCurrency(transaction.amount)}</span>}
+                      />
                     ))}
                   </div>
                 ) : (
@@ -219,14 +219,15 @@ export default function Review() {
               </div>
 
               <div>
-                <p className="text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground">Meal Plans</p>
+                <p className="text-sm font-semibold text-foreground">Meal plans</p>
                 {mealPlans.length ? (
                   <div className="mt-2 space-y-2">
                     {mealPlans.map((meal) => (
-                      <div key={meal.id} className="rounded-lg bg-muted/30 px-3 py-2 text-sm">
-                        <p className="font-medium text-foreground">{meal.type} · {formatRelativeDate(meal.date)}</p>
-                        <p className="mt-1 text-muted-foreground">{meal.note || 'No note attached.'}</p>
-                      </div>
+                      <ListRow
+                        key={meal.id}
+                        title={`${meal.type} · ${formatRelativeDate(meal.date)}`}
+                        subtitle={meal.note || 'No note attached.'}
+                      />
                     ))}
                   </div>
                 ) : (
