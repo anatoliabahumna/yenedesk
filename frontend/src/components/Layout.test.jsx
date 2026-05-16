@@ -16,6 +16,8 @@ beforeAll(() => {
     unobserve() {}
     disconnect() {}
   }
+
+  window.HTMLElement.prototype.scrollIntoView = vi.fn()
 })
 
 function renderLayout(initialPath = '/tasks') {
@@ -26,6 +28,7 @@ function renderLayout(initialPath = '/tasks') {
           <Route path="/" element={<h1>Today</h1>} />
           <Route path="/inbox" element={<h1>Inbox</h1>} />
           <Route path="/tasks" element={<h1>Tasks</h1>} />
+          <Route path="/finance" element={<h1>Finance</h1>} />
         </Route>
       </Routes>
     </MemoryRouter>,
@@ -42,5 +45,24 @@ describe('Layout navigation', () => {
 
     expect(await screen.findByRole('heading', { name: 'Inbox' })).toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: 'Tasks' })).not.toBeInTheDocument()
+  })
+
+  it('opens the command palette from the header trigger', async () => {
+    renderLayout()
+
+    fireEvent.click(screen.getAllByRole('button', { name: /open command palette/i })[0])
+
+    expect(await screen.findByText('Common commands')).toBeInTheDocument()
+  })
+
+  it('supports G then route-key navigation', async () => {
+    renderLayout('/')
+
+    expect(screen.getByRole('heading', { name: 'Today' })).toBeInTheDocument()
+
+    fireEvent.keyDown(document, { key: 'g' })
+    fireEvent.keyDown(document, { key: 'f' })
+
+    expect(await screen.findByRole('heading', { name: 'Finance' })).toBeInTheDocument()
   })
 })

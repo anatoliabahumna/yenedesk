@@ -1,12 +1,13 @@
 import { Suspense, lazy, useMemo } from 'react'
 import { SectionCard } from '@/components/app/SectionCard'
 import { StatStrip } from '@/components/app/StatStrip'
+import { Meter } from '@/components/data/Meter'
 import { formatCurrency, formatMonthLabel } from '@/lib/formatters'
 
 const ExpenseMixChart = lazy(() => import('./FinanceCharts').then((module) => ({ default: module.ExpenseMixChart })))
 const IncomeExpenseChart = lazy(() => import('./FinanceCharts').then((module) => ({ default: module.IncomeExpenseChart })))
 
-export function FinanceOverview({ transactions, categories }) {
+export function FinanceOverview({ transactions, categories, summary }) {
   const income = transactions
     .filter((t) => t.category_kind === 'income')
     .reduce((sum, t) => sum + Number(t.amount || 0), 0)
@@ -99,9 +100,59 @@ export function FinanceOverview({ transactions, categories }) {
         : `${formatCurrency(thisMonthIncome)} income`,
     },
   ]
+  const budgetCap = Number(summary?.totals?.budget_total || 0)
+  const monthExpense = Number(summary?.totals?.expense ?? thisMonthExpense)
+  const projectedExpense = Number(summary?.totals?.projected_expense || 0)
+  const burnPace = budgetCap ? Math.min(100, Math.round((projectedExpense / budgetCap) * 100)) : null
+  const largestCategoryValue = Math.max(...expensesByCategory.map((category) => category.value), 0)
 
   return (
     <div className="space-y-6">
+      <SectionCard
+        title="Accounts Book"
+        description="Month spend, burn rate, and largest expense lanes."
+        contentClassName="space-y-5"
+      >
+        <div className="grid gap-5 lg:grid-cols-[minmax(0,0.82fr)_minmax(18rem,1fr)]">
+          <div>
+            <p className="text-xs uppercase text-muted-foreground">Month spend</p>
+            <p className="mt-2 font-data text-5xl font-semibold leading-none text-foreground md:text-[64px]">
+              {formatCurrency(monthExpense)}
+            </p>
+            <p className="mt-3 text-sm text-muted-foreground">
+              {budgetCap ? `${formatCurrency(budgetCap)} budget cap` : 'Set budgets to calculate safe daily pace.'}
+            </p>
+            <Meter
+              className="mt-5"
+              label="Burn"
+              value={budgetCap ? monthExpense : 0}
+              cap={budgetCap || 1}
+              pacePercent={burnPace}
+            />
+          </div>
+          <div className="space-y-3">
+            {expensesByCategory.length ? expensesByCategory.slice(0, 6).map((category) => {
+              const percent = largestCategoryValue ? Math.round((category.value / largestCategoryValue) * 100) : 0
+              return (
+                <div key={category.name} className="space-y-1.5">
+                  <div className="flex items-center justify-between gap-3 text-sm">
+                    <span className="font-medium text-foreground">{category.name}</span>
+                    <span className="font-data text-muted-foreground">{formatCurrency(category.value)}</span>
+                  </div>
+                  <div className="h-2 overflow-hidden rounded-full bg-surface-sunken" aria-label={`${category.name} category bar`}>
+                    <div className="h-full rounded-full bg-sky" style={{ width: `${percent}%` }} />
+                  </div>
+                </div>
+              )
+            }) : (
+              <p className="rounded-md border border-dashed border-border bg-surface-muted px-4 py-5 text-sm text-muted-foreground">
+                Add expense transactions to see category lanes.
+              </p>
+            )}
+          </div>
+        </div>
+      </SectionCard>
+
       <StatStrip items={summaryItems} />
 
       <div className="grid gap-6 lg:grid-cols-[1.1fr_1fr]">

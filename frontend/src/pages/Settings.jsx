@@ -10,7 +10,7 @@ import WorkspacePanel from './settings/WorkspacePanel'
 import { SETTINGS_SECTIONS } from './settings/constants'
 
 export default function Settings() {
-  const { theme, setTheme } = useTheme()
+  const { density, setDensity, theme, setTheme } = useTheme()
   const [activeSection, setActiveSection] = useState('workspace')
 
   return (
@@ -23,7 +23,14 @@ export default function Settings() {
         }
       />
 
-      {activeSection === 'workspace' ? <WorkspacePanel theme={theme} onThemeChange={setTheme} /> : null}
+      {activeSection === 'workspace' ? (
+        <WorkspacePanel
+          density={density}
+          onDensityChange={setDensity}
+          theme={theme}
+          onThemeChange={setTheme}
+        />
+      ) : null}
       {activeSection === 'core' ? <CorePanel /> : null}
       {activeSection === 'backups' ? <BackupPanel /> : null}
       {activeSection === 'integrations' ? (

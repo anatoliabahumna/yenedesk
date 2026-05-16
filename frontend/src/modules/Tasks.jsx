@@ -12,11 +12,12 @@ import {
   Search,
   Trash2,
 } from 'lucide-react'
-import { PageHeader } from '@/components/app/PageHeader'
-import { EmptyState } from '@/components/app/EmptyState'
+import { Masthead } from '@/components/app/Masthead'
 import { SegmentedControl } from '@/components/app/SegmentedControl'
+import { WeekRibbon } from '@/components/data/WeekRibbon'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { KbdChip } from '@/components/ui/kbd-chip'
 import { ListRow } from '@/components/ui/list-row'
 import { Select } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -109,6 +110,55 @@ function sameTaskId(left, right) {
   return String(left) === String(right)
 }
 
+function startOfToday() {
+  const now = new Date()
+  return new Date(now.getFullYear(), now.getMonth(), now.getDate())
+}
+
+function dateOnly(value) {
+  if (!value) return null
+  const date = new Date(String(value).length === 10 ? `${value}T12:00:00` : value)
+  if (Number.isNaN(date.getTime())) return null
+  return new Date(date.getFullYear(), date.getMonth(), date.getDate())
+}
+
+function dueState(task) {
+  const dueDate = dateOnly(task.due_date)
+  if (!dueDate || task.is_completed) return null
+  const today = startOfToday()
+  if (dueDate < today) return 'overdue'
+  if (dueDate.getTime() === today.getTime()) return 'today'
+  return 'upcoming'
+}
+
+function taskAccentClass(task) {
+  const state = dueState(task)
+  if (state === 'overdue') return 'border-l-[3px] border-l-destructive'
+  if (state === 'today') return 'border-l-[3px] border-l-sun'
+  return 'border-l-[3px] border-l-transparent'
+}
+
+function buildWeekRibbon(tasks) {
+  const today = startOfToday()
+  const mondayOffset = (today.getDay() + 6) % 7
+  const monday = new Date(today)
+  monday.setDate(today.getDate() - mondayOffset)
+
+  return Array.from({ length: 7 }).map((_, index) => {
+    const date = new Date(monday)
+    date.setDate(monday.getDate() + index)
+    const dayTasks = tasks.filter((task) => {
+      const dueDate = dateOnly(task.due_date)
+      return dueDate && dueDate.getTime() === date.getTime()
+    })
+
+    if (!dayTasks.length) return { state: 'empty' }
+    if (dayTasks.every((task) => task.is_completed)) return { state: 'done' }
+    if (dayTasks.some((task) => task.is_completed)) return { state: 'partial' }
+    return { state: date < today ? 'missed' : 'partial' }
+  })
+}
+
 async function fetchTasks({ view, search }) {
   const params = new URLSearchParams({ view })
   if (view === 'all' && search.trim()) params.set('q', search.trim())
@@ -121,6 +171,7 @@ function TaskRow({
   index,
   count,
   canReorder,
+  selected,
   isDragging,
   onComplete,
   onDelete,
@@ -137,9 +188,10 @@ function TaskRow({
 
   return (
     <ListRow
-      className={`items-start p-4 outline-none ${isDragging ? 'border-primary/60 bg-primary/5' : ''}`}
+      className={`items-start p-4 outline-none ${taskAccentClass(task)} ${selected ? 'border-sky/50 bg-sky-soft/70' : ''} ${isDragging ? 'border-primary/60 bg-primary/5' : ''}`}
       role="listitem"
       tabIndex={0}
+      aria-selected={selected ? 'true' : undefined}
       aria-label={`Task: ${task.content}`}
       aria-describedby={canReorder ? hintId : undefined}
       draggable={canReorder}
@@ -278,6 +330,7 @@ export default function Tasks() {
   const { toast } = useToast()
   const queryClient = useQueryClient()
   const inputRef = useRef(null)
+  const searchRef = useRef(null)
   const [view, setView] = useState('today')
   const [content, setContent] = useState('')
   const [dueDate, setDueDate] = useState('')
@@ -285,6 +338,8 @@ export default function Tasks() {
   const [search, setSearch] = useState('')
   const [showHelp, setShowHelp] = useState(false)
   const [draggingId, setDraggingId] = useState(null)
+  const [selectedIndex, setSelectedIndex] = useState(0)
+  const [editingTaskId, setEditingTaskId] = useState(null)
 
   const taskQueryKey = useMemo(() => queryKeys.tasks({ view, search }), [search, view])
   const canReorder = view === 'today' || view === 'upcoming'
@@ -294,24 +349,19 @@ export default function Tasks() {
     placeholderData: keepPreviousData,
   })
   const tasks = useMemo(() => tasksQuery.data || [], [tasksQuery.data])
+  const selectedTask = tasks[selectedIndex] || tasks[0] || null
+  const weekDays = useMemo(() => buildWeekRibbon(tasks), [tasks])
+  const todayIndex = (new Date().getDay() + 6) % 7
+  const backlogCount = tasks.filter((task) => !task.is_completed).length
+  const overdueCount = tasks.filter((task) => dueState(task) === 'overdue').length
 
   useEffect(() => {
     if (tasksQuery.error) toast.error("Couldn't load tasks", tasksQuery.error.message)
   }, [tasksQuery.error, toast])
 
   useEffect(() => {
-    const handler = (event) => {
-      if (isInteractiveTarget(event.target)) return
-      if (event.key === 'n' || event.key === 'N') inputRef.current?.focus()
-      if (event.key === '1') setView('today')
-      if (event.key === '2') setView('upcoming')
-      if (event.key === '3') setView('done')
-      if (event.key === '4') setView('all')
-      if (event.key === '?') setShowHelp((current) => !current)
-    }
-    window.addEventListener('keydown', handler)
-    return () => window.removeEventListener('keydown', handler)
-  }, [])
+    setSelectedIndex((current) => Math.min(current, Math.max(tasks.length - 1, 0)))
+  }, [tasks.length])
 
   const createTaskMutation = useMutation({
     mutationFn: (payload) => apiJsonRequest('/api/tasks', { method: 'POST', body: payload }, 'Failed to create task'),
@@ -359,6 +409,32 @@ export default function Tasks() {
     onError: (error, { completed }, context) => {
       rollbackTaskQueries(queryClient, context?.snapshot)
       toast.error(completed ? "Task wasn't completed" : "Task wasn't reopened", error.message)
+    },
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: queryKeys.tasksRoot })
+    },
+  })
+
+  const updateTaskMutation = useMutation({
+    mutationFn: ({ taskId, payload }) => apiJsonRequest(`/api/tasks/${taskId}`, { method: 'PATCH', body: payload }, 'Failed to update task'),
+    onMutate: async ({ taskId, payload }) => {
+      await queryClient.cancelQueries({ queryKey: queryKeys.tasksRoot })
+      const snapshot = snapshotTaskQueries(queryClient)
+      updateTaskQueries(queryClient, (current) => current.map((item) => (
+        sameTaskId(item.id, taskId)
+          ? { ...item, ...payload, due_date: payload.due_date || null, recurrence_rule: payload.recurrence_rule || null }
+          : item
+      )))
+      return { snapshot }
+    },
+    onSuccess: (updated) => {
+      toast.success('Task updated')
+      if (!updated) return
+      updateTaskQueries(queryClient, (current) => current.map((task) => (sameTaskId(task.id, updated.id) ? updated : task)))
+    },
+    onError: (error, _payload, context) => {
+      rollbackTaskQueries(queryClient, context?.snapshot)
+      toast.error("Task wasn't updated", error.message)
     },
     onSettled: () => {
       queryClient.invalidateQueries({ queryKey: queryKeys.tasksRoot })
@@ -462,19 +538,28 @@ export default function Tasks() {
     },
   })
 
-  const createTask = (event) => {
+  const submitTask = (event) => {
     event.preventDefault()
     const trimmed = content.trim()
     if (!trimmed) return
-    createTaskMutation.mutate({
+
+    const payload = {
       content: trimmed,
       due_date: dueDate || null,
       recurrence_rule: repeat || null,
       type: 'general',
-    })
+    }
+
+    if (editingTaskId) {
+      updateTaskMutation.mutate({ taskId: editingTaskId, payload })
+    } else {
+      createTaskMutation.mutate(payload)
+    }
+
     setContent('')
     setDueDate('')
     setRepeat('')
+    setEditingTaskId(null)
   }
 
   const completeTask = useCallback((task, completed) => {
@@ -518,8 +603,60 @@ export default function Tasks() {
     reorderTasks(next)
   }, [canReorder, reorderTasks, tasks])
 
+  useEffect(() => {
+    const handler = (event) => {
+      if (isInteractiveTarget(event.target)) return
+      const key = event.key.toLowerCase()
+
+      if (key === 'j') {
+        event.preventDefault()
+        setSelectedIndex((current) => Math.min(current + 1, Math.max(tasks.length - 1, 0)))
+      }
+      if (key === 'k') {
+        event.preventDefault()
+        setSelectedIndex((current) => Math.max(current - 1, 0))
+      }
+      if (key === 'x' && selectedTask) {
+        event.preventDefault()
+        completeTask(selectedTask, !selectedTask.is_completed)
+      }
+      if (key === 'e' && selectedTask) {
+        event.preventDefault()
+        setEditingTaskId(selectedTask.id)
+        setContent(selectedTask.content || '')
+        setDueDate(selectedTask.due_date || '')
+        setRepeat(selectedTask.recurrence_rule || '')
+        inputRef.current?.focus()
+      }
+      if (key === 'd' && selectedTask) {
+        event.preventDefault()
+        deleteTask(selectedTask)
+      }
+      if (key === 'n') {
+        event.preventDefault()
+        setEditingTaskId(null)
+        setContent('')
+        setDueDate('')
+        setRepeat('')
+        inputRef.current?.focus()
+      }
+      if (key === '/') {
+        event.preventDefault()
+        setView('all')
+        window.requestAnimationFrame(() => searchRef.current?.focus())
+      }
+      if (event.key === '1') setView('today')
+      if (event.key === '2') setView('upcoming')
+      if (event.key === '3') setView('done')
+      if (event.key === '4') setView('all')
+      if (event.key === '?') setShowHelp((current) => !current)
+    }
+    window.addEventListener('keydown', handler)
+    return () => window.removeEventListener('keydown', handler)
+  }, [completeTask, deleteTask, selectedTask, tasks.length])
+
   const emptyTitle = useMemo(() => {
-    if (view === 'today') return 'All done. Nothing due today.'
+    if (view === 'today') return 'Today queue'
     if (view === 'upcoming') return 'Nothing scheduled ahead.'
     if (view === 'done') return 'No recent completed tasks.'
     return 'No tasks found.'
@@ -527,13 +664,35 @@ export default function Tasks() {
 
   return (
     <div className="space-y-5">
-      <PageHeader
+      <Masthead
+        module="tasks"
+        kicker="Execution"
         title="Tasks"
-        description="Today, upcoming obligations, subtasks, snooze, and repeat rules."
-        actions={<SegmentedControl items={VIEWS} value={view} onChange={setView} />}
-      />
+        artifact={(
+          <div className="w-full min-w-64 space-y-3 rounded-md border border-border bg-surface-muted/70 p-3 md:w-80">
+            <div className="flex items-center justify-between gap-3 text-xs text-muted-foreground">
+              <span className="font-data uppercase">Week load</span>
+              <span>{backlogCount} open{overdueCount ? ` · ${overdueCount} overdue` : ''}</span>
+            </div>
+            <WeekRibbon days={weekDays} todayIndex={todayIndex} />
+          </div>
+        )}
+      >
+        Daily rows, due pressure, subtasks, snooze, and repeat rules stay close together.
+      </Masthead>
 
-      <Surface as="form" onSubmit={createTask} className="space-y-3 p-4">
+      <Surface className="flex flex-wrap items-center justify-between gap-3 p-3">
+        <SegmentedControl items={VIEWS} value={view} onChange={setView} />
+        <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+          <KbdChip>J</KbdChip><span>next</span>
+          <KbdChip>K</KbdChip><span>previous</span>
+          <KbdChip>X</KbdChip><span>done</span>
+          <KbdChip>E</KbdChip><span>edit</span>
+          <KbdChip>D</KbdChip><span>delete</span>
+        </div>
+      </Surface>
+
+      <Surface as="form" onSubmit={submitTask} className="space-y-3 p-4">
         <Toolbar
           left={(
             <Textarea
@@ -562,7 +721,7 @@ export default function Tasks() {
           right={(
             <Button type="submit" disabled={!content.trim()}>
               <Plus className="h-4 w-4" aria-hidden="true" />
-              Add
+              {editingTaskId ? 'Save' : 'Add'}
             </Button>
           )}
         />
@@ -573,12 +732,30 @@ export default function Tasks() {
           <button type="button" className="underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" onClick={() => setShowHelp((current) => !current)}>
             Shortcuts
           </button>
+          {editingTaskId ? (
+            <button
+              type="button"
+              className="underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              onClick={() => {
+                setEditingTaskId(null)
+                setContent('')
+                setDueDate('')
+                setRepeat('')
+              }}
+            >
+              Cancel edit
+            </button>
+          ) : null}
         </div>
       </Surface>
 
       {showHelp ? (
         <Surface className="grid gap-2 p-4 text-sm text-muted-foreground sm:grid-cols-2 lg:grid-cols-4">
           <span><strong className="text-foreground">N</strong> new task</span>
+          <span><strong className="text-foreground">J/K</strong> move selection</span>
+          <span><strong className="text-foreground">X</strong> complete selection</span>
+          <span><strong className="text-foreground">E/D</strong> edit or delete</span>
+          <span><strong className="text-foreground">/</strong> search all</span>
           <span><strong className="text-foreground">1/2/3/4</strong> switch views</span>
           <span><strong className="text-foreground">Enter</strong> save</span>
           <span><strong className="text-foreground">Alt+Up/Down</strong> reorder</span>
@@ -589,7 +766,7 @@ export default function Tasks() {
         <Surface className="p-3">
           <div className="relative max-w-md">
             <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
-            <Input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Find older tasks" aria-label="Find older tasks" className="pl-10" />
+            <Input ref={searchRef} value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Find older tasks" aria-label="Find older tasks" className="pl-10" />
           </div>
         </Surface>
       ) : null}
@@ -612,6 +789,7 @@ export default function Tasks() {
               index={index}
               count={tasks.length}
               canReorder={canReorder}
+              selected={index === selectedIndex}
               isDragging={sameTaskId(draggingId, task.id)}
               onComplete={completeTask}
               onDelete={deleteTask}
@@ -625,7 +803,23 @@ export default function Tasks() {
           ))}
         </div>
       ) : (
-        <EmptyState icon={Check} title={emptyTitle} description="Capture it when it matters, then move on." />
+        <Surface className="space-y-4 p-5">
+          <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+            <div>
+              <h2 className="text-sm font-semibold text-foreground">{emptyTitle}</h2>
+              <p className="mt-1 text-sm text-muted-foreground">No rows in this view. The week ribbon and backlog stay visible above.</p>
+            </div>
+            <Button type="button" variant="outline" onClick={() => inputRef.current?.focus()}>
+              <Plus className="h-4 w-4" aria-hidden="true" />
+              New task
+            </Button>
+          </div>
+          <div className="grid gap-2" aria-label="Empty task rows">
+            {Array.from({ length: 3 }).map((_, index) => (
+              <div key={index} className="h-11 rounded-md border border-dashed border-border bg-surface-muted/60" />
+            ))}
+          </div>
+        </Surface>
       )}
     </div>
   )

@@ -9,7 +9,7 @@ import { Select } from '@/components/ui/select'
 import { useToast } from '@/components/ui/use-toast'
 import { apiJsonRequest } from '@/lib/api'
 import { queryKeys } from '@/lib/query'
-import { ConfigField, StatusChip } from './shared'
+import { StatusChip, StatusRows } from './shared'
 
 const EMPTY_WEATHER_LOCATION = {
   location: '',
@@ -18,7 +18,12 @@ const EMPTY_WEATHER_LOCATION = {
   timezone: '',
 }
 
-export function WeatherPanel({ theme, onThemeChange }) {
+export function WeatherPanel({
+  density = 'cozy',
+  onDensityChange = () => {},
+  theme = 'system',
+  onThemeChange = () => {},
+}) {
   const { toast } = useToast()
   const queryClient = useQueryClient()
   const [weatherLocation, setWeatherLocation] = useState(EMPTY_WEATHER_LOCATION)
@@ -106,7 +111,7 @@ export function WeatherPanel({ theme, onThemeChange }) {
     const longitude = Number.parseFloat(weatherLocation.longitude)
 
     if (!Number.isFinite(latitude) || !Number.isFinite(longitude) || !weatherLocation.location.trim()) {
-      toast.error('Invalid location', 'City name, latitude, and longitude are required.')
+      toast.error('Invalid location', 'Select a city result first.')
       return
     }
 
@@ -120,6 +125,22 @@ export function WeatherPanel({ theme, onThemeChange }) {
 
   const isSearchingCity = citySearchMutation.isPending
   const isSavingWeather = saveWeatherLocationMutation.isPending
+  const locationRows = [
+    {
+      label: 'City',
+      value: weatherLocation.location || 'Not set',
+    },
+    {
+      label: 'Timezone',
+      value: weatherLocation.timezone || 'Not set',
+    },
+    {
+      label: 'Coordinates',
+      value: weatherLocation.latitude && weatherLocation.longitude
+        ? `${Number(weatherLocation.latitude).toFixed(2)}, ${Number(weatherLocation.longitude).toFixed(2)}`
+        : 'Not set',
+    },
+  ]
 
   return (
     <SectionCard
@@ -141,23 +162,35 @@ export function WeatherPanel({ theme, onThemeChange }) {
           <div className="grid gap-3 sm:grid-cols-[1fr_12rem] sm:items-center">
             <div>
               <h3 className="font-medium text-foreground">Appearance</h3>
-              <p className="text-sm text-muted-foreground">Theme</p>
+              <p className="text-sm text-muted-foreground">Theme and density stay local to this device.</p>
             </div>
-            <Select
-              aria-label="Theme"
-              value={theme}
-              onChange={(event) => onThemeChange(event.target.value)}
-            >
-              <option value="light">Light</option>
-              <option value="dark">Dark</option>
-            </Select>
+            <div className="grid gap-2">
+              <Select
+                aria-label="Theme"
+                value={theme}
+                onChange={(event) => onThemeChange(event.target.value)}
+              >
+                <option value="system">System</option>
+                <option value="light">Light</option>
+                <option value="dark">Dark</option>
+              </Select>
+              <Select
+                aria-label="Density"
+                value={density}
+                onChange={(event) => onDensityChange(event.target.value)}
+              >
+                <option value="compact">Compact</option>
+                <option value="cozy">Cozy</option>
+                <option value="comfortable">Comfortable</option>
+              </Select>
+            </div>
           </div>
         </div>
 
         <div className="space-y-4">
           <div>
             <h3 className="font-medium text-foreground">Location</h3>
-            <p className="text-sm text-muted-foreground">Weather city and coordinates shown on the dashboard.</p>
+            <p className="text-sm text-muted-foreground">Search for a city. Coordinates and timezone come from the selected result.</p>
           </div>
 
           {weatherLocationQuery.isLoading ? (
@@ -212,41 +245,12 @@ export function WeatherPanel({ theme, onThemeChange }) {
                 </div>
               ) : null}
 
-              <div className="grid gap-4 md:grid-cols-2">
-                <ConfigField
-                  id="weather-city"
-                  label="City Name"
-                  value={weatherLocation.location}
-                  onChange={(event) => setWeatherLocation((current) => ({ ...current, location: event.target.value }))}
-                  placeholder="Warsaw, PL"
-                />
-                <ConfigField
-                  id="weather-timezone"
-                  label="Timezone"
-                  value={weatherLocation.timezone}
-                  onChange={(event) => setWeatherLocation((current) => ({ ...current, timezone: event.target.value }))}
-                  placeholder="Europe/Warsaw"
-                />
-                <ConfigField
-                  id="weather-latitude"
-                  label="Latitude"
-                  value={weatherLocation.latitude}
-                  onChange={(event) => setWeatherLocation((current) => ({ ...current, latitude: event.target.value }))}
-                  placeholder="52.2297"
-                />
-                <ConfigField
-                  id="weather-longitude"
-                  label="Longitude"
-                  value={weatherLocation.longitude}
-                  onChange={(event) => setWeatherLocation((current) => ({ ...current, longitude: event.target.value }))}
-                  placeholder="21.0122"
-                />
-              </div>
+              <StatusRows rows={locationRows} />
 
               <div className="flex justify-end border-t border-border pt-4">
                 <Button onClick={saveWeatherLocation} disabled={isSavingWeather}>
                   {isSavingWeather ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Save className="h-4 w-4" aria-hidden="true" />}
-                  Save Location
+                  Use City
                 </Button>
               </div>
             </>

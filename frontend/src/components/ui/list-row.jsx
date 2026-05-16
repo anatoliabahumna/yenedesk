@@ -2,7 +2,7 @@ import * as React from "react"
 import { cn } from "@/lib/utils"
 
 const ListRow = React.forwardRef(
-  ({ leading, title, subtitle, meta, trailing, onClick, selected = false, className, children, type, ...props }, ref) => {
+  ({ leading, title, subtitle, meta, trailing, onClick, selected = false, className, titleClassName, subtitleClassName, children, type, ...props }, ref) => {
     const Comp = onClick ? "button" : "div"
     return (
       <Comp
@@ -19,8 +19,8 @@ const ListRow = React.forwardRef(
       >
         {leading ? <div className="shrink-0">{leading}</div> : null}
         <div className="min-w-0 flex-1">
-          {title ? <p className="truncate text-sm font-medium text-foreground">{title}</p> : null}
-          {subtitle ? <p className="truncate text-sm text-muted-foreground">{subtitle}</p> : null}
+          {title ? <p className={cn("truncate text-sm font-medium text-foreground", titleClassName)}>{title}</p> : null}
+          {subtitle ? <p className={cn("truncate text-sm text-muted-foreground", subtitleClassName)}>{subtitle}</p> : null}
           {meta ? <p className="mt-0.5 truncate text-xs text-muted-foreground">{meta}</p> : null}
           {children}
         </div>

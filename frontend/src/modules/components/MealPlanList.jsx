@@ -1,10 +1,10 @@
 import { Fragment, useMemo } from 'react'
-import { Calendar, Coffee, Cookie, Edit, Moon, Plus, Sun, Trash2 } from 'lucide-react'
+import { Coffee, Cookie, Edit, Moon, Plus, Sun, Trash2 } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { ListRow } from '@/components/ui/list-row'
+import { Surface } from '@/components/ui/surface'
 import { DateGroupHeader, TableShell } from '@/components/ui/table'
-import { EmptyState } from '@/components/app/EmptyState'
 import { formatRelativeDate, formatShortDate } from '@/lib/formatters'
 import { getLocalDateString } from '@/lib/dates'
 
@@ -48,12 +48,25 @@ export function MealPlanList({ mealPlans, recipes, highlightedId, onNew, onEdit,
 
   if (!mealPlans.length) {
     return (
-      <EmptyState
-        icon={Calendar}
-        title="No meal plans yet"
-        description="Plan upcoming breakfasts, lunches, and dinners."
-        action={<Button onClick={onNew}><Plus className="h-4 w-4" aria-hidden="true" />Create Plan</Button>}
-      />
+      <Surface className="space-y-4 p-5">
+        <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+          <div>
+            <h2 className="text-sm font-semibold text-foreground">No meal plans yet</h2>
+            <p className="mt-1 text-sm text-muted-foreground">Use the seven-day strip above or create a plan here.</p>
+          </div>
+          <Button onClick={onNew}>
+            <Plus className="h-4 w-4" aria-hidden="true" />
+            Create Plan
+          </Button>
+        </div>
+        <div className="grid gap-2 md:grid-cols-7" aria-label="Empty meal plan slots">
+          {['Breakfast', 'Lunch', 'Dinner', 'Snack', 'Prep', 'Groceries', 'Open'].map((label) => (
+            <div key={label} className="rounded-md border border-dashed border-border bg-surface-muted px-3 py-4 text-center text-xs text-muted-foreground">
+              {label}
+            </div>
+          ))}
+        </div>
+      </Surface>
     )
   }
 

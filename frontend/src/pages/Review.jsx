@@ -1,5 +1,5 @@
 import { Loader2, RefreshCcw } from 'lucide-react'
-import { PageHeader } from '@/components/app/PageHeader'
+import { Masthead } from '@/components/app/Masthead'
 import { SectionCard } from '@/components/app/SectionCard'
 import { StatStrip } from '@/components/app/StatStrip'
 import { Badge } from '@/components/ui/badge'
@@ -8,8 +8,18 @@ import { ListRow } from '@/components/ui/list-row'
 import { useToast } from '@/components/ui/use-toast'
 import { useReviewData } from '@/hooks/useReviewData'
 import { apiJsonRequest } from '@/lib/api'
-import { formatCurrency, formatDateTime, formatNumber, formatRelativeDate } from '@/lib/formatters'
+import { formatCurrency, formatDateTime, formatNumber, formatRelativeDate, formatWeekLabel } from '@/lib/formatters'
 import { stripRichText } from '@/lib/sanitize'
+
+function isoWeekArtifact() {
+  const now = new Date()
+  const target = new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()))
+  const dayNumber = target.getUTCDay() || 7
+  target.setUTCDate(target.getUTCDate() + 4 - dayNumber)
+  const yearStart = new Date(Date.UTC(target.getUTCFullYear(), 0, 1))
+  const week = Math.ceil((((target - yearStart) / 86400000) + 1) / 7)
+  return { iso: `${target.getUTCFullYear()}-W${String(week).padStart(2, '0')}`, label: formatWeekLabel(now) }
+}
 
 function NotePreview({ note }) {
   const preview = stripRichText(note.content || '').trim()
@@ -17,7 +27,7 @@ function NotePreview({ note }) {
   return (
     <ListRow
       title={note.title}
-      subtitle={preview || 'Nothing to preview here.'}
+      subtitle={preview || undefined}
       meta={formatDateTime(note.updated_at || note.created_at)}
       trailing={<Badge tone="neutral">{note.kind === 'journal' ? 'Journal' : 'Note'}</Badge>}
     />
@@ -41,26 +51,27 @@ export default function Review() {
 
   const summaryItems = [
     {
-      label: 'Spend This Week',
+      label: 'Spent',
       value: formatCurrency(summary.spendThisWeek),
-      sub: 'Current expense total',
+      sub: 'this week',
     },
     {
-      label: 'Workouts',
+      label: 'Trained',
       value: formatNumber(summary.workoutCount),
       sub: `${formatNumber(summary.workoutMinutes)} minutes`,
     },
     {
-      label: 'Meals Planned',
+      label: 'Ate',
       value: formatNumber(summary.mealsPlanned),
-      sub: 'This week',
+      sub: 'planned meals',
     },
     {
-      label: 'Notes Added',
+      label: 'Written',
       value: formatNumber(summary.noteCount),
       sub: 'Notes and journals',
     },
   ]
+  const weekArtifact = isoWeekArtifact()
 
   const snoozeCarryover = async () => {
     const nextMonday = new Date()
@@ -93,16 +104,26 @@ export default function Review() {
 
   return (
     <div className="space-y-6">
-      <PageHeader
+      <Masthead
+        module="review"
+        kicker="Weekly audit"
         title="Review"
-        description="Look back at the week, notice what changed, and decide what carries forward."
-        actions={
-          <Button variant="outline" onClick={() => refresh()}>
-            <RefreshCcw className="h-4 w-4" aria-hidden="true" />
-            Refresh
-          </Button>
-        }
-      />
+        artifact={(
+          <div className="w-full min-w-56 rounded-md border border-border bg-surface-muted/70 p-3 md:w-72">
+            <p className="font-data text-2xl font-semibold text-foreground">{weekArtifact.iso}</p>
+            <p className="mt-1 text-sm text-muted-foreground">{weekArtifact.label}</p>
+          </div>
+        )}
+      >
+        Completed, written, spent, trained, and ate: a compact record of the week.
+      </Masthead>
+
+      <div className="flex justify-end">
+        <Button variant="outline" onClick={() => refresh()}>
+          <RefreshCcw className="h-4 w-4" aria-hidden="true" />
+          Refresh
+        </Button>
+      </div>
 
       <StatStrip items={summaryItems} />
 
@@ -113,6 +134,25 @@ export default function Review() {
       ) : null}
 
       <div className="grid gap-6 lg:grid-cols-[1.1fr_0.9fr]">
+        <SectionCard
+          title="Completed"
+          description="Items currently marked done that still belong in your recent working set."
+        >
+          {completedTasks.length ? (
+            <div className="space-y-3">
+              {completedTasks.map((task) => (
+                <ListRow
+                  key={task.id}
+                  title={task.content}
+                  subtitle={task.type === 'focus' ? 'Focus item' : task.type === 'reminder' ? 'Reminder' : 'Task'}
+                />
+              ))}
+            </div>
+          ) : (
+            <p className="text-sm text-muted-foreground">No completed tasks this week.</p>
+          )}
+        </SectionCard>
+
         <SectionCard
           title="Carry Forward"
           description="Open items that were already hanging around before this week."
@@ -135,30 +175,11 @@ export default function Review() {
             <p className="text-sm text-muted-foreground">Nothing carried over.</p>
           )}
         </SectionCard>
-
-        <SectionCard
-          title="Checked Off"
-          description="Items currently marked done that still belong in your recent working set."
-        >
-          {completedTasks.length ? (
-            <div className="space-y-3">
-              {completedTasks.map((task) => (
-                <ListRow
-                  key={task.id}
-                  title={task.content}
-                  subtitle={task.type === 'focus' ? 'Focus item' : task.type === 'reminder' ? 'Reminder' : 'Task'}
-                />
-              ))}
-            </div>
-          ) : (
-            <p className="text-sm text-muted-foreground">Nothing completed this week.</p>
-          )}
-        </SectionCard>
       </div>
 
       <div className="grid gap-6 xl:grid-cols-[1.1fr_0.9fr]">
         <SectionCard
-          title="Notes And Journal"
+          title="Written"
           description="What you captured this week that is still worth revisiting."
         >
           {recentNotes.length ? (
@@ -174,7 +195,7 @@ export default function Review() {
 
         <div className="space-y-6">
           <SectionCard
-            title="Movement"
+            title="Trained"
             description="Recent workouts recorded this week."
           >
             {workouts.length ? (
@@ -197,7 +218,7 @@ export default function Review() {
           </SectionCard>
 
           <SectionCard
-            title="Money And Meals"
+            title="Spent And Ate"
             description="Money and meal context for your weekly decisions."
           >
             <div className="space-y-4">

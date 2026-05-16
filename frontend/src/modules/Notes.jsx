@@ -16,8 +16,8 @@ import {
   Trash2,
   X,
 } from 'lucide-react'
+import { Masthead } from '@/components/app/Masthead'
 import { SegmentedControl } from '@/components/app/SegmentedControl'
-import { EmptyState } from '@/components/app/EmptyState'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -27,7 +27,6 @@ import { ListRow } from '@/components/ui/list-row'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Surface } from '@/components/ui/surface'
 import { useToast } from '@/components/ui/use-toast'
-import { PageHeader } from '@/components/app/PageHeader'
 import { formatDateTime } from '@/lib/formatters'
 import { apiJsonRequest, apiRequest } from '@/lib/api'
 import { queryKeys } from '@/lib/query'
@@ -157,6 +156,15 @@ export default function Notes() {
 
   const pinnedNotes = useMemo(() => filteredNotes.filter((n) => n.is_pinned), [filteredNotes])
   const unpinnedNotes = useMemo(() => filteredNotes.filter((n) => !n.is_pinned), [filteredNotes])
+  const selectedNote = filteredNotes[0] || null
+  const totalWords = useMemo(
+    () => filteredNotes.reduce((total, note) => total + wordCount(sanitizeRichHtml(note.content)), 0),
+    [filteredNotes],
+  )
+  const lastEditedNote = useMemo(
+    () => [...filteredNotes].sort((left, right) => new Date(right.updated_at || right.created_at) - new Date(left.updated_at || left.created_at))[0],
+    [filteredNotes],
+  )
 
   const filterItems = useMemo(
     () => [
@@ -395,6 +403,7 @@ export default function Notes() {
         key={note.id}
         className="items-start"
         title={note.title}
+        titleClassName="font-display text-base"
         subtitle={preview || 'No content yet'}
         meta={`${formatDateTime(note.updated_at || note.created_at)}${words > 0 ? ` · ${words} words` : ''}`}
         leading={<Badge tone={isJournal ? 'accent' : 'neutral'}>{isJournal ? 'Journal' : 'Note'}</Badge>}
@@ -475,28 +484,49 @@ export default function Notes() {
 
   return (
     <div className="space-y-5">
-      <PageHeader
+      <Masthead
+        module="notes"
+        kicker="Notebook"
         title="Notes"
-        description="Capture and revisit notes and journals."
-        actions={
-          <>
-            <Button variant="outline" onClick={openTodayJournal}>
-              <StickyNote className="h-4 w-4" aria-hidden="true" />
-              Today Journal
-            </Button>
-            <a
-              href="/api/notes/export"
-              className="inline-flex h-10 items-center justify-center gap-2 rounded-md border border-border bg-background/90 px-4 py-2 text-sm font-medium text-foreground shadow-sm transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
-            >
-              Export
-            </a>
-            <Button onClick={openNewDialog}>
-              <Plus className="h-4 w-4" aria-hidden="true" />
-              New Note
-            </Button>
-          </>
-        }
-      />
+        artifact={(
+          <div className="w-full min-w-56 rounded-md border border-border bg-surface-muted/70 p-3 md:w-72">
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <p className="font-data text-2xl font-semibold text-foreground">{filteredNotes.length}</p>
+                <p className="text-xs uppercase text-muted-foreground">notes</p>
+              </div>
+              <div>
+                <p className="font-data text-2xl font-semibold text-foreground">{totalWords}</p>
+                <p className="text-xs uppercase text-muted-foreground">words</p>
+              </div>
+            </div>
+            <p className="mt-3 text-sm text-muted-foreground">
+              {lastEditedNote ? `Last edit ${formatDateTime(lastEditedNote.updated_at || lastEditedNote.created_at)}` : 'No edits yet'}
+            </p>
+          </div>
+        )}
+      >
+        Search, journals, notes, tags, and revision history stay in one paper bench.
+      </Masthead>
+
+      <Surface className="flex flex-wrap items-center justify-between gap-3 p-3">
+        <div className="flex flex-wrap gap-2">
+          <Button variant="outline" onClick={openTodayJournal}>
+            <StickyNote className="h-4 w-4" aria-hidden="true" />
+            Today Journal
+          </Button>
+          <a
+            href="/api/notes/export"
+            className="inline-flex h-10 items-center justify-center gap-2 rounded-md border border-border bg-background/90 px-4 py-2 text-sm font-medium text-foreground shadow-sm transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+          >
+            Export
+          </a>
+        </div>
+        <Button onClick={openNewDialog}>
+          <Plus className="h-4 w-4" aria-hidden="true" />
+          New Note
+        </Button>
+      </Surface>
 
       <Surface className="p-3">
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
@@ -547,35 +577,62 @@ export default function Notes() {
       ) : null}
 
       {filteredNotes.length ? (
-        <div className="space-y-5">
-          {pinnedNotes.length > 0 ? (
-            <div className="space-y-3">
-              <p className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
-                <Pin className="h-3 w-3" aria-hidden="true" />
-                Pinned
-              </p>
-              <div className="space-y-2">
-                {pinnedNotes.map(renderNoteCard)}
+        <div className="grid gap-5 lg:grid-cols-[minmax(18rem,0.82fr)_minmax(0,1.18fr)]" data-testid="notes-two-pane">
+          <Surface className="space-y-5 p-3" aria-label="Note list pane">
+            {pinnedNotes.length > 0 ? (
+              <div className="space-y-3">
+                <p className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+                  <Pin className="h-3 w-3" aria-hidden="true" />
+                  Pinned
+                </p>
+                <div className="space-y-2">
+                  {pinnedNotes.map(renderNoteCard)}
+                </div>
               </div>
-            </div>
-          ) : null}
+            ) : null}
 
-          <div className="space-y-2">
-            {unpinnedNotes.map(renderNoteCard)}
-          </div>
+            <div className="space-y-2">
+              {unpinnedNotes.map(renderNoteCard)}
+            </div>
+          </Surface>
+
+          <Surface className="min-h-[28rem] p-5" aria-label="Note editor pane">
+            {selectedNote ? (
+              <div className="flex h-full flex-col">
+                <div className="flex flex-col gap-3 border-b border-border pb-4 md:flex-row md:items-start md:justify-between">
+                  <div className="min-w-0">
+                    <p className="font-data text-xs uppercase text-muted-foreground">{selectedNote.kind === 'journal' ? 'Journal' : 'Note'} preview</p>
+                    <h2 className="mt-2 font-display text-2xl font-semibold text-foreground">{selectedNote.title}</h2>
+                    <p className="mt-1 text-sm text-muted-foreground">
+                      {formatDateTime(selectedNote.updated_at || selectedNote.created_at)} · {wordCount(sanitizeRichHtml(selectedNote.content))} words
+                    </p>
+                  </div>
+                  <Button type="button" variant="outline" onClick={() => handleEdit(selectedNote)}>
+                    <Edit className="h-4 w-4" aria-hidden="true" />
+                    Edit
+                  </Button>
+                </div>
+                <article
+                  className="prose prose-sm mt-5 max-w-none flex-1 text-foreground prose-p:text-muted-foreground dark:prose-invert"
+                  dangerouslySetInnerHTML={{ __html: sanitizeRichHtml(selectedNote.content) || '<p>No content yet.</p>' }}
+                />
+              </div>
+            ) : null}
+          </Surface>
         </div>
       ) : (
-        <EmptyState
-          icon={StickyNote}
-          title={emptyTitle}
-          description={emptyDescription}
-          action={!searchQuery ? (
+        <Surface className="space-y-4 p-5">
+          <div>
+            <h2 className="text-sm font-semibold text-foreground">{emptyTitle}</h2>
+            <p className="mt-1 text-sm text-muted-foreground">{emptyDescription}</p>
+          </div>
+          {!searchQuery ? (
             <Button onClick={openNewDialog}>
               <Plus className="h-4 w-4" aria-hidden="true" />
               Create Note
             </Button>
           ) : null}
-        />
+        </Surface>
       )}
 
       {/* Create/Edit Dialog */}

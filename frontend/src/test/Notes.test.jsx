@@ -74,8 +74,8 @@ describe('Notes', () => {
   it('renders notes from the page list fixture', async () => {
     renderNotes()
 
-    expect(await screen.findByText('Daily Journal')).toBeInTheDocument()
-    expect(screen.getByText('Indexed Note')).toBeInTheDocument()
+    expect(await screen.findAllByText('Daily Journal')).not.toHaveLength(0)
+    expect(screen.getAllByText('Indexed Note')).not.toHaveLength(0)
   })
 
   it('filters the rendered result set by note kind', async () => {
@@ -85,14 +85,14 @@ describe('Notes', () => {
 
     fireEvent.click(screen.getByRole('tab', { name: /Journals/i }))
 
-    expect(screen.getByText('Daily Journal')).toBeInTheDocument()
+    expect(screen.getAllByText('Daily Journal')).not.toHaveLength(0)
     expect(screen.queryByText('Indexed Note')).not.toBeInTheDocument()
   })
 
   it('uses the backend notes search endpoint when a query is entered', async () => {
     renderNotes()
 
-    expect(await screen.findByText('Daily Journal')).toBeInTheDocument()
+    expect(await screen.findAllByText('Daily Journal')).not.toHaveLength(0)
 
     fireEvent.change(screen.getByPlaceholderText(/search notes/i), {
       target: { value: 'needle' },
@@ -107,6 +107,14 @@ describe('Notes', () => {
     )
 
     await waitFor(() => expect(screen.queryByText('Daily Journal')).not.toBeInTheDocument())
-    expect(screen.getByText('Indexed Note')).toBeInTheDocument()
+    expect(screen.getAllByText('Indexed Note')).not.toHaveLength(0)
+  })
+
+  it('renders list and editor panes at desktop structure', async () => {
+    renderNotes()
+
+    expect(await screen.findByLabelText('Note list pane')).toBeInTheDocument()
+    expect(screen.getByLabelText('Note editor pane')).toBeInTheDocument()
+    expect(screen.getByTestId('notes-two-pane')).toHaveClass('lg:grid-cols-[minmax(18rem,0.82fr)_minmax(0,1.18fr)]')
   })
 })

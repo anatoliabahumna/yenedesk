@@ -766,15 +766,21 @@ describe('dashboard configuration', () => {
 
     db.prepare("INSERT INTO finance_transactions (category_id, amount, date, note) VALUES (?, ?, ?, ?)")
       .run(expenseCategory.lastInsertRowid, 12.5, '2025-01-03', 'Lunch');
+    db.prepare("INSERT INTO finance_transactions (category_id, amount, date, note) VALUES (?, ?, ?, ?)")
+      .run(expenseCategory.lastInsertRowid, 10, '2024-12-31', 'Previous week lunch');
     db.prepare("INSERT INTO finance_transactions (category_id, amount, date, note, deleted_at) VALUES (?, ?, ?, ?, datetime('now'))")
       .run(expenseCategory.lastInsertRowid, 99, '2025-01-03', 'Deleted lunch');
     db.prepare("INSERT INTO finance_transactions (category_id, amount, date, note) VALUES (?, ?, ?, ?)")
       .run(incomeCategory.lastInsertRowid, 50, '2025-01-04', 'Bonus');
+    db.prepare("INSERT INTO finance_budgets (category_id, month, amount) VALUES (?, ?, ?)")
+      .run(expenseCategory.lastInsertRowid, '2025-01', 100);
 
     db.prepare("INSERT INTO fitness_workouts (date, type, duration_minutes) VALUES (?, ?, ?)")
       .run('2025-01-05', 'Run', 30);
     db.prepare("INSERT INTO fitness_workouts (date, type, duration_minutes) VALUES (?, ?, ?)")
       .run('2025-01-05', 'Gym', 45);
+    db.prepare("INSERT INTO fitness_workouts (date, type, duration_minutes) VALUES (?, ?, ?)")
+      .run('2024-12-31', 'Walk', 20);
 
     db.prepare("INSERT INTO meal_plans (date, type, note) VALUES (?, ?, ?)")
       .run('2025-01-06', 'lunch', 'Soup');
@@ -785,10 +791,29 @@ describe('dashboard configuration', () => {
       .run('Done task', 1, '2025-01-07T10:00:00.000Z', '2025-01-07T08:00:00.000Z');
     db.prepare("INSERT INTO tasks (content, is_completed, created_at) VALUES (?, ?, ?)")
       .run('Created task', 0, '2025-01-07T09:00:00.000Z');
+    db.prepare("INSERT INTO tasks (content, is_completed, due_date, created_at) VALUES (?, ?, ?, ?)")
+      .run('Due today', 0, '2025-01-08', '2025-01-07T11:00:00.000Z');
+    db.prepare("INSERT INTO tasks (content, is_completed, due_date, created_at) VALUES (?, ?, ?, ?)")
+      .run('Overdue task', 0, '2025-01-02', '2025-01-02T09:00:00.000Z');
+
+    db.prepare(`
+      INSERT INTO message_ingestions (
+        provider,
+        provider_user_id,
+        provider_chat_id,
+        provider_message_id,
+        raw_text,
+        draft_actions_json,
+        status,
+        created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    `).run('telegram', 'u1', 'c1', 'm1', 'Buy milk', '[]', 'pending', '2025-01-05T09:00:00.000Z');
 
     const response = await withMockedNow('2025-01-08T12:00:00.000Z', () => request.get('/api/dashboard/summary'));
 
     assert.equal(response.status, 200);
+    assert.equal(Array.isArray(response.body.focusTasks), true);
+    assert.equal(Array.isArray(response.body.openInbox), true);
     assert.equal(response.body.dailySpend.length, 7);
     assert.equal(response.body.dailyWorkouts.length, 7);
     assert.equal(response.body.dailyMealCount.length, 7);
@@ -799,8 +824,29 @@ describe('dashboard configuration', () => {
     assert.deepEqual(response.body.dailySpend[2], { date: '2025-01-04', expense: 0, income: 50 });
     assert.deepEqual(response.body.dailyWorkouts[3], { date: '2025-01-05', count: 2, minutes: 75 });
     assert.deepEqual(response.body.dailyMealCount[4], { date: '2025-01-06', count: 2 });
-    assert.deepEqual(response.body.dailyTaskCounts[5], { date: '2025-01-07', completed: 1, created: 2 });
+    assert.deepEqual(response.body.dailyTaskCounts[5], { date: '2025-01-07', completed: 1, created: 3 });
     assert.equal(response.body.weekly.spend.expense, 12.5);
+    assert.equal(response.body.insights.inbox.count, 1);
+    assert.equal(response.body.insights.inbox.oldestAgeDays, 3);
+    assert.deepEqual(response.body.insights.inbox.sourceBreakdown, { telegram: 1 });
+    assert.equal(response.body.insights.tasks.dueToday, 1);
+    assert.equal(response.body.insights.tasks.overdue, 1);
+    assert.equal(response.body.insights.tasks.backlog, 3);
+    assert.equal(response.body.insights.tasks.completed7d, 1);
+    assert.equal(response.body.insights.tasks.created7d, 4);
+    assert.equal(response.body.insights.finance.spend7d, 12.5);
+    assert.equal(response.body.insights.finance.spend7dDeltaPct, 25);
+    assert.equal(response.body.insights.finance.monthSpend, 12.5);
+    assert.equal(response.body.insights.finance.burnPct, 12.5);
+    assert.equal(response.body.insights.finance.safePerDay, 3.65);
+    assert.equal(response.body.insights.fitness.minutes7d, 75);
+    assert.equal(response.body.insights.fitness.minutesDeltaPct, 275);
+    assert.equal(response.body.insights.meals.planned7d, 2);
+    assert.equal(response.body.insights.meals.missingDays.length, 6);
+    assert.equal(response.body.moduleArtifacts.finance.month, '2025-01');
+    assert.equal(response.body.moduleArtifacts.finance.budgetCap, 100);
+    assert.equal(Array.isArray(response.body.recentActivity), true);
+    assert.equal(response.body.recentActivity.some((activity) => activity.module === 'inbox'), true);
   });
 
   it('persists AI ask messages by device id', async () => {

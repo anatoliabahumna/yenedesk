@@ -1,11 +1,11 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { BookOpen, Calendar } from 'lucide-react'
+import { Masthead } from '@/components/app/Masthead'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Surface } from '@/components/ui/surface'
 import { useToast } from '@/components/ui/use-toast'
-import { PageHeader } from '@/components/app/PageHeader'
 import { SegmentedControl } from '@/components/app/SegmentedControl'
 import { DeleteConfirmDialog } from '@/components/app/DeleteConfirmDialog'
 import { RecipeDialog } from './components/RecipeDialog'
@@ -14,11 +14,47 @@ import { RecipeList } from './components/RecipeList'
 import { MealPlanList } from './components/MealPlanList'
 import { useMealsData } from '@/hooks/useMealsData'
 import { getLocalDateString } from '@/lib/dates'
+import { formatShortDate } from '@/lib/formatters'
 
 const VIEWS = [
   { id: 'plans', label: 'Meal Plans', icon: Calendar },
   { id: 'recipes', label: 'Recipes', icon: BookOpen },
 ]
+
+const WEEK_LABELS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
+
+function buildMealWeek(mealPlans) {
+  const today = new Date()
+  const monday = new Date(today)
+  monday.setDate(today.getDate() - ((today.getDay() + 6) % 7))
+
+  return Array.from({ length: 7 }).map((_, index) => {
+    const date = new Date(monday)
+    date.setDate(monday.getDate() + index)
+    const key = date.toISOString().slice(0, 10)
+    const plans = mealPlans.filter((plan) => plan.date === key)
+    return { key, label: WEEK_LABELS[index], plans }
+  })
+}
+
+function MealWeekStrip({ days, onSelectDate }) {
+  return (
+    <div className="grid grid-cols-7 gap-1.5" aria-label="Meal week strip">
+      {days.map((day) => (
+        <button
+          key={day.key}
+          type="button"
+          className="flex min-h-14 flex-col items-center justify-center rounded-md border border-border bg-surface px-1 text-center transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          onClick={() => onSelectDate(day.key)}
+          aria-label={`${day.label} ${formatShortDate(day.key)} meal slot`}
+        >
+          <span className="text-[11px] font-medium text-foreground">{day.label}</span>
+          <span className="mt-0.5 font-data text-[10px] uppercase text-muted-foreground">{day.plans.length ? `${day.plans.length} plan` : 'empty'}</span>
+        </button>
+      ))}
+    </div>
+  )
+}
 
 export default function Meals({ embedded = false } = {}) {
   const { toast } = useToast()
@@ -47,6 +83,8 @@ export default function Meals({ embedded = false } = {}) {
   const [itemToDelete, setItemToDelete] = useState(null)
   const [deleteType, setDeleteType] = useState(null)
   const [formErrors, setFormErrors] = useState({})
+  const weekDays = useMemo(() => buildMealWeek(mealPlans), [mealPlans])
+  const plannedThisWeek = weekDays.filter((day) => day.plans.length > 0).length
 
   useEffect(() => {
     const recipeChanges =
@@ -175,6 +213,16 @@ export default function Meals({ embedded = false } = {}) {
     setIsPlanDialogOpen(true)
   }
 
+  const openNewPlanForDate = (date) => {
+    setCurrentPlan(null)
+    const nextForm = { ...initialPlanForm, date }
+    setPlanForm(nextForm)
+    originalPlanForm.current = nextForm
+    setFormErrors({})
+    setHasUnsavedChanges(false)
+    setIsPlanDialogOpen(true)
+  }
+
   const openEditPlan = (plan) => {
     const nextForm = { date: plan.date, type: plan.type || 'dinner', recipe_id: plan.recipe_id || '', note: plan.note || '' }
     setCurrentPlan(plan)
@@ -248,14 +296,27 @@ export default function Meals({ embedded = false } = {}) {
   return (
     <div className="space-y-6">
       {embedded ? null : (
-        <PageHeader
+        <Masthead
+          module="meals"
+          kicker="Kitchen"
           title="Meals"
-          description="Plan meals and maintain a reusable recipe library."
-          actions={<SegmentedControl items={VIEWS} value={view} onChange={setView} />}
-        />
+          artifact={(
+            <div className="w-full min-w-64 space-y-3 rounded-md border border-border bg-surface-muted/70 p-3 md:w-80">
+              <div className="flex items-center justify-between gap-3 text-xs text-muted-foreground">
+                <span className="font-data uppercase">{plannedThisWeek} / 7 planned</span>
+                <span>{recipes.length} recipe{recipes.length === 1 ? '' : 's'}</span>
+              </div>
+              <MealWeekStrip days={weekDays} onSelectDate={openNewPlanForDate} />
+            </div>
+          )}
+        >
+          Plan the week and keep repeatable recipes close to the daily schedule.
+        </Masthead>
       )}
 
-      {embedded ? <SegmentedControl items={VIEWS} value={view} onChange={setView} /> : null}
+      <Surface className="p-3">
+        <SegmentedControl items={VIEWS} value={view} onChange={setView} />
+      </Surface>
 
       {view === 'plans' ? (
         <MealPlanList

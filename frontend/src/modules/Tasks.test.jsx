@@ -93,4 +93,47 @@ describe('Tasks', () => {
     expect(reorderCall[0]).toBe('/api/tasks/order')
     expect(JSON.parse(reorderCall[1].body)).toEqual({ view: 'today', ids: [2, 1] })
   })
+
+  it('supports row selection and keyboard actions', async () => {
+    const fetchMock = vi.fn((url, options = {}) => {
+      if (String(url).startsWith('/api/tasks?')) return mockJsonResponse(todayTasks)
+      if (url === '/api/tasks/2/complete') return mockJsonResponse({ ...todayTasks[1], is_completed: 1 })
+      if (url === '/api/tasks/1') {
+        if (options.method === 'PATCH') return mockJsonResponse({ ...todayTasks[0], content: 'First task edited' })
+        if (options.method === 'DELETE') return mockJsonResponse({})
+      }
+      return mockJsonResponse({ ok: true })
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    renderTasks()
+
+    const rows = await screen.findAllByRole('listitem')
+    expect(rows[0]).toHaveAttribute('aria-selected', 'true')
+
+    fireEvent.keyDown(window, { key: 'j' })
+    await waitFor(() => expect(screen.getAllByRole('listitem')[1]).toHaveAttribute('aria-selected', 'true'))
+
+    fireEvent.keyDown(window, { key: 'k' })
+    await waitFor(() => expect(screen.getAllByRole('listitem')[0]).toHaveAttribute('aria-selected', 'true'))
+
+    fireEvent.keyDown(window, { key: 'e' })
+    expect(screen.getByLabelText('Task')).toHaveValue('First task')
+
+    fireEvent.keyDown(window, { key: 'n' })
+    expect(screen.getByLabelText('Task')).toHaveFocus()
+    expect(screen.getByLabelText('Task')).toHaveValue('')
+
+    fireEvent.keyDown(window, { key: 'j' })
+    fireEvent.keyDown(window, { key: 'x' })
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/tasks/2/complete', expect.objectContaining({ method: 'PATCH' })))
+
+    fireEvent.keyDown(window, { key: 'k' })
+    fireEvent.keyDown(window, { key: 'd' })
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/tasks/1', expect.objectContaining({ method: 'DELETE' })))
+
+    screen.getByLabelText('Task').blur()
+    fireEvent.keyDown(window, { key: '/' })
+    await waitFor(() => expect(screen.getByLabelText('Find older tasks')).toHaveFocus())
+  })
 })

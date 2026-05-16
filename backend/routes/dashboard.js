@@ -97,6 +97,100 @@ function rowsByDate(rows) {
   return new Map(rows.map((row) => [row.date, row]));
 }
 
+function daysBetween(startIso, endIso) {
+  if (!startIso || !endIso) return null;
+  const start = new Date(`${String(startIso).slice(0, 10)}T00:00:00.000Z`);
+  const end = new Date(`${String(endIso).slice(0, 10)}T00:00:00.000Z`);
+  if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) return null;
+  return Math.max(0, Math.floor((end - start) / 86400000));
+}
+
+function percentDelta(current, previous) {
+  const currentValue = Number(current) || 0;
+  const previousValue = Number(previous) || 0;
+  if (!previousValue) return currentValue ? null : 0;
+  return Math.round(((currentValue - previousValue) / previousValue) * 1000) / 10;
+}
+
+function sumRows(rows, key) {
+  return rows.reduce((sum, row) => sum + (Number(row?.[key]) || 0), 0);
+}
+
+function buildRecentActivity({ today, focusTasks, recentNotes, openInbox, recentTransactions, recentWorkouts, recentMealPlans }) {
+  const activities = [];
+
+  for (const task of focusTasks.slice(0, 3)) {
+    activities.push({
+      id: `task-${task.id}`,
+      kind: 'task',
+      title: task.content,
+      timestamp: task.updated_at || task.created_at || today,
+      route: '/tasks',
+      module: 'tasks',
+    });
+  }
+
+  for (const note of recentNotes.slice(0, 3)) {
+    activities.push({
+      id: `note-${note.id}`,
+      kind: note.kind || 'note',
+      title: note.title || 'Untitled note',
+      timestamp: note.updated_at || note.created_at || today,
+      route: '/notes',
+      module: 'notes',
+    });
+  }
+
+  for (const item of openInbox.slice(0, 3)) {
+    activities.push({
+      id: `inbox-${item.id}`,
+      kind: 'inbox',
+      title: item.raw_text || 'Pending capture',
+      timestamp: item.created_at || today,
+      route: '/inbox',
+      module: 'inbox',
+    });
+  }
+
+  for (const transaction of recentTransactions) {
+    activities.push({
+      id: `finance-${transaction.id}`,
+      kind: transaction.category_kind || 'finance',
+      title: transaction.note || transaction.category_name || 'Transaction',
+      timestamp: transaction.created_at || transaction.date,
+      route: '/finance',
+      module: 'finance',
+    });
+  }
+
+  for (const workout of recentWorkouts) {
+    activities.push({
+      id: `fitness-${workout.id}`,
+      kind: 'workout',
+      title: workout.type || 'Workout',
+      timestamp: workout.created_at || workout.date,
+      route: '/fitness',
+      module: 'fitness',
+    });
+  }
+
+  for (const plan of recentMealPlans) {
+    activities.push({
+      id: `meal-${plan.id}`,
+      kind: 'meal',
+      title: plan.recipe_title || plan.note || 'Meal plan',
+      timestamp: plan.created_at || plan.date,
+      route: '/meals',
+      module: 'meals',
+    });
+  }
+
+  return activities
+    .filter((activity) => activity.title)
+    .sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime())
+    .slice(0, 12);
+}
+
 async function fetchJson(url) {
   const response = await fetchWithTimeout(url, {
     headers: { Accept: 'application/json' },
@@ -293,6 +387,17 @@ router.get('/summary', asyncRoute(async (_req, res) => {
       AND t.date >= ? AND t.date <= ?
   `).get(weekStart, today);
 
+  const previousWeekStart = addDays(weekStart, -7);
+  const previousWeekEnd = addDays(weekStart, -1);
+  const previousWeeklySpendRow = db.prepare(`
+    SELECT
+      COALESCE(SUM(CASE WHEN c.kind = 'expense' THEN t.amount ELSE 0 END), 0) AS expense_total
+    FROM finance_transactions t
+    JOIN finance_categories c ON c.id = t.category_id
+    WHERE t.deleted_at IS NULL
+      AND t.date >= ? AND t.date <= ?
+  `).get(previousWeekStart, previousWeekEnd);
+
   const dailySpendRows = rowsByDate(db.prepare(`
     SELECT
       t.date AS date,
@@ -390,6 +495,13 @@ router.get('/summary', asyncRoute(async (_req, res) => {
       AND t.date < ?
   `).get(monthStart, nextMonth);
 
+  const budgetCapRow = db.prepare(`
+    SELECT COALESCE(SUM(b.amount), 0) AS budget_cap
+    FROM finance_budgets b
+    JOIN finance_categories c ON c.id = b.category_id
+    WHERE b.month = ? AND c.kind = 'expense'
+  `).get(month);
+
   const budgetWarnings = db.prepare(`
     SELECT
       c.id AS category_id,
@@ -430,12 +542,153 @@ router.get('/summary', asyncRoute(async (_req, res) => {
     WHERE date >= ? AND date <= ?
   `).get(weekStart, today);
 
+  const previousWeeklyWorkoutsRow = db.prepare(`
+    SELECT COALESCE(SUM(duration_minutes), 0) AS minutes_total
+    FROM fitness_workouts
+    WHERE date >= ? AND date <= ?
+  `).get(previousWeekStart, previousWeekEnd);
+
   const mealsLoggedRow = db.prepare(`
     SELECT COUNT(*) AS plan_count
     FROM meal_plans
     WHERE deleted_at IS NULL
       AND date >= ? AND date <= ?
   `).get(weekStart, today);
+
+  const recentTransactions = db.prepare(`
+    SELECT t.*, c.name AS category_name, c.kind AS category_kind
+    FROM finance_transactions t
+    JOIN finance_categories c ON c.id = t.category_id
+    WHERE t.deleted_at IS NULL
+    ORDER BY t.date DESC, t.created_at DESC
+    LIMIT 3
+  `).all();
+
+  const recentWorkouts = db.prepare(`
+    SELECT * FROM fitness_workouts
+    ORDER BY date DESC, created_at DESC
+    LIMIT 3
+  `).all();
+
+  const recentMealPlans = db.prepare(`
+    SELECT p.*, r.title AS recipe_title
+    FROM meal_plans p
+    LEFT JOIN meal_recipes r ON r.id = p.recipe_id
+    WHERE p.deleted_at IS NULL
+    ORDER BY p.date DESC, p.created_at DESC
+    LIMIT 3
+  `).all();
+
+  const taskInsightRow = db.prepare(`
+    SELECT
+      COALESCE(SUM(CASE WHEN is_completed = 0 AND due_date IS NOT NULL AND substr(due_date, 1, 10) = ? THEN 1 ELSE 0 END), 0) AS due_today,
+      COALESCE(SUM(CASE WHEN is_completed = 0 AND due_date IS NOT NULL AND substr(due_date, 1, 10) < ? THEN 1 ELSE 0 END), 0) AS overdue,
+      COALESCE(SUM(CASE WHEN is_completed = 0 THEN 1 ELSE 0 END), 0) AS backlog
+    FROM tasks
+    WHERE deleted_at IS NULL
+  `).get(today, today);
+
+  const sourceBreakdown = openInbox.reduce((breakdown, item) => {
+    const source = item.provider || 'unknown';
+    breakdown[source] = (breakdown[source] || 0) + 1;
+    return breakdown;
+  }, {});
+  const oldestInboxDate = openInbox.reduce((oldest, item) => {
+    const createdAt = item.created_at ? String(item.created_at).slice(0, 10) : null;
+    if (!createdAt) return oldest;
+    return !oldest || createdAt < oldest ? createdAt : oldest;
+  }, null);
+
+  const monthSpend = Number(financeSummaryRow.expense_total) || 0;
+  const budgetCap = Number(budgetCapRow.budget_cap) || 0;
+  const monthLength = new Date(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0).getDate();
+  const dayOfMonth = Math.min(monthLength, Math.max(1, Number(today.slice(8, 10)) || 1));
+  const remainingDays = Math.max(1, monthLength - dayOfMonth + 1);
+  const burnPct = budgetCap > 0 ? Math.round((monthSpend / budgetCap) * 1000) / 10 : null;
+  const pacePct = Math.round((dayOfMonth / monthLength) * 1000) / 10;
+  const safePerDay = budgetCap > 0 ? Math.max(0, Math.round(((budgetCap - monthSpend) / remainingDays) * 100) / 100) : null;
+
+  const insights = {
+    inbox: {
+      count: openInbox.length,
+      oldestAgeDays: oldestInboxDate ? daysBetween(oldestInboxDate, today) : null,
+      sourceBreakdown,
+      label: openInbox.length ? `${openInbox.length} pending` : 'Inbox clear',
+    },
+    tasks: {
+      dueToday: Number(taskInsightRow.due_today) || 0,
+      overdue: Number(taskInsightRow.overdue) || 0,
+      backlog: Number(taskInsightRow.backlog) || 0,
+      completed7d: sumRows(dailyTaskCounts, 'completed'),
+      created7d: sumRows(dailyTaskCounts, 'created'),
+      paceLabel: `${sumRows(dailyTaskCounts, 'completed')} done / ${sumRows(dailyTaskCounts, 'created')} created`,
+    },
+    finance: {
+      spend7d: Number(weeklySpendRow.expense_total) || 0,
+      spend7dDeltaPct: percentDelta(weeklySpendRow.expense_total, previousWeeklySpendRow.expense_total),
+      safePerDay,
+      monthSpend,
+      burnPct,
+      pacePct,
+    },
+    fitness: {
+      minutes7d: Number(weeklyWorkoutsRow.minutes_total) || 0,
+      sessions7d: Number(weeklyWorkoutsRow.workout_count) || 0,
+      minutesDeltaPct: percentDelta(weeklyWorkoutsRow.minutes_total, previousWeeklyWorkoutsRow.minutes_total),
+      goalMinutes: 150,
+      paceLabel: `${Number(weeklyWorkoutsRow.minutes_total) || 0} / 150 min`,
+    },
+    meals: {
+      planned7d: Number(mealsLoggedRow.plan_count) || 0,
+      ratioLabel: `${Number(mealsLoggedRow.plan_count) || 0} / 7 planned`,
+      missingDays: dailyMealCount.filter((day) => Number(day.count) === 0).map((day) => day.date),
+    },
+  };
+
+  const moduleArtifacts = {
+    today: {
+      dateLabel: today,
+      weatherLabel: weatherResult.status === 'fulfilled'
+        ? `${weatherResult.value.temp} ${weatherResult.value.condition}`
+        : DEFAULT_WEATHER.condition,
+    },
+    tasks: {
+      week: dailyTaskCounts,
+      backlog: insights.tasks.backlog,
+    },
+    inbox: {
+      pending: openInbox.length,
+      sourceBreakdown,
+    },
+    finance: {
+      month,
+      spend: monthSpend,
+      budgetCap,
+      burnPct,
+    },
+    fitness: {
+      minutes7d: insights.fitness.minutes7d,
+      sessions7d: insights.fitness.sessions7d,
+    },
+    meals: {
+      planned7d: insights.meals.planned7d,
+      missingDays: insights.meals.missingDays,
+    },
+    review: {
+      weekStart,
+      today,
+    },
+  };
+
+  const recentActivity = buildRecentActivity({
+    today,
+    focusTasks,
+    recentNotes,
+    openInbox,
+    recentTransactions,
+    recentWorkouts,
+    recentMealPlans,
+  });
 
   res.set('Cache-Control', 'no-store');
   res.json({
@@ -478,6 +731,9 @@ router.get('/summary', asyncRoute(async (_req, res) => {
     dailyWorkouts,
     dailyMealCount,
     dailyTaskCounts,
+    insights,
+    recentActivity,
+    moduleArtifacts,
     weekly: {
       spend: {
         expense: Number(weeklySpendRow.expense_total) || 0,

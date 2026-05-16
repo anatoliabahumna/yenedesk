@@ -1,6 +1,8 @@
-import { Suspense, lazy, useEffect, useRef, useState } from 'react'
+import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Upload, Repeat2, WalletCards } from 'lucide-react'
+import { Masthead } from '@/components/app/Masthead'
+import { Meter } from '@/components/data/Meter'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -15,12 +17,11 @@ import { CategoryDialog } from './components/CategoryDialog'
 import { TransactionDialog } from './components/TransactionDialog'
 import { RecurringDrawer } from './components/RecurringDrawer'
 import { DeleteConfirmDialog } from '@/components/app/DeleteConfirmDialog'
-import { PageHeader } from '@/components/app/PageHeader'
 import { SegmentedControl } from '@/components/app/SegmentedControl'
 import { useFinanceData } from '@/hooks/useFinanceData'
 import { apiJsonRequest } from '@/lib/api'
 import { getLocalDateString } from '@/lib/dates'
-import { formatCurrency } from '@/lib/formatters'
+import { formatCurrency, formatMonthYear } from '@/lib/formatters'
 import { queryKeys } from '@/lib/query'
 
 const TABS = [
@@ -159,6 +160,16 @@ export default function Finance({ embedded = false } = {}) {
   })
 
   const recurring = Array.isArray(recurringData) ? recurringData : []
+  const mastheadStats = useMemo(() => {
+    const totals = summary?.totals || {}
+    const spend = Number(totals.expense || 0)
+    const budgetCap = Number(totals.budget_total || 0)
+    const projected = Number(totals.projected_expense || 0)
+    const burnPct = budgetCap ? Math.round((spend / budgetCap) * 100) : 0
+    const pacePct = budgetCap ? Math.min(100, Math.round((projected / budgetCap) * 100)) : null
+
+    return { spend, budgetCap, burnPct, pacePct }
+  }, [summary])
 
   const loadFinanceExtras = async () => {
     try {
@@ -454,16 +465,38 @@ export default function Finance({ embedded = false } = {}) {
   return (
     <div className="space-y-6">
       {embedded ? null : (
-        <PageHeader
+        <Masthead
+          module="finance"
+          kicker="Accounts"
           title="Finance"
-          description="Track income, expenses, and category-level spending."
-          actions={<SegmentedControl items={TABS} value={activeTab} onChange={setActiveTab} />}
-        />
+          artifact={(
+            <div className="w-full min-w-64 space-y-3 rounded-md border border-border bg-surface-muted/70 p-3 md:w-80">
+              <div className="flex items-start justify-between gap-4">
+                <div>
+                  <p className="font-data text-xs uppercase text-muted-foreground">{formatMonthYear(`${month}-01`)}</p>
+                  <p className="mt-1 font-data text-2xl font-semibold text-foreground">{formatCurrency(mastheadStats.spend)}</p>
+                </div>
+                <div className="text-right">
+                  <p className="font-data text-xs uppercase text-muted-foreground">Budget cap</p>
+                  <p className="mt-1 font-data text-sm text-foreground">{mastheadStats.budgetCap ? formatCurrency(mastheadStats.budgetCap) : 'unset'}</p>
+                </div>
+              </div>
+              <Meter
+                label="Burn"
+                value={mastheadStats.budgetCap ? mastheadStats.spend : 0}
+                cap={mastheadStats.budgetCap || 1}
+                pacePercent={mastheadStats.pacePct}
+              />
+            </div>
+          )}
+        >
+          Month spend, categories, recurring rules, imports, and transaction forms stay in the same ledger.
+        </Masthead>
       )}
 
-      {embedded ? (
+      <Surface className="p-3">
         <SegmentedControl items={TABS} value={activeTab} onChange={setActiveTab} />
-      ) : null}
+      </Surface>
 
       <Surface className="grid gap-3 p-4 lg:grid-cols-[12rem_minmax(0,1fr)]">
         <Input type="month" value={month} onChange={(event) => setMonth(event.target.value || currentMonth())} aria-label="Finance month" />
@@ -488,7 +521,7 @@ export default function Finance({ embedded = false } = {}) {
             </Surface>
           ) : null}
           <Suspense fallback={<Surface className="h-80 animate-pulse" />}>
-            <FinanceOverview transactions={transactions} categories={categories} />
+            <FinanceOverview transactions={transactions} categories={categories} summary={summary} />
           </Suspense>
         </div>
       ) : null}

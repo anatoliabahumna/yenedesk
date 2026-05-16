@@ -6,30 +6,59 @@
   :root {
     color-scheme: light;
     --font-sans: "Inter", "Avenir Next", "Segoe UI", sans-serif;
-    --font-display: "Geist", "Inter", "Segoe UI", sans-serif;
+    --font-display: "Fraunces", "Georgia", "Inter", serif;
     --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", monospace;
-    --background: 42 22% 97%;
-    --surface: 0 0% 100%;
-    --surface-muted: 36 14% 94%;
-    --surface-sunken: 36 14% 90%;
-    --foreground: 220 28% 12%;
-    --foreground-muted: 220 12% 38%;
-    --foreground-subtle: 220 10% 56%;
-    --border: 32 14% 86%;
-    --border-strong: 32 14% 74%;
-    --ring: 190 70% 38%;
-    --accent: 190 70% 38%;
-    --accent-foreground: 0 0% 100%;
-    --accent-soft: 190 70% 94%;
+
+    /* Paper surfaces */
+    --background: 38 28% 96%;
+    --surface: 38 45% 99%;
+    --surface-muted: 36 20% 93%;
+    --surface-sunken: 36 18% 89%;
+    --surface-overlay: 38 45% 99%;
+
+    /* Ink */
+    --foreground: 220 34% 11%;
+    --foreground-muted: 220 13% 36%;
+    --foreground-subtle: 220 10% 54%;
+
+    /* Lines */
+    --border: 34 16% 84%;
+    --border-strong: 34 15% 70%;
+
+    /* Dual accents */
+    --sun: 36 92% 50%;
+    --sun-strong: 30 95% 42%;
+    --sun-soft: 38 92% 92%;
+    --sun-foreground: 36 100% 98%;
+    --sky: 190 70% 38%;
+    --sky-strong: 190 78% 32%;
+    --sky-soft: 190 70% 93%;
+    --sky-foreground: 0 0% 100%;
+
+    /* Module accents */
+    --m-today: var(--sun);
+    --m-tasks: 220 34% 14%;
+    --m-inbox: 28 78% 48%;
+    --m-notes: 18 32% 36%;
+    --m-finance: 155 40% 30%;
+    --m-fitness: 14 72% 48%;
+    --m-meals: 86 32% 34%;
+    --m-review: 270 32% 40%;
+    --m-settings: 220 8% 42%;
+
+    --ring: var(--sky);
+    --accent: var(--sky-soft);
+    --accent-foreground: var(--foreground);
+    --accent-soft: var(--sky-soft);
     --success: 150 55% 35%;
-    --warning: 36 90% 45%;
+    --warning: var(--sun);
     --danger: 0 65% 48%;
     --card: var(--surface);
     --card-foreground: var(--foreground);
     --popover: var(--surface);
     --popover-foreground: var(--foreground);
-    --primary: var(--accent);
-    --primary-foreground: var(--accent-foreground);
+    --primary: var(--sun);
+    --primary-foreground: var(--sun-foreground);
     --secondary: var(--surface-muted);
     --secondary-foreground: var(--foreground);
     --muted: var(--surface-muted);
@@ -42,28 +71,67 @@
     --radius-lg: 12px;
     --radius-pill: 9999px;
     --radius: var(--radius-lg);
+    --density-scale: 1;
+    --control-height: 2.5rem;
+    --content-gap: 1rem;
+    --highlight: 36 20% 100%;
     --shadow-card: 0 1px 2px hsl(220 20% 10% / 0.04), inset 0 0 0 1px hsl(var(--border));
-    --shadow-pop: 0 12px 32px -16px hsl(220 30% 10% / 0.18), 0 2px 4px hsl(220 20% 10% / 0.04);
+    --shadow-pop: 0 18px 42px -22px hsl(220 30% 10% / 0.26), 0 2px 6px hsl(220 20% 10% / 0.06);
   }
 
   .dark {
     color-scheme: dark;
-    --background: 222 38% 7%;
-    --surface: 222 30% 10%;
-    --surface-muted: 222 22% 14%;
-    --surface-sunken: 222 18% 18%;
-    --foreground: 42 30% 96%;
-    --foreground-muted: 214 14% 62%;
-    --foreground-subtle: 214 12% 50%;
-    --border: 222 18% 18%;
-    --border-strong: 222 16% 28%;
-    --ring: 175 80% 48%;
-    --accent: 175 80% 48%;
-    --accent-foreground: 222 47% 7%;
-    --accent-soft: 222 26% 16%;
+    --background: 30 8% 7%;
+    --surface: 30 8% 11%;
+    --surface-muted: 30 8% 14%;
+    --surface-sunken: 30 10% 5%;
+    --surface-overlay: 30 8% 16%;
+    --foreground: 36 18% 92%;
+    --foreground-muted: 32 10% 68%;
+    --foreground-subtle: 30 8% 48%;
+    --border: 30 6% 18%;
+    --border-strong: 30 6% 28%;
+    --highlight: 36 20% 100%;
+    --sun: 38 94% 58%;
+    --sun-strong: 36 96% 66%;
+    --sun-soft: 38 60% 16%;
+    --sun-foreground: 30 12% 8%;
+    --sky: 190 70% 56%;
+    --sky-strong: 190 80% 64%;
+    --sky-soft: 190 60% 18%;
+    --sky-foreground: 30 12% 8%;
+    --m-today: var(--sun);
+    --m-tasks: 220 22% 74%;
+    --m-inbox: 30 82% 60%;
+    --m-notes: 18 42% 62%;
+    --m-finance: 156 44% 56%;
+    --m-fitness: 14 84% 62%;
+    --m-meals: 86 38% 58%;
+    --m-review: 270 42% 70%;
+    --m-settings: 30 8% 62%;
+    --ring: var(--sky);
+    --accent: var(--sky-soft);
+    --accent-foreground: var(--foreground);
+    --accent-soft: var(--sky-soft);
+    --primary: var(--sun);
+    --primary-foreground: var(--sun-foreground);
     --success: 150 55% 46%;
-    --warning: 36 90% 55%;
+    --warning: var(--sun);
     --danger: 0 72% 56%;
+    --shadow-card: 0 1px 2px hsl(30 5% 3% / 0.72), inset 0 1px 0 hsl(var(--highlight) / 0.04), inset 0 0 0 1px hsl(var(--border));
+    --shadow-pop: 0 22px 48px -22px hsl(30 6% 2% / 0.76), inset 0 1px 0 hsl(var(--highlight) / 0.06);
+  }
+
+  [data-density='compact'] {
+    --density-scale: 0.88;
+    --control-height: 2.25rem;
+    --content-gap: 0.75rem;
+  }
+
+  [data-density='comfortable'] {
+    --density-scale: 1.08;
+    --control-height: 2.75rem;
+    --content-gap: 1.25rem;
   }
 
   html {
@@ -73,10 +141,18 @@
 
   body {
     min-height: 100vh;
-    background-color: hsl(var(--background));
+    background:
+      radial-gradient(circle at 20% 0%, hsl(var(--sun-soft) / 0.46), transparent 26rem),
+      linear-gradient(180deg, hsl(var(--background)), hsl(var(--surface-muted)));
     color: hsl(var(--foreground));
     font-family: var(--font-sans);
     @apply antialiased;
+  }
+
+  .dark body {
+    background:
+      radial-gradient(circle at 20% 0%, hsl(var(--sun-soft) / 0.18), transparent 26rem),
+      linear-gradient(180deg, hsl(var(--background)), hsl(var(--surface-sunken)));
   }
 
   h1,
@@ -95,7 +171,7 @@
   }
 
   ::selection {
-    background: hsl(var(--accent-soft));
+    background: hsl(var(--sky-soft));
     color: hsl(var(--foreground));
   }
 }
@@ -112,11 +188,19 @@
   }
 
   .border-accent-subtle {
-    border-color: hsl(var(--accent) / 0.2);
+    border-color: hsl(var(--sky) / 0.2);
   }
 
   .accent-left {
-    border-left: 2px solid hsl(var(--accent) / 0.5);
+    border-left: 2px solid hsl(var(--sky) / 0.5);
+  }
+
+  .sun-left {
+    border-left: 2px solid hsl(var(--sun) / 0.6);
+  }
+
+  .command-focus {
+    box-shadow: 0 0 0 2px hsl(var(--sky) / 0.18);
   }
 
   .safe-px {

@@ -211,7 +211,8 @@ describe('Settings', () => {
     )
 
     fireEvent.click(screen.getByRole('button', { name: /Warsaw/i }))
-    await waitFor(() => expect(screen.getByLabelText('City Name')).toHaveValue('Warsaw, Mazovia, Poland'))
+    await waitFor(() => expect(screen.getAllByText('Warsaw, Mazovia, Poland')).not.toHaveLength(0))
+    expect(screen.queryByLabelText('City Name')).not.toBeInTheDocument()
   })
 
   it('renders the weather panel independently', async () => {
@@ -220,7 +221,23 @@ describe('Settings', () => {
     renderSettingsPanel(<WeatherPanel theme="light" />)
 
     expect(await screen.findByLabelText('Find City')).toBeInTheDocument()
-    expect(screen.getByLabelText('City Name')).toHaveValue('Warsaw, PL')
+    expect(screen.getByLabelText('Theme')).toHaveValue('light')
+    expect(screen.getByLabelText('Density')).toHaveValue('cozy')
+    expect(screen.getAllByText('Warsaw, PL')).not.toHaveLength(0)
+    expect(screen.queryByLabelText('City Name')).not.toBeInTheDocument()
+  })
+
+  it('shows Light, Dark, and System theme options with density', async () => {
+    mockSettingsEndpoints()
+
+    renderSettings()
+
+    const themeSelect = await screen.findByLabelText('Theme')
+    expect(themeSelect).toBeInTheDocument()
+    expect(screen.getByRole('option', { name: 'Light' })).toBeInTheDocument()
+    expect(screen.getByRole('option', { name: 'Dark' })).toBeInTheDocument()
+    expect(screen.getByRole('option', { name: 'System' })).toBeInTheDocument()
+    expect(screen.getByLabelText('Density')).toBeInTheDocument()
   })
 
   it('renders the core settings panel independently', async () => {

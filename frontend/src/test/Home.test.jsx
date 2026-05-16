@@ -1,5 +1,5 @@
 import { QueryClientProvider } from '@tanstack/react-query'
-import { screen } from '@testing-library/react'
+import { fireEvent, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import Home from '@/pages/Home'
@@ -40,6 +40,18 @@ describe('Home', () => {
             author: 'Yene Desk',
             source: 'Fallback',
             sourceUrl: '',
+          },
+          insights: {
+            inbox: { count: 0, label: 'Inbox clear', sourceBreakdown: {} },
+            finance: { spend7d: 12.5 },
+            fitness: { sessions7d: 1, minutes7d: 30, goalMinutes: 150, paceLabel: '30 / 150 min' },
+            meals: { planned7d: 2, ratioLabel: '2 / 7 planned' },
+          },
+          recentActivity: [
+            { id: 'task-1', title: 'Deep work block', timestamp: '2026-05-15T08:00:00.000Z', route: '/tasks', module: 'tasks' },
+          ],
+          moduleArtifacts: {
+            today: { dateLabel: '2026-05-15', weatherLabel: '21°C Clear' },
           },
           focusTasks: [
             {
@@ -87,13 +99,33 @@ describe('Home', () => {
         })
       }
 
+      if (url === '/api/tasks/1/toggle') {
+        return mockJsonResponse({ ok: true })
+      }
+
       return mockJsonResponse({ error: 'Unexpected URL' }, { status: 500 })
     })
   })
 
-  it('renders focus tasks from the dashboard summary', async () => {
+  it('renders the Today workshop regions without the daily quote', async () => {
     renderHome()
 
     expect(await screen.findAllByText('Deep work block')).not.toHaveLength(0)
+    expect(screen.getByRole('banner')).toHaveTextContent('Today')
+    expect(screen.getByLabelText('Today signals')).toBeInTheDocument()
+    expect(screen.getByRole('region', { name: 'Inbox' })).toBeInTheDocument()
+    expect(screen.getByRole('region', { name: 'Spend' })).toBeInTheDocument()
+    expect(screen.getByText('Recent activity')).toBeInTheDocument()
+    expect(screen.queryByText('Focus on the next useful step.')).not.toBeInTheDocument()
+  })
+
+  it('completes the Now task and refreshes dashboard data', async () => {
+    const { toast } = renderHome()
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Complete "Deep work block"' }))
+
+    await waitFor(() => {
+      expect(toast.success).toHaveBeenCalledWith('Done.')
+    })
   })
 })

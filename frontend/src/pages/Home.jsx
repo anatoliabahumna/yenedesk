@@ -15,16 +15,20 @@ import { Card } from '@/components/ui/card'
 import { ListRow } from '@/components/ui/list-row'
 import { Skeleton } from '@/components/ui/skeleton'
 import { apiJsonRequest, apiRequest } from '@/lib/api'
-import { StatStrip } from '@/components/app/StatStrip'
+import { Masthead } from '@/components/app/Masthead'
+import { MetricTile } from '@/components/data/MetricTile'
+import { Meter } from '@/components/data/Meter'
+import { Sparkline } from '@/components/data/Sparkline'
 import {
-  formatCurrency,
+  formatCompactCurrency,
+  formatCompactDuration,
+  formatDateKicker,
   formatDateTime,
   formatNumber,
   formatRelativeDate,
 } from '@/lib/formatters'
 import { sanitizeRichHtml } from '@/lib/sanitize'
 import { UniversalCaptureDialog } from './home/QuickActions'
-import { TodayBand } from './home/TodayBand'
 
 // ── Home Page ──────────────────────────────────────────────────
 
@@ -107,7 +111,7 @@ function PriorityCard({ icon, title, count, action, children }) {
 
 function TaskRows({ tasks, onComplete }) {
   if (tasks.length === 0) {
-    return <p className="py-6 text-sm text-muted-foreground">No priority tasks for today.</p>
+    return <p className="py-6 text-sm text-muted-foreground">Now is clear.</p>
   }
 
   return (
@@ -131,6 +135,89 @@ function TaskRows({ tasks, onComplete }) {
         />
       ))}
     </div>
+  )
+}
+
+function NowTile({ task, onComplete, onCapture }) {
+  return (
+    <Card aria-label="Now">
+      <Card.Header className="flex-row items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <span className="flex h-9 w-9 items-center justify-center rounded-md bg-sun-soft text-sun-strong">
+            <Target className="h-4 w-4" aria-hidden="true" />
+          </span>
+          <div>
+            <h2 className="text-sm font-semibold text-foreground">Now</h2>
+            <p className="text-xs text-muted-foreground">Highest priority</p>
+          </div>
+        </div>
+        <Button type="button" variant="ghost" size="sm" onClick={() => onCapture('', 'task')}>
+          Add
+        </Button>
+      </Card.Header>
+      <Card.Body>
+        {task ? (
+          <ListRow
+            className="border-sun/30 bg-sun-soft/40"
+            leading={(
+              <button
+                type="button"
+                onClick={() => onComplete(task.id)}
+                className="flex h-6 w-6 items-center justify-center rounded-full border border-sun text-sun-strong transition-colors hover:bg-sun hover:text-sun-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+                aria-label={`Complete "${task.content}"`}
+              >
+                <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+              </button>
+            )}
+            title={task.content}
+            subtitle={task.type === 'focus' ? 'Focus' : task.type === 'reminder' ? 'Reminder' : 'Task'}
+            meta={task.due_date ? formatRelativeDate(task.due_date) : undefined}
+          />
+        ) : (
+          <div className="rounded-md border border-dashed border-border bg-surface-muted/70 px-4 py-8">
+            <p className="text-sm font-medium text-foreground">No active now item.</p>
+            <p className="mt-1 text-sm text-muted-foreground">Add a task when the day asks for one.</p>
+          </div>
+        )}
+      </Card.Body>
+    </Card>
+  )
+}
+
+function NextList({ tasks, onComplete }) {
+  return (
+    <Card aria-label="Next">
+      <Card.Header>
+        <Card.Title>Next</Card.Title>
+        <Card.Description>Two or three moves after now.</Card.Description>
+      </Card.Header>
+      <Card.Body>
+        <TaskRows tasks={tasks} onComplete={onComplete} />
+      </Card.Body>
+    </Card>
+  )
+}
+
+function RecentActivity({ items }) {
+  return (
+    <Card aria-label="Recent activity">
+      <Card.Header>
+        <Card.Title>Recent activity</Card.Title>
+        <Card.Description>Latest changes across the workshop.</Card.Description>
+      </Card.Header>
+      <Card.Body className="space-y-2">
+        {items.length ? items.slice(0, 5).map((item) => (
+          <ListRow
+            key={item.id}
+            title={item.title}
+            subtitle={item.module}
+            meta={item.timestamp ? formatRelativeDate(item.timestamp) : undefined}
+          />
+        )) : (
+          <p className="py-6 text-sm text-muted-foreground">No recent activity yet.</p>
+        )}
+      </Card.Body>
+    </Card>
   )
 }
 
@@ -184,12 +271,13 @@ export default function Home() {
     error,
     refresh,
   } = useDashboardData()
-  const context = summary.context
   const prioritySections = summary.prioritySections
   const recentNotes = summary.recentNotes
   const dailyNote = summary.dailyNote
   const inbox = summary.inbox
   const signals = summary.signals
+  const insights = summary.insights
+  const moduleArtifacts = summary.moduleArtifacts
 
   const [currentDate] = useState(() => new Date())
   const [captureOpen, setCaptureOpen] = useState(false)
@@ -202,7 +290,7 @@ export default function Home() {
   const handleCompleteTask = async (taskId) => {
     try {
       await apiRequest(`/api/tasks/${taskId}/toggle`, { method: 'PUT' }, 'Failed to update task')
-      toast.success('Task updated')
+      toast.success('Done.')
       await refresh()
     } catch (taskError) {
       toast.error('Task update failed', taskError.message)
@@ -266,32 +354,17 @@ export default function Home() {
     setCaptureOpen(true)
   }
 
-  const statItems = [
-    {
-      label: 'Inbox',
-      value: formatNumber(signals.inboxPending),
-      sub: 'pending review',
-    },
-    {
-      label: 'Spend',
-      value: formatCurrency(signals.spendThisWeek),
-      sub: `${formatNumber(signals.expenseCount)} this week`,
-    },
-    {
-      label: 'Workouts',
-      value: formatNumber(signals.workoutCount),
-      sub: `${formatNumber(signals.workoutMinutes)} min`,
-    },
-    {
-      label: 'Meals',
-      value: formatNumber(signals.plannedMeals),
-      sub: 'planned',
-    },
-  ]
-
-  const weatherLine = context.weather.temp && context.weather.temp !== '—'
-    ? `${context.weather.temp} · ${context.weather.condition}`
-    : 'Weather unavailable'
+  const weatherLine = moduleArtifacts.today?.weatherLabel && moduleArtifacts.today.weatherLabel !== 'Unavailable'
+    ? moduleArtifacts.today.weatherLabel
+    : summary.context.weather.temp && summary.context.weather.temp !== '—'
+      ? `${summary.context.weather.temp} · ${summary.context.weather.condition}`
+      : 'Weather unavailable'
+  const nowTask = prioritySections.now[0] || null
+  const nextTasks = prioritySections.now.slice(1, 4)
+  const spendSeries = signals.dailySpend?.map((point) => point.amount) || []
+  const mealRatio = insights.meals?.ratioLabel || `${formatNumber(signals.plannedMeals)} planned`
+  const dateKicker = formatDateKicker(currentDate)
+  const recentActivity = Array.isArray(summary.recentActivity) ? summary.recentActivity : []
 
   // ── Loading state ────────────────────────
 
@@ -302,36 +375,63 @@ export default function Home() {
   // ── Render ───────────────────────────────
 
   return (
-    <div className="relative min-h-screen bg-background pb-24 text-foreground">
-      <div className="mx-auto flex max-w-7xl flex-col gap-6 px-4 py-8 sm:px-6 lg:px-8">
-        <TodayBand
-          date={currentDate}
-          weatherLine={weatherLine}
-          quoteText={context.quote.text}
-          onRefresh={() => refresh()}
-          onReview={() => navigate('/review')}
-        />
+    <div className="relative pb-24 text-foreground">
+      <div className="flex flex-col gap-5">
+        <Masthead
+          module="today"
+          kicker={dateKicker}
+          title="Today"
+          artifact={(
+            <div className="rounded-md border border-border/70 bg-surface-muted px-3 py-2 text-right">
+              <p className="text-xs text-muted-foreground">Desk weather</p>
+              <p className="font-data text-sm text-foreground">{weatherLine}</p>
+            </div>
+          )}
+        >
+          <span>Paper surface for now, next, and the signals that shape the day.</span>
+        </Masthead>
 
         {error ? (
           <div className="rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
             <div className="mb-1 flex items-center gap-2 font-medium">
               <AlertTriangle className="h-4 w-4" aria-hidden="true" /> Dashboard data issue
             </div>
-            Couldn't load your dashboard. Showing the last good copy.
+            Dashboard data is incomplete. Showing available structure.
           </div>
         ) : null}
 
-        <StatStrip items={statItems} />
+        <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4" aria-label="Today signals">
+          <MetricTile
+            label="Inbox"
+            value={formatNumber(signals.inboxPending)}
+            insight={insights.inbox?.label || 'pending review'}
+            sparkline={<Sparkline values={[0, 0, 1, signals.inboxPending, signals.inboxPending]} />}
+          />
+          <MetricTile
+            label="Spend"
+            value={formatCompactCurrency(signals.spendThisWeek)}
+            insight={`${formatNumber(signals.expenseCount)} this week`}
+            sparkline={<Sparkline values={spendSeries} />}
+          />
+          <MetricTile
+            label="Workouts"
+            value={formatCompactDuration(signals.workoutMinutes)}
+            insight={insights.fitness?.paceLabel || `${formatNumber(signals.workoutCount)} sessions`}
+            meter={<Meter value={signals.workoutMinutes} cap={insights.fitness?.goalMinutes || 150} pacePercent={70} />}
+          />
+          <MetricTile
+            label="Meals"
+            value={formatNumber(signals.plannedMeals)}
+            insight={mealRatio}
+            sparkline={<Sparkline values={signals.mealsByDay?.map((planned) => (planned ? 1 : 0)) || []} />}
+          />
+        </div>
 
-        <div className="grid gap-4 lg:grid-cols-3">
-          <PriorityCard
-            icon={Target}
-            title="Today"
-            count={prioritySections.now.length}
-            action={null}
-          >
-            <TaskRows tasks={prioritySections.now} onComplete={handleCompleteTask} />
-          </PriorityCard>
+        <div className="grid gap-4 xl:grid-cols-[1.2fr_0.9fr_0.9fr]">
+          <div className="space-y-4">
+            <NowTile task={nowTask} onComplete={handleCompleteTask} onCapture={handleOpenCapture} />
+            <NextList tasks={nextTasks} onComplete={handleCompleteTask} />
+          </div>
 
           <PriorityCard
             icon={Inbox}
@@ -359,6 +459,8 @@ export default function Home() {
             <NoteRows notes={recentNotes} dailyNote={dailyNote} onNavigateNotes={() => navigate('/notes')} />
           </PriorityCard>
         </div>
+
+        <RecentActivity items={recentActivity} />
       </div>
 
       <Button

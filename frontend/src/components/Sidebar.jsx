@@ -5,6 +5,11 @@ import { Button } from '@/components/ui/button'
 import { useEffect, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { appRoutes } from '@/lib/routes'
+import { BrandMark } from '@/components/brand/BrandMark'
+
+function getModuleAccent(module) {
+  return `hsl(var(--m-${module || 'today'}))`
+}
 
 export function Sidebar({ isOpen, setIsOpen, isMobile }) {
   const location = useLocation()
@@ -25,17 +30,18 @@ export function Sidebar({ isOpen, setIsOpen, isMobile }) {
     <div className="flex h-full flex-col">
       <div
         className={cn(
-          'flex min-h-14 items-center px-4',
+          'flex min-h-14 items-center gap-3 px-4',
           isMobile && 'border-b border-border/70',
           collapsed && !isMobile ? 'justify-center' : 'justify-between',
         )}
       >
         {!collapsed || isMobile ? (
-          <div className="space-y-0.5">
-            <span className="block font-display text-lg font-semibold text-foreground">Yene Desk</span>
+          <div className="flex min-w-0 items-center gap-2.5">
+            <BrandMark size="sm" title="YeneDesk" />
+            <span className="block truncate font-display text-lg font-semibold text-foreground">YeneDesk</span>
           </div>
         ) : (
-          <span className="text-sm font-semibold text-foreground">YD</span>
+          <BrandMark size="sm" title="YeneDesk" />
         )}
         {!isMobile ? (
           <Button
@@ -54,6 +60,7 @@ export function Sidebar({ isOpen, setIsOpen, isMobile }) {
         {appRoutes.map((item) => {
           const Icon = item.icon
           const isActive = location.pathname === item.path
+          const moduleAccent = getModuleAccent(item.module)
 
           return (
             <div key={item.path}>
@@ -64,16 +71,25 @@ export function Sidebar({ isOpen, setIsOpen, isMobile }) {
                 onClick={() => {
                   if (isMobile) setIsOpen(false)
                 }}
+                style={{
+                  '--module-accent': moduleAccent,
+                  ...(isActive
+                    ? {
+                        backgroundColor: 'color-mix(in srgb, var(--module-accent) 12%, transparent)',
+                        borderColor: 'color-mix(in srgb, var(--module-accent) 28%, transparent)',
+                      }
+                    : {}),
+                }}
                 className={cn(
-                  'group relative flex items-center gap-3 overflow-hidden rounded-md px-3 py-2 text-sm font-medium transition-[background-color,color,box-shadow]',
-                  isActive ? 'bg-primary/10 text-foreground [box-shadow:var(--shadow-card)]' : 'text-muted-foreground hover:bg-accent/70 hover:text-foreground',
+                  'group relative flex items-center gap-3 overflow-hidden rounded-md border border-transparent px-3 py-2 text-sm font-medium transition-[background-color,border-color,color,box-shadow]',
+                  isActive ? 'text-foreground [box-shadow:var(--shadow-card)]' : 'text-muted-foreground hover:bg-accent/70 hover:text-foreground',
                   collapsed && !isMobile ? 'justify-center px-2' : '',
                 )}
               >
                 <Icon
                   className={cn(
                     'h-[18px] w-[18px] shrink-0',
-                    isActive ? 'text-primary' : 'text-muted-foreground group-hover:text-foreground',
+                    isActive ? 'text-[var(--module-accent)]' : 'text-muted-foreground group-hover:text-foreground',
                   )}
                   aria-hidden="true"
                 />
@@ -83,7 +99,7 @@ export function Sidebar({ isOpen, setIsOpen, isMobile }) {
                 {isActive ? (
                   <MotionDiv
                     layoutId="activeTab"
-                    className="absolute inset-0 rounded-md border border-primary/20 bg-primary/5"
+                    className="pointer-events-none absolute inset-y-1 left-0 w-0.5 rounded-full bg-[var(--module-accent)]"
                     initial={false}
                     transition={{ type: 'spring', stiffness: 500, damping: 30 }}
                   />
@@ -98,7 +114,7 @@ export function Sidebar({ isOpen, setIsOpen, isMobile }) {
         <div className={cn('flex items-center gap-2.5', collapsed && !isMobile ? '' : '')}>
           {!collapsed || isMobile ? (
             <div className="flex-1 overflow-hidden">
-              <p className="truncate text-xs font-medium text-muted-foreground">Private workspace v1</p>
+              <p className="truncate text-xs font-medium text-muted-foreground">Paper command workshop</p>
             </div>
           ) : null}
         </div>
@@ -123,7 +139,7 @@ export function Sidebar({ isOpen, setIsOpen, isMobile }) {
               animate={{ x: 0 }}
               exit={{ x: '-100%' }}
               transition={{ type: 'spring', damping: 25, stiffness: 200 }}
-              className="fixed inset-y-0 left-0 z-50 w-72 border-r border-border/70 bg-background/95 [box-shadow:var(--shadow-pop)]"
+              className="fixed inset-y-0 left-0 z-50 w-72 border-r border-border/70 bg-surface/95 [box-shadow:var(--shadow-pop)]"
             >
               <SidebarContent />
             </MotionAside>
@@ -136,7 +152,7 @@ export function Sidebar({ isOpen, setIsOpen, isMobile }) {
   return (
     <MotionAside
       animate={{ width: collapsed ? 72 : 260 }}
-      className="sticky top-0 z-30 hidden h-screen border-r border-border/70 bg-background/75 backdrop-blur-xl md:block"
+      className="sticky top-0 z-30 hidden h-screen border-r border-border/70 bg-surface/75 backdrop-blur-xl md:block"
     >
       <SidebarContent />
     </MotionAside>

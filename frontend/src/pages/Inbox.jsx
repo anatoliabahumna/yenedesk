@@ -1,14 +1,16 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Loader2, Pencil, RefreshCcw, XCircle, CheckCircle2 } from 'lucide-react'
-import { PageHeader } from '@/components/app/PageHeader'
+import { Masthead } from '@/components/app/Masthead'
 import { SectionCard } from '@/components/app/SectionCard'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
+import { KbdChip } from '@/components/ui/kbd-chip'
 import { ListRow } from '@/components/ui/list-row'
 import { Select } from '@/components/ui/select'
+import { Surface } from '@/components/ui/surface'
 import { Textarea } from '@/components/ui/textarea'
 import { useToast } from '@/components/ui/use-toast'
 import { useInboxData } from '@/hooks/useInboxData'
@@ -166,39 +168,96 @@ export default function InboxPage() {
   const [selectedId, setSelectedId] = useState(null)
 
   const hasItems = useMemo(() => pending.length > 0 || recent.length > 0, [pending.length, recent.length])
+  const selectedIndex = useMemo(() => {
+    const index = pending.findIndex((ingestion) => String(ingestion.id) === String(selectedId))
+    return index >= 0 ? index : 0
+  }, [pending, selectedId])
   const selectedIngestion = useMemo(
     () => pending.find((ingestion) => String(ingestion.id) === String(selectedId)) || pending[0] || null,
     [pending, selectedId],
   )
+  const sourceBreakdown = useMemo(() => pending.reduce((breakdown, ingestion) => {
+    const provider = ingestion.provider || 'manual'
+    breakdown[provider] = (breakdown[provider] || 0) + 1
+    return breakdown
+  }, {}), [pending])
+  const sourceLabel = Object.entries(sourceBreakdown)
+    .map(([provider, count]) => `${provider} ${count}`)
+    .join(' · ') || 'No sources'
 
   const openEditor = (ingestion) => {
     setEditingIngestion(ingestion)
     setDraftActions(JSON.parse(JSON.stringify(ingestion.draft_actions || [])))
   }
 
-  const handleConfirm = async (ingestionId) => {
+  const selectByIndex = (nextIndex) => {
+    const next = pending[nextIndex]
+    if (next) setSelectedId(next.id)
+  }
+
+  const handleApply = async (ingestionId) => {
     try {
       setBusyId(ingestionId)
       await confirmIngestion(ingestionId)
-      toast.success('Capture confirmed')
+      toast.success('Capture applied')
     } catch (error) {
-      toast.error('Confirm failed', error.message)
+      toast.error('Apply failed', error.message)
     } finally {
       setBusyId(null)
     }
   }
 
-  const handleCancel = async (ingestionId) => {
+  const handleReject = async (ingestionId) => {
     try {
       setBusyId(ingestionId)
       await cancelIngestion(ingestionId)
-      toast.success('Capture cancelled')
+      toast.success('Capture rejected')
     } catch (error) {
-      toast.error('Cancel failed', error.message)
+      toast.error('Reject failed', error.message)
     } finally {
       setBusyId(null)
     }
   }
+
+  useEffect(() => {
+    if (!pending.length) {
+      setSelectedId(null)
+      return
+    }
+    if (!selectedIngestion) setSelectedId(pending[0].id)
+  }, [pending, selectedIngestion])
+
+  useEffect(() => {
+    const handler = (event) => {
+      if (editingIngestion) return
+      if (event.target instanceof HTMLElement && event.target.closest('input, textarea, select, button, [contenteditable="true"]')) return
+      const key = event.key.toLowerCase()
+
+      if (key === 'j') {
+        event.preventDefault()
+        selectByIndex(Math.min(selectedIndex + 1, Math.max(pending.length - 1, 0)))
+      }
+      if (key === 'k') {
+        event.preventDefault()
+        selectByIndex(Math.max(selectedIndex - 1, 0))
+      }
+      if (key === 'a' && selectedIngestion) {
+        event.preventDefault()
+        handleApply(selectedIngestion.id)
+      }
+      if (key === 'r' && selectedIngestion) {
+        event.preventDefault()
+        handleReject(selectedIngestion.id)
+      }
+      if (key === 'e' && selectedIngestion) {
+        event.preventDefault()
+        openEditor(selectedIngestion)
+      }
+    }
+
+    window.addEventListener('keydown', handler)
+    return () => window.removeEventListener('keydown', handler)
+  }, [editingIngestion, pending, selectedIndex, selectedIngestion])
 
   if (isLoading) {
     return (
@@ -210,24 +269,42 @@ export default function InboxPage() {
 
   return (
     <div className="space-y-6">
-      <PageHeader
+      <Masthead
+        module="inbox"
+        kicker="Triage"
         title="Inbox"
-        description="Review captures before they become part of the workspace."
-        actions={
-          <Button variant="outline" onClick={() => fetchInbox()}>
-            <RefreshCcw className="h-4 w-4" aria-hidden="true" />
-            Refresh
-          </Button>
-        }
-      />
+        artifact={(
+          <div className="w-full min-w-56 rounded-md border border-border bg-surface-muted/70 p-3 md:w-72">
+            <p className="font-data text-3xl font-semibold leading-none text-foreground">{pending.length}</p>
+            <p className="mt-1 text-xs uppercase text-muted-foreground">pending</p>
+            <p className="mt-3 text-sm text-muted-foreground">{sourceLabel}</p>
+          </div>
+        )}
+      >
+        Review parsed captures in a dense list/detail bench before they become workspace records.
+      </Masthead>
+
+      <Surface className="flex flex-wrap items-center justify-between gap-3 p-3">
+        <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+          <KbdChip>J</KbdChip><span>next</span>
+          <KbdChip>K</KbdChip><span>previous</span>
+          <KbdChip>A</KbdChip><span>apply</span>
+          <KbdChip>R</KbdChip><span>reject</span>
+          <KbdChip>E</KbdChip><span>edit</span>
+        </div>
+        <Button variant="outline" onClick={() => fetchInbox()}>
+          <RefreshCcw className="h-4 w-4" aria-hidden="true" />
+          Refresh
+        </Button>
+      </Surface>
 
       {!hasItems ? (
         <SectionCard
           title="Inbox"
-          description="No pending or recent captures are available."
+          description="No pending or recent captures."
         >
           <p className="text-sm text-muted-foreground">
-            When Telegram or future capture flows create structured drafts, they will appear here for confirmation.
+            Structured drafts from connected capture flows will land here with Apply, Reject, and Edit controls.
           </p>
         </SectionCard>
       ) : null}
@@ -237,13 +314,14 @@ export default function InboxPage() {
           <Card>
             <Card.Header>
               <Card.Title>Pending</Card.Title>
-              <Card.Description>Captures waiting for a confirm, cancel, or edit decision.</Card.Description>
+              <Card.Description>Captures waiting for an apply, reject, or edit decision.</Card.Description>
             </Card.Header>
             <Card.Body className="space-y-2">
               {pending.map((ingestion) => (
                 <ListRow
                   key={ingestion.id}
                   selected={String(selectedIngestion?.id) === String(ingestion.id)}
+                  aria-selected={String(selectedIngestion?.id) === String(ingestion.id) ? 'true' : undefined}
                   onClick={() => setSelectedId(ingestion.id)}
                   title={ingestion.raw_text || 'Pending capture'}
                   subtitle={`${ingestion.provider} · ${formatDateTime(ingestion.created_at)}`}
@@ -286,15 +364,15 @@ export default function InboxPage() {
                     <Button
                       variant="outline"
                       className="text-destructive hover:text-destructive"
-                      onClick={() => handleCancel(selectedIngestion.id)}
+                      onClick={() => handleReject(selectedIngestion.id)}
                       disabled={busyId === selectedIngestion.id}
                     >
                       <XCircle className="h-4 w-4" aria-hidden="true" />
-                      Cancel
+                      Reject
                     </Button>
-                    <Button onClick={() => handleConfirm(selectedIngestion.id)} disabled={busyId === selectedIngestion.id}>
+                    <Button onClick={() => handleApply(selectedIngestion.id)} disabled={busyId === selectedIngestion.id}>
                       {busyId === selectedIngestion.id ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <CheckCircle2 className="h-4 w-4" aria-hidden="true" />}
-                      Confirm
+                      Apply
                     </Button>
                   </div>
                 </>

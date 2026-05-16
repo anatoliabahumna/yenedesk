@@ -26,6 +26,22 @@ describe('Sidebar', () => {
     expect(screen.getByRole('link', { name: /review/i })).toHaveAttribute('aria-current', 'page')
   })
 
+  it('uses module accent tokens and keeps the brand mark when collapsed', () => {
+    renderWithProviders(
+      <MemoryRouter initialEntries={['/finance']}>
+        <Sidebar isOpen={false} setIsOpen={vi.fn()} isMobile={false} />
+      </MemoryRouter>,
+    )
+
+    const financeLink = screen.getByRole('link', { name: /finance/i })
+    expect(financeLink).toHaveAttribute('aria-current', 'page')
+    expect(financeLink.style.getPropertyValue('--module-accent')).toBe('hsl(var(--m-finance))')
+
+    fireEvent.click(screen.getByRole('button', { name: /collapse navigation/i }))
+
+    expect(screen.getByRole('img', { name: 'YeneDesk' })).toBeInTheDocument()
+  })
+
   it('keeps the mobile drawer open until a navigation link is selected', async () => {
     const setIsOpen = vi.fn()
 

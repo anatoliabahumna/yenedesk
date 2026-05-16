@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
-import { Activity, Dumbbell, Edit, Flame, Loader2, Plus, Timer, Trash2 } from 'lucide-react'
+import { Activity, Edit, Flame, Loader2, Plus, Timer, Trash2 } from 'lucide-react'
 import { DeleteConfirmDialog } from '@/components/app/DeleteConfirmDialog'
+import { Masthead } from '@/components/app/Masthead'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -13,9 +14,7 @@ import { DateGroupHeader, TableShell } from '@/components/ui/table'
 import { Textarea } from '@/components/ui/textarea'
 import { Select } from '@/components/ui/select'
 import { useToast } from '@/components/ui/use-toast'
-import { PageHeader } from '@/components/app/PageHeader'
 import { StatStrip } from '@/components/app/StatStrip'
-import { EmptyState } from '@/components/app/EmptyState'
 import { formatNumber, formatShortDate, formatRelativeDate, formatWeekLabel } from '@/lib/formatters'
 import { getLocalDateString } from '@/lib/dates'
 import { useFitnessData } from '@/hooks/useFitnessData'
@@ -62,6 +61,44 @@ function computeStreak(workouts) {
     }
   }
   return streak
+}
+
+const WEEK_LABELS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
+
+function buildWeekBars(workouts) {
+  const today = new Date()
+  const monday = new Date(today)
+  monday.setDate(today.getDate() - ((today.getDay() + 6) % 7))
+  const bars = Array.from({ length: 7 }).map((_, index) => {
+    const date = new Date(monday)
+    date.setDate(monday.getDate() + index)
+    const key = date.toISOString().slice(0, 10)
+    const minutes = workouts
+      .filter((workout) => workout.date === key)
+      .reduce((sum, workout) => sum + Number(workout.duration_minutes || 0), 0)
+    return { label: WEEK_LABELS[index], minutes }
+  })
+  const maxMinutes = Math.max(...bars.map((bar) => bar.minutes), 45)
+  return bars.map((bar) => ({ ...bar, percent: Math.max(6, Math.round((bar.minutes / maxMinutes) * 100)) }))
+}
+
+function WeeklyBars({ bars }) {
+  return (
+    <div className="grid grid-cols-7 items-end gap-1.5" aria-label="Weekly workout bars">
+      {bars.map((bar) => (
+        <div key={bar.label} className="flex min-h-24 flex-col justify-end gap-1">
+          <div className="flex h-16 items-end rounded-md bg-surface-sunken px-1">
+            <div
+              className="w-full rounded-sm bg-sun"
+              style={{ height: `${bar.percent}%` }}
+              aria-label={`${bar.label} ${bar.minutes} minutes`}
+            />
+          </div>
+          <span className="text-center font-data text-[10px] uppercase text-muted-foreground">{bar.label}</span>
+        </div>
+      ))}
+    </div>
+  )
 }
 
 export default function Fitness({ embedded = false } = {}) {
@@ -113,6 +150,7 @@ export default function Fitness({ embedded = false } = {}) {
 
     return { thisWeekCount: thisWeek.length, totalDuration, lastWorkout, streak }
   }, [workouts])
+  const weekBars = useMemo(() => buildWeekBars(workouts), [workouts])
 
   // Weekly grouping
   const weeklyGroups = useMemo(() => {
@@ -233,16 +271,28 @@ export default function Fitness({ embedded = false } = {}) {
   return (
     <div className="space-y-5">
       {embedded ? null : (
-        <PageHeader
+        <Masthead
+          module="fitness"
+          kicker="Training"
           title="Fitness"
-          description="Log sessions, track consistency, and review progress."
-          actions={
-            <Button onClick={openNewDialog}>
-              <Plus className="h-4 w-4" aria-hidden="true" />
-              Log Activity
-            </Button>
-          }
-        />
+          artifact={(
+            <div className="w-full min-w-64 space-y-3 rounded-md border border-border bg-surface-muted/70 p-3 md:w-80">
+              <div className="flex items-start justify-between gap-4">
+                <div>
+                  <p className="font-data text-2xl font-semibold text-foreground">{formatNumber(stats.totalDuration)}m</p>
+                  <p className="text-xs uppercase text-muted-foreground">this week</p>
+                </div>
+                <div className="text-right">
+                  <p className="font-data text-xs uppercase text-muted-foreground">last</p>
+                  <p className="mt-1 text-sm text-foreground">{stats.lastWorkout ? formatRelativeDate(stats.lastWorkout) : 'none'}</p>
+                </div>
+              </div>
+              <WeeklyBars bars={weekBars} />
+            </div>
+          )}
+        >
+          Log sessions, track consistency, and review the week without leaving the activity ledger.
+        </Masthead>
       )}
 
       {embedded ? (
@@ -294,12 +344,19 @@ export default function Fitness({ embedded = false } = {}) {
                 ))}
         </TableShell>
       ) : (
-        <EmptyState
-          icon={Dumbbell}
-          title="No activities yet"
-          description="Start tracking workouts to see weekly progress and streaks."
-          action={<Button onClick={openNewDialog}><Plus className="h-4 w-4" aria-hidden="true" />Log Activity</Button>}
-        />
+        <Surface className="space-y-5 p-5">
+          <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+            <div>
+              <h2 className="text-sm font-semibold text-foreground">No activities yet</h2>
+              <p className="mt-1 text-sm text-muted-foreground">The weekly frame stays ready with zero-minute days.</p>
+            </div>
+            <Button onClick={openNewDialog}>
+              <Plus className="h-4 w-4" aria-hidden="true" />
+              Log Activity
+            </Button>
+          </div>
+          <WeeklyBars bars={weekBars} />
+        </Surface>
       )}
 
       {/* Create/Edit dialog */}

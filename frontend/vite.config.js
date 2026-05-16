@@ -14,17 +14,17 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['vite.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png'],
+      includeAssets: ['favicon.svg', 'apple-touch-icon.png', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png'],
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,ico,woff2}'],
         navigateFallbackDenylist: [/^\/api\//],
       },
       manifest: {
-        name: 'Yene Desk',
-        short_name: 'Yene Desk',
-        description: 'A calm personal workspace for notes, finance, fitness, meals, and private review.',
-        theme_color: '#171c27',
-        background_color: '#f8f4ec',
+        name: 'YeneDesk',
+        short_name: 'YeneDesk',
+        description: 'A paper and graphite command workshop for personal execution.',
+        theme_color: '#1f1a16',
+        background_color: '#f7f1e8',
         display: 'standalone',
         icons: [
           { src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png' },

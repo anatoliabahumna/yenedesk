@@ -1,8 +1,9 @@
-import { fireEvent, screen } from '@testing-library/react'
+import { fireEvent, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter, useLocation } from 'react-router-dom'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { renderWithProviders } from '@/test/test-utils'
 import { CommandPalette } from './CommandPalette'
+import { mockJsonResponse } from '@/test/http'
 
 beforeAll(() => {
   globalThis.ResizeObserver = class ResizeObserver {
@@ -30,9 +31,88 @@ describe('CommandPalette', () => {
       </MemoryRouter>,
     )
 
-    fireEvent.pointerDown(screen.getByText('Fitness'))
+    fireEvent.pointerDown(screen.getByText('Go Fitness'))
 
     expect(screen.getByTestId('current-path')).toHaveTextContent('/fitness')
+    expect(setOpen).toHaveBeenCalledWith(false)
+  })
+
+  it('shows default command groups and announces result counts', () => {
+    renderWithProviders(
+      <MemoryRouter initialEntries={['/']}>
+        <CommandPalette open setOpen={vi.fn()} />
+      </MemoryRouter>,
+    )
+
+    expect(screen.getByText('Common commands')).toBeInTheDocument()
+    expect(screen.getByText('Navigation')).toBeInTheDocument()
+    expect(screen.getByText('Actions')).toBeInTheDocument()
+    expect(screen.getByText('New task')).toBeInTheDocument()
+    expect(screen.getByText('Go Finance')).toBeInTheDocument()
+    expect(screen.getByText(/command results/i)).toHaveAttribute('aria-live', 'polite')
+  })
+
+  it('opens with command-k', () => {
+    const setOpen = vi.fn()
+
+    renderWithProviders(
+      <MemoryRouter initialEntries={['/']}>
+        <CommandPalette open={false} setOpen={setOpen} />
+      </MemoryRouter>,
+    )
+
+    fireEvent.keyDown(document, { key: 'k', metaKey: true })
+
+    expect(setOpen).toHaveBeenCalled()
+  })
+
+  it('previews typed commands and executes safe commands', async () => {
+    const setOpen = vi.fn()
+    globalThis.fetch = vi.fn((url) => {
+      if (url === '/api/commands/preview') {
+        return mockJsonResponse({
+          intent: 'finance',
+          confidence: 'high',
+          badges: ['Expense', '$45', 'groceries', 'Date: 2026-05-22'],
+          draft: {
+            transaction: {
+              amount: 45,
+              category: 'groceries',
+              date: '2026-05-22',
+            },
+          },
+          needsConfirmation: false,
+        })
+      }
+
+      if (url === '/api/commands/execute') {
+        return mockJsonResponse({
+          result: { route: '/finance', id: 1 },
+        }, { status: 201 })
+      }
+
+      return mockJsonResponse({ error: 'Unexpected URL' }, { status: 500 })
+    })
+
+    renderWithProviders(
+      <MemoryRouter initialEntries={['/']}>
+        <CommandPalette open setOpen={setOpen} />
+        <LocationProbe />
+      </MemoryRouter>,
+    )
+
+    fireEvent.change(screen.getByPlaceholderText('Type a command or page…'), {
+      target: { value: 'spend 45 on groceries Friday' },
+    })
+
+    expect(await screen.findByLabelText('Command preview')).toBeInTheDocument()
+    expect(screen.getByText('$45')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Run' }))
+
+    await waitFor(() => {
+      expect(screen.getByTestId('current-path')).toHaveTextContent('/finance')
+    })
     expect(setOpen).toHaveBeenCalledWith(false)
   })
 

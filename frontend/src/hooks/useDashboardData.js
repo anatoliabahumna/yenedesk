@@ -9,12 +9,6 @@ const EMPTY_CONTEXT = {
     temp: '—',
     condition: 'Unavailable',
   },
-  quote: {
-    text: '',
-    author: '',
-    source: '',
-    sourceUrl: '',
-  },
 }
 
 const EMPTY_WEEKLY = {
@@ -33,6 +27,7 @@ function buildPrioritySections(focusTasks) {
 
 function buildSignals(summary, openLoops) {
   const weekly = summary.weekly || EMPTY_WEEKLY
+  const insights = summary.insights || {}
   const openInbox = Array.isArray(summary.openInbox) ? summary.openInbox : []
   const dailySpend = Array.isArray(summary.dailySpend)
     ? summary.dailySpend.map((point) => ({
@@ -45,29 +40,30 @@ function buildSignals(summary, openLoops) {
     : []
 
   return {
-    inboxPending: Number(openLoops?.unprocessedInbox ?? openInbox.length) || 0,
-    spendThisWeek: Number(weekly.spend?.expense) || 0,
+    inboxPending: Number(insights.inbox?.count ?? openLoops?.unprocessedInbox ?? openInbox.length) || 0,
+    spendThisWeek: Number(insights.finance?.spend7d ?? weekly.spend?.expense) || 0,
     expenseCount: Number(weekly.spend?.transactionCount) || 0,
-    workoutCount: Number(weekly.workouts?.count) || 0,
-    workoutMinutes: Number(weekly.workouts?.minutes) || 0,
-    plannedMeals: Number(weekly.mealsLogged) || 0,
+    workoutCount: Number(insights.fitness?.sessions7d ?? weekly.workouts?.count) || 0,
+    workoutMinutes: Number(insights.fitness?.minutes7d ?? weekly.workouts?.minutes) || 0,
+    plannedMeals: Number(insights.meals?.planned7d ?? weekly.mealsLogged) || 0,
     dailySpend,
     mealsByDay,
     workoutTarget: 5,
   }
 }
 
-function normalizeSummary(summary, openLoops) {
+export function normalizeDashboardSummary(summary, openLoops) {
   const safeSummary = summary || {}
   const recentNotes = Array.isArray(safeSummary.recentNotes) ? safeSummary.recentNotes : []
   const modules = safeSummary.modules || {}
   const notesModule = modules.notes || {}
+  const insights = safeSummary.insights || {}
+  const moduleArtifacts = safeSummary.moduleArtifacts || {}
 
   return {
     ...safeSummary,
     context: {
       weather: safeSummary.weather || EMPTY_CONTEXT.weather,
-      quote: safeSummary.quote || EMPTY_CONTEXT.quote,
     },
     prioritySections: buildPrioritySections(safeSummary.focusTasks),
     recentNotes,
@@ -75,6 +71,24 @@ function normalizeSummary(summary, openLoops) {
     inbox: {
       pending: Array.isArray(safeSummary.openInbox) ? safeSummary.openInbox : [],
       recent: [],
+    },
+    insights: {
+      inbox: insights.inbox || { count: Array.isArray(safeSummary.openInbox) ? safeSummary.openInbox.length : 0, sourceBreakdown: {} },
+      tasks: insights.tasks || {},
+      finance: insights.finance || {},
+      fitness: insights.fitness || {},
+      meals: insights.meals || {},
+    },
+    recentActivity: Array.isArray(safeSummary.recentActivity) ? safeSummary.recentActivity : [],
+    moduleArtifacts: {
+      today: moduleArtifacts.today || { dateLabel: safeSummary.today || '', weatherLabel: safeSummary.weather?.condition || '' },
+      tasks: moduleArtifacts.tasks || {},
+      inbox: moduleArtifacts.inbox || {},
+      notes: moduleArtifacts.notes || {},
+      finance: moduleArtifacts.finance || modules.finance || {},
+      fitness: moduleArtifacts.fitness || {},
+      meals: moduleArtifacts.meals || {},
+      review: moduleArtifacts.review || { weekStart: safeSummary.weekStart || '', today: safeSummary.today || '' },
     },
     signals: buildSignals(safeSummary, openLoops),
   }
@@ -91,7 +105,7 @@ export function useDashboardData() {
   })
 
   const summary = useMemo(
-    () => normalizeSummary(summaryQuery.data, openLoopsQuery.data),
+    () => normalizeDashboardSummary(summaryQuery.data, openLoopsQuery.data),
     [summaryQuery.data, openLoopsQuery.data],
   )
 
