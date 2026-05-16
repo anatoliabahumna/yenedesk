@@ -158,7 +158,7 @@ export function WeatherPanel({
       }
     >
       <div className="space-y-6">
-        <div className="rounded-xl border border-border bg-background px-4 py-4">
+        <div className="border-b border-border/70 pb-5">
           <div className="grid gap-3 sm:grid-cols-[1fr_12rem] sm:items-center">
             <div>
               <h3 className="font-medium text-foreground">Appearance</h3>
@@ -223,13 +223,13 @@ export function WeatherPanel({
               </div>
 
               {cityResults.length ? (
-                <div className="rounded-xl border border-border bg-background">
+                <div className="divide-y divide-border/70 border-y border-border/70">
                   {cityResults.map((city) => (
                     <button
                       key={`${city.id}-${city.latitude}-${city.longitude}`}
                       type="button"
                       onClick={() => selectCity(city)}
-                      className="flex w-full items-center gap-3 px-4 py-3 text-left text-sm transition-colors hover:bg-accent/50 first:rounded-t-xl last:rounded-b-xl"
+                      className="flex w-full items-center gap-3 py-3 text-left text-sm transition-colors hover:bg-accent/50"
                     >
                       <MapPin className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
                       <span className="flex-1">

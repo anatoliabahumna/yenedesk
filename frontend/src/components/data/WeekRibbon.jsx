@@ -3,7 +3,7 @@ import { cn } from '@/lib/utils'
 const DAY_LABELS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
 
 const stateClasses = {
-  done: 'border-sun/45 bg-sun-soft text-foreground',
+  done: 'border-success/45 bg-success/10 text-foreground',
   partial: 'border-sky/45 bg-sky-soft text-foreground',
   missed: 'border-border bg-surface-muted text-muted-foreground',
   empty: 'border-border bg-surface text-muted-foreground',
@@ -34,4 +34,3 @@ export function WeekRibbon({ days = [], todayIndex = 0, className }) {
     </div>
   )
 }
-

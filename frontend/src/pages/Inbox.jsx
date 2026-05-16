@@ -4,7 +4,6 @@ import { Masthead } from '@/components/app/Masthead'
 import { SectionCard } from '@/components/app/SectionCard'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Card } from '@/components/ui/card'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { KbdChip } from '@/components/ui/kbd-chip'
@@ -311,12 +310,12 @@ export default function InboxPage() {
 
       {pending.length ? (
         <div className="grid gap-4 lg:grid-cols-[minmax(0,0.9fr)_minmax(20rem,1.1fr)]">
-          <Card>
-            <Card.Header>
-              <Card.Title>Pending</Card.Title>
-              <Card.Description>Captures waiting for an apply, reject, or edit decision.</Card.Description>
-            </Card.Header>
-            <Card.Body className="space-y-2">
+          <section className="rounded-md border border-border/70 bg-transparent">
+            <div className="border-b border-border/70 px-4 py-3">
+              <h2 className="text-sm font-semibold text-foreground">Pending</h2>
+              <p className="text-xs text-muted-foreground">Captures waiting for an apply, reject, or edit decision.</p>
+            </div>
+            <div className="px-3 py-2">
               {pending.map((ingestion) => (
                 <ListRow
                   key={ingestion.id}
@@ -328,15 +327,15 @@ export default function InboxPage() {
                   meta={`${ingestion.draft_actions?.length || 0} action${ingestion.draft_actions?.length === 1 ? '' : 's'}`}
                 />
               ))}
-            </Card.Body>
-          </Card>
+            </div>
+          </section>
 
-          <Card>
-            <Card.Header>
-              <Card.Title>Capture Detail</Card.Title>
-              <Card.Description>Review the parsed actions before they are applied.</Card.Description>
-            </Card.Header>
-            <Card.Body className="space-y-4">
+          <section className="rounded-md border border-border/70 bg-transparent">
+            <div className="border-b border-border/70 px-4 py-3">
+              <h2 className="text-sm font-semibold text-foreground">Capture Detail</h2>
+              <p className="text-xs text-muted-foreground">Review the parsed actions before they are applied.</p>
+            </div>
+            <div className="space-y-4 px-4 py-4">
               {selectedIngestion ? (
                 <>
                   <div>
@@ -377,18 +376,18 @@ export default function InboxPage() {
                   </div>
                 </>
               ) : null}
-            </Card.Body>
-          </Card>
+            </div>
+          </section>
         </div>
       ) : null}
 
       {recent.length ? (
-        <Card>
+        <section className="rounded-md border border-border/70 bg-transparent">
           <details open>
             <summary className="cursor-pointer border-b border-border/70 p-4 text-sm font-semibold text-foreground md:p-5">
               Recent activity
             </summary>
-            <div className="space-y-2 p-4 md:p-5">
+            <div className="px-3 py-2">
               {recent.map((ingestion) => (
                 <ListRow
                   key={ingestion.id}
@@ -399,7 +398,7 @@ export default function InboxPage() {
               ))}
             </div>
           </details>
-        </Card>
+        </section>
       ) : null}
 
       <Dialog open={Boolean(editingIngestion)} onOpenChange={(open) => !open && setEditingIngestion(null)}>
@@ -413,8 +412,7 @@ export default function InboxPage() {
 
           <div className="space-y-5">
             {draftActions.map((action, index) => (
-              <Card key={`${action.kind}-${index}`}>
-                <Card.Body className="space-y-3">
+              <div key={`${action.kind}-${index}`} className="space-y-3 border-y border-border/70 py-3">
                 <div className="flex items-center justify-between gap-3">
                   <p className="text-sm font-semibold text-foreground">{formatActionSummary(action)}</p>
                   <Badge tone="neutral">{action.kind}</Badge>
@@ -427,8 +425,7 @@ export default function InboxPage() {
                     )))
                   }}
                 />
-                </Card.Body>
-              </Card>
+              </div>
             ))}
           </div>
 

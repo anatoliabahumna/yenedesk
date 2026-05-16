@@ -16,7 +16,7 @@ router.post('/preview', validate(previewCommandSchema), (req, res, next) => {
 router.post('/execute', validate(executeCommandSchema), asyncRoute(async (req, res) => {
   const parsed = parseCommand(req.body.text);
   if (!parsed) throw createHttpError(422, 'Command could not be parsed');
-  if (parsed.needsConfirmation) throw createHttpError(422, 'Command needs confirmation before execution');
+  if (parsed.needsConfirmation && !req.body.confirmed) throw createHttpError(422, 'Command needs confirmation before execution');
 
   const result = executeParsedCommand(parsed);
   if (!result) throw createHttpError(422, 'Command cannot be executed');
@@ -28,4 +28,3 @@ router.post('/execute', validate(executeCommandSchema), asyncRoute(async (req, r
 }));
 
 module.exports = router;
-

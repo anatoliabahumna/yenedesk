@@ -65,6 +65,10 @@ function parseAmount(text) {
   return match ? Number(match[1]) : null;
 }
 
+function stripAmount(text) {
+  return String(text || '').replace(/(?:\$|usd\s*)?\d+(?:\.\d{1,2})?/i, '').replace(/\s+/g, ' ').trim();
+}
+
 function cleanTaskText(text) {
   return String(text)
     .replace(/^(add\s+task|task|todo|remind\s+me\s+to)\s+/i, '')
@@ -81,6 +85,16 @@ function previewResponse({ intent, confidence = 'high', badges = [], draft = {},
     needsConfirmation,
     route,
   };
+}
+
+function inferTransactionCategory(text, fallback = 'General') {
+  const cleaned = String(text || '')
+    .replace(/^(buy|bought|purchase|purchased|pay|paid|get|got|order|ordered)\s+/i, '')
+    .replace(/^(on|for)\s+/i, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  return cleaned || fallback;
 }
 
 function parseCommand(text, options = {}) {
@@ -105,6 +119,7 @@ function parseCommand(text, options = {}) {
       intent: 'setting',
       badges: ['Appearance', theme[1]],
       draft: { setting: { theme: theme[1] } },
+      needsConfirmation: false,
     });
   }
 
@@ -114,6 +129,7 @@ function parseCommand(text, options = {}) {
       intent: 'setting',
       badges: ['Density', density[1]],
       draft: { setting: { density: density[1] } },
+      needsConfirmation: false,
     });
   }
 
@@ -162,7 +178,40 @@ function parseCommand(text, options = {}) {
           note: category,
         },
       },
-      needsConfirmation: false,
+      needsConfirmation: true,
+    });
+  }
+
+  const hasInlineMoney = /(?:\$|usd\s*)\d+(?:\.\d{1,2})?/i.test(raw);
+  const inlineAmount = hasInlineMoney ? parseAmount(raw) : null;
+  if (inlineAmount) {
+    const parsedDate = parseCommandDate(raw, options);
+    const withoutAmount = stripAmount(raw);
+    const withoutDate = stripDatePhrase(withoutAmount, parsedDate.phrase);
+    const taskContent = cleanTaskText(withoutDate);
+    const category = inferTransactionCategory(taskContent);
+
+    if (taskContent.length < 2 || /^[^\w]+$/.test(taskContent)) return null;
+
+    return previewResponse({
+      intent: 'multi',
+      confidence: 'medium',
+      badges: ['Task', 'Expense', `$${inlineAmount}`, category, parsedDate.date ? `Date: ${parsedDate.date}` : 'Date: today'],
+      draft: {
+        task: {
+          content: taskContent,
+          type: 'general',
+          due_date: parsedDate.date,
+        },
+        transaction: {
+          kind: 'expense',
+          amount: inlineAmount,
+          category,
+          date: parsedDate.date,
+          note: taskContent,
+        },
+      },
+      needsConfirmation: true,
     });
   }
 
@@ -223,4 +272,3 @@ function parseCommand(text, options = {}) {
 }
 
 module.exports = { parseCommand, parseCommandDate };
-

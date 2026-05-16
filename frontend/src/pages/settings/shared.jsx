@@ -50,9 +50,9 @@ export function ConfigField({
 
 export function StatusRows({ rows }) {
   return (
-    <dl className="divide-y divide-border rounded-xl border border-border bg-background">
+    <dl className="divide-y divide-border border-y border-border/70">
       {rows.map((row) => (
-        <div key={row.label} className="grid gap-1 px-4 py-3 sm:grid-cols-[11rem_1fr] sm:gap-4">
+        <div key={row.label} className="grid gap-1 py-3 sm:grid-cols-[11rem_1fr] sm:gap-4">
           <dt className="text-sm font-medium text-foreground">{row.label}</dt>
           <dd className="min-w-0 text-sm text-muted-foreground">
             <span className={row.breakAll ? 'break-all' : ''}>{row.value || 'Not set'}</span>
@@ -68,7 +68,7 @@ export function IntegrationSkeleton() {
   return (
     <div className="grid gap-6 lg:grid-cols-2">
       {[...Array(2)].map((_, index) => (
-        <Surface key={index} className="p-6">
+        <Surface key={index} className="p-5">
           <div className="space-y-4">
             <div className="h-5 w-40 animate-pulse rounded bg-muted/60" />
             <div className="h-4 w-full animate-pulse rounded bg-muted/40" />

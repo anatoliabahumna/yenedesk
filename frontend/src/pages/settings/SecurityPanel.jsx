@@ -1,7 +1,7 @@
-import { LockKeyhole, LogOut, Shield } from 'lucide-react'
+import { LogOut } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useAuth } from '@/components/AuthProvider'
-import { StatusChip } from './shared'
+import { StatusChip, StatusRows } from './shared'
 
 export function SecurityPanel() {
   const { logout, session, status } = useAuth()
@@ -19,27 +19,20 @@ export function SecurityPanel() {
       </div>
 
       <div className="space-y-4">
-        <div className="rounded-xl border border-border bg-background px-4 py-4">
-          <div className="flex items-center gap-2 text-sm font-medium text-foreground">
-            <Shield className="h-4 w-4 text-primary" aria-hidden="true" />
-            Session status
-          </div>
-          <p className="mt-2 text-sm text-muted-foreground">
-            {session?.expiresAt
-              ? `This browser session is active until ${new Date(session.expiresAt).toLocaleString()}.`
-              : 'No session expiry is currently available.'}
-          </p>
-        </div>
-
-        <div className="rounded-xl border border-border bg-background px-4 py-4">
-          <div className="flex items-center gap-2 text-sm font-medium text-foreground">
-            <LockKeyhole className="h-4 w-4 text-primary" aria-hidden="true" />
-            Access model
-          </div>
-          <p className="mt-2 text-sm text-muted-foreground">
-            Sign-in is protected by an admin session set in the server environment.
-          </p>
-        </div>
+        <StatusRows
+          rows={[
+            {
+              label: 'Session status',
+              value: session?.expiresAt
+                ? `Active until ${new Date(session.expiresAt).toLocaleString()}`
+                : 'No expiry available',
+            },
+            {
+              label: 'Access model',
+              value: 'Admin session from server credentials',
+            },
+          ]}
+        />
 
         <Button type="button" variant="outline" onClick={logout} className="w-full sm:w-auto">
           <LogOut className="h-4 w-4" aria-hidden="true" />

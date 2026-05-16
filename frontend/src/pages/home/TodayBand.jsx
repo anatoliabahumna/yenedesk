@@ -1,6 +1,6 @@
 import { CalendarDays, RefreshCcw } from 'lucide-react'
-import { Card } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
+import { Surface } from '@/components/ui/surface'
 import { formatLongDate } from '@/lib/formatters'
 
 function getGreeting(date) {
@@ -12,8 +12,7 @@ function getGreeting(date) {
 
 export function TodayBand({ date, weatherLine, quoteText, onRefresh, onReview }) {
   return (
-    <Card aria-label="Today">
-      <Card.Body className="p-6">
+    <Surface aria-label="Today" className="p-5">
         <div className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
           <div>
             <p className="flex items-center gap-2 text-sm font-medium text-muted-foreground">
@@ -38,7 +37,6 @@ export function TodayBand({ date, weatherLine, quoteText, onRefresh, onReview })
             </Button>
           </div>
         </div>
-      </Card.Body>
-    </Card>
+    </Surface>
   )
 }

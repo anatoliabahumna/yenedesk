@@ -66,7 +66,7 @@ describe('CommandPalette', () => {
     expect(setOpen).toHaveBeenCalled()
   })
 
-  it('previews typed commands and executes safe commands', async () => {
+  it('previews typed commands and confirms draft commands', async () => {
     const setOpen = vi.fn()
     globalThis.fetch = vi.fn((url) => {
       if (url === '/api/commands/preview') {
@@ -81,7 +81,7 @@ describe('CommandPalette', () => {
               date: '2026-05-22',
             },
           },
-          needsConfirmation: false,
+          needsConfirmation: true,
         })
       }
 
@@ -106,14 +106,71 @@ describe('CommandPalette', () => {
     })
 
     expect(await screen.findByLabelText('Command preview')).toBeInTheDocument()
+    expect(screen.getByLabelText('Draft actions')).toBeInTheDocument()
     expect(screen.getByText('$45')).toBeInTheDocument()
 
-    fireEvent.click(screen.getByRole('button', { name: 'Run' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm' }))
 
     await waitFor(() => {
       expect(screen.getByTestId('current-path')).toHaveTextContent('/finance')
     })
     expect(setOpen).toHaveBeenCalledWith(false)
+    expect(globalThis.fetch).toHaveBeenCalledWith('/api/commands/execute', expect.objectContaining({
+      body: JSON.stringify({ text: 'spend 45 on groceries Friday', confirmed: true }),
+    }))
+  })
+
+  it('runs appearance commands as local client actions', async () => {
+    const setOpen = vi.fn()
+    globalThis.fetch = vi.fn((url) => {
+      if (url === '/api/commands/preview') {
+        return mockJsonResponse({
+          intent: 'setting',
+          confidence: 'high',
+          badges: ['Appearance', 'dark'],
+          draft: { setting: { theme: 'dark' } },
+          needsConfirmation: false,
+        })
+      }
+
+      if (url === '/api/commands/execute') {
+        return mockJsonResponse({
+          result: { clientAction: { type: 'theme', value: 'dark' } },
+        }, { status: 201 })
+      }
+
+      return mockJsonResponse({ error: 'Unexpected URL' }, { status: 500 })
+    })
+
+    const { themeValue } = renderWithProviders(
+      <MemoryRouter initialEntries={['/']}>
+        <CommandPalette open setOpen={setOpen} />
+      </MemoryRouter>,
+    )
+
+    fireEvent.change(screen.getByPlaceholderText('Type a command or page…'), {
+      target: { value: 'theme dark' },
+    })
+
+    expect(await screen.findByLabelText('Command preview')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Run' }))
+
+    await waitFor(() => {
+      expect(themeValue.setTheme).toHaveBeenCalledWith('dark')
+    })
+    expect(setOpen).toHaveBeenCalledWith(false)
+  })
+
+  it('keeps command rows as a single interactive item', () => {
+    renderWithProviders(
+      <MemoryRouter initialEntries={['/']}>
+        <CommandPalette open setOpen={vi.fn()} />
+      </MemoryRouter>,
+    )
+
+    const goFinance = screen.getByText('Go Finance').closest('[cmdk-item]')
+    expect(goFinance).toBeInTheDocument()
+    expect(goFinance.querySelector('button')).toBeNull()
   })
 
   it('opens keyboard shortcuts with ? while the palette is closed', async () => {

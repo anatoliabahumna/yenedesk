@@ -60,7 +60,7 @@ export function AiPanel() {
         <div className="space-y-4">
           <StatusRows rows={rows} />
 
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-background px-4 py-4">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-y border-border/70 py-4">
             <p className="text-sm text-muted-foreground">
               {config.ai.configured ? 'AI is ready to answer workspace questions and parse captures.' : 'Set the missing value on the server to enable AI parsing.'}
             </p>

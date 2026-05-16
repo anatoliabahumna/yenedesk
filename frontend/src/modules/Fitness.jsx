@@ -79,7 +79,7 @@ function buildWeekBars(workouts) {
     return { label: WEEK_LABELS[index], minutes }
   })
   const maxMinutes = Math.max(...bars.map((bar) => bar.minutes), 45)
-  return bars.map((bar) => ({ ...bar, percent: Math.max(6, Math.round((bar.minutes / maxMinutes) * 100)) }))
+  return bars.map((bar) => ({ ...bar, percent: bar.minutes > 0 ? Math.max(8, Math.round((bar.minutes / maxMinutes) * 100)) : 0 }))
 }
 
 function WeeklyBars({ bars }) {
@@ -89,7 +89,7 @@ function WeeklyBars({ bars }) {
         <div key={bar.label} className="flex min-h-24 flex-col justify-end gap-1">
           <div className="flex h-16 items-end rounded-md bg-surface-sunken px-1">
             <div
-              className="w-full rounded-sm bg-sun"
+              className={`w-full rounded-sm ${bar.minutes > 0 ? 'bg-[hsl(var(--m-fitness))]' : 'bg-border/70'}`}
               style={{ height: `${bar.percent}%` }}
               aria-label={`${bar.label} ${bar.minutes} minutes`}
             />

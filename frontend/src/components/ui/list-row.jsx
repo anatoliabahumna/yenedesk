@@ -10,9 +10,9 @@ const ListRow = React.forwardRef(
         type={onClick ? type ?? "button" : undefined}
         onClick={onClick}
         className={cn(
-          "group flex w-full items-center gap-3 rounded-md border border-border/70 bg-card px-3 py-2.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
-          onClick && "hover:bg-accent-soft",
-          selected && "border-primary/30 bg-accent-soft",
+          "group flex w-full items-center gap-3 border-b border-border/70 border-l-2 border-l-transparent bg-transparent px-3 py-2.5 text-left transition-colors last:border-b-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
+          onClick && "hover:bg-accent-soft/55",
+          selected && "border-l-primary bg-accent-soft/70",
           className,
         )}
         {...props}

@@ -32,7 +32,7 @@ describe('data primitives', () => {
   it('renders metric tile labels, data typography, and insight copy', () => {
     render(<MetricTile label="Spend" value="$42" insight="Under pace" sparkline={<Sparkline values={[1, 2]} />} />)
 
-    expect(screen.getByRole('region', { name: 'Spend' })).toBeInTheDocument()
+    expect(screen.getByLabelText('Spend')).toBeInTheDocument()
     expect(screen.getByText('$42')).toHaveClass('font-data')
     expect(screen.getByText('Under pace')).toBeInTheDocument()
   })
@@ -44,4 +44,3 @@ describe('data primitives', () => {
     expect(container.querySelector('[data-today="true"]')).toHaveTextContent('Wed')
   })
 })
-

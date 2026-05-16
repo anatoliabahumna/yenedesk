@@ -12,14 +12,14 @@ export function SectionCard({
   return (
     <section
       className={cn(
-        'min-w-0 overflow-hidden rounded-lg border border-border/70 bg-card/90 [box-shadow:var(--shadow-card)] backdrop-blur-sm',
+        'min-w-0 overflow-hidden rounded-md border border-border/70 bg-transparent',
         className,
       )}
     >
       {(title || description || action) && (
         <div
           className={cn(
-            'flex flex-col gap-3 border-b border-border/70 px-5 py-4 md:flex-row md:items-start md:justify-between md:px-6',
+            'flex flex-col gap-3 border-b border-border/70 px-4 py-3 md:flex-row md:items-start md:justify-between md:px-5',
             headerClassName,
           )}
         >
@@ -30,7 +30,7 @@ export function SectionCard({
           {action ? <div className="flex items-center gap-2">{action}</div> : null}
         </div>
       )}
-      <div className={cn('min-w-0 px-5 py-5 md:px-6', contentClassName)}>{children}</div>
+      <div className={cn('min-w-0 px-4 py-4 md:px-5', contentClassName)}>{children}</div>
     </section>
   )
 }

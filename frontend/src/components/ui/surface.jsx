@@ -2,15 +2,16 @@ import * as React from "react"
 import { cn } from "@/lib/utils"
 
 const variants = {
-  default: "border-border bg-surface",
-  muted: "border-border bg-surface-muted",
-  sunken: "border-border bg-surface-sunken",
+  default: "border-border/70 bg-transparent",
+  muted: "border-border/70 bg-surface-muted/45",
+  sunken: "border-border/70 bg-surface-sunken/45",
+  raised: "border-border bg-surface-overlay [box-shadow:var(--shadow-pop)]",
 }
 
 const Surface = React.forwardRef(({ as: Comp = "div", className, variant = "default", ...props }, ref) =>
   React.createElement(Comp, {
     ref,
-    className: cn("rounded-lg border [box-shadow:var(--shadow-card)]", variants[variant], className),
+    className: cn("rounded-md border", variants[variant], className),
     ...props,
   }),
 )

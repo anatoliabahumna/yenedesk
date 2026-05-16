@@ -89,9 +89,9 @@ export function BackupPanel() {
             Loading backups...
           </div>
         ) : backups.length ? (
-          <div className="divide-y divide-border rounded-xl border border-border bg-background">
+          <div className="divide-y divide-border/70 border-y border-border/70">
             {backups.map((backup) => (
-              <div key={backup.id} className="flex flex-col gap-3 px-4 py-4 sm:flex-row sm:items-center sm:justify-between">
+              <div key={backup.id} className="flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between">
                 <div>
                   <p className="font-medium text-foreground">{backup.file_name || backup.id}</p>
                   <p className="text-sm text-muted-foreground">
@@ -100,7 +100,7 @@ export function BackupPanel() {
                 </div>
                 <a
                   href={`/api/backup/${backup.id}/download`}
-                  className="inline-flex h-9 items-center justify-center gap-2 rounded-md border border-input bg-background px-3 text-sm font-medium text-foreground shadow-sm transition-colors hover:bg-accent hover:text-accent-foreground"
+                  className="inline-flex h-9 items-center justify-center gap-2 rounded-md border border-input bg-background px-3 text-sm font-medium text-foreground transition-colors hover:bg-accent hover:text-accent-foreground"
                 >
                   <Download className="h-4 w-4" aria-hidden="true" />
                   Download
@@ -109,7 +109,7 @@ export function BackupPanel() {
             ))}
           </div>
         ) : (
-          <div className="rounded-xl border border-border bg-background px-4 py-6 text-sm text-muted-foreground">
+          <div className="border-y border-border/70 py-6 text-sm text-muted-foreground">
             <KeyRound className="mb-3 h-5 w-5 text-primary" aria-hidden="true" />
             No backups yet.
           </div>

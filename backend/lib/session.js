@@ -245,8 +245,10 @@ function setSessionCookie(res, payload = createSessionPayload()) {
 }
 
 function clearSessionCookie(res) {
-  res.clearCookie(SESSION_COOKIE_NAME, getSessionCookieOptions());
-  res.clearCookie(CSRF_COOKIE_NAME, getCsrfCookieOptions());
+  const { maxAge: _sessionMaxAge, ...sessionOptions } = getSessionCookieOptions();
+  const { maxAge: _csrfMaxAge, ...csrfOptions } = getCsrfCookieOptions();
+  res.clearCookie(SESSION_COOKIE_NAME, sessionOptions);
+  res.clearCookie(CSRF_COOKIE_NAME, csrfOptions);
 }
 
 module.exports = {

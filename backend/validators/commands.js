@@ -11,6 +11,7 @@ const previewCommandSchema = z.object({
 const executeCommandSchema = z.object({
   body: z.object({
     text: commandTextSchema,
+    confirmed: z.boolean().optional(),
   }),
 });
 
@@ -18,4 +19,3 @@ module.exports = {
   executeCommandSchema,
   previewCommandSchema,
 };
-

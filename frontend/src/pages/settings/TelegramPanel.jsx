@@ -83,7 +83,7 @@ export function TelegramPanel() {
           <StatusRows rows={rows} />
 
           <div className="grid gap-4 lg:grid-cols-[1fr_0.9fr]">
-            <div className="rounded-xl border border-border bg-background px-4 py-4">
+            <div className="border-y border-border/70 py-4">
               <div className="flex items-center gap-2 text-sm font-medium text-foreground">
                 <Bot className="h-4 w-4 text-primary" aria-hidden="true" />
                 Telegram webhook

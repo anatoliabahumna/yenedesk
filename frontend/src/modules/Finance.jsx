@@ -117,6 +117,9 @@ export default function Finance({ embedded = false } = {}) {
   const [isDeleting, setIsDeleting] = useState(false)
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false)
   const [showUnsavedWarning, setShowUnsavedWarning] = useState(false)
+  const [budgetEditor, setBudgetEditor] = useState(null)
+  const [budgetAmount, setBudgetAmount] = useState('')
+  const [isSavingBudget, setIsSavingBudget] = useState(false)
 
   const [isCategoryDialogOpen, setIsCategoryDialogOpen] = useState(false)
   const [currentCategory, setCurrentCategory] = useState(null)
@@ -284,23 +287,34 @@ export default function Finance({ embedded = false } = {}) {
     }
   }
 
-  const setBudget = async (category, currentAmount) => {
-    const raw = window.prompt(`Budget for ${category.name} in ${month}`, currentAmount || '')
-    if (raw === null) return
-    const amount = Number(raw)
+  const setBudget = (category, currentAmount) => {
+    setBudgetEditor(category)
+    setBudgetAmount(currentAmount ? String(currentAmount) : '')
+  }
+
+  const saveBudget = async (event) => {
+    event.preventDefault()
+    if (!budgetEditor) return
+
+    const amount = Number(budgetAmount)
     if (!Number.isFinite(amount) || amount < 0) {
       toast.error('Invalid budget', 'Use a zero or positive amount.')
       return
     }
+    setIsSavingBudget(true)
     try {
-      await apiJsonRequest(`/api/finance/budgets/${category.id}/${month}`, {
+      await apiJsonRequest(`/api/finance/budgets/${budgetEditor.id}/${month}`, {
         method: 'PUT',
         body: { amount },
       }, 'Failed to save budget')
+      setBudgetEditor(null)
+      setBudgetAmount('')
       await loadFinanceExtras()
       toast.success('Budget saved')
     } catch (error) {
       toast.error('Budget failed', error.message)
+    } finally {
+      setIsSavingBudget(false)
     }
   }
 
@@ -486,6 +500,7 @@ export default function Finance({ embedded = false } = {}) {
                 value={mastheadStats.budgetCap ? mastheadStats.spend : 0}
                 cap={mastheadStats.budgetCap || 1}
                 pacePercent={mastheadStats.pacePct}
+                accent="finance"
               />
             </div>
           )}
@@ -494,23 +509,24 @@ export default function Finance({ embedded = false } = {}) {
         </Masthead>
       )}
 
-      <Surface className="p-3">
-        <SegmentedControl items={TABS} value={activeTab} onChange={setActiveTab} />
-      </Surface>
-
-      <Surface className="grid gap-3 p-4 lg:grid-cols-[12rem_minmax(0,1fr)]">
-        <Input type="month" value={month} onChange={(event) => setMonth(event.target.value || currentMonth())} aria-label="Finance month" />
-        <form onSubmit={handleQuickAdd} className="flex gap-2">
-          <Input
-            value={quickAdd}
-            onChange={(event) => setQuickAdd(event.target.value)}
-            placeholder="Quick add: 20 lunch food"
-          />
-          <Button type="submit" disabled={!quickAdd.trim()}>
-            <WalletCards className="h-4 w-4" aria-hidden="true" />
-            Add
-          </Button>
-        </form>
+      <Surface className="space-y-3 p-3">
+        <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
+          <SegmentedControl items={TABS} value={activeTab} onChange={setActiveTab} />
+          <div className="grid min-w-0 gap-2 sm:grid-cols-[12rem_minmax(16rem,1fr)] xl:w-[36rem]">
+            <Input type="month" value={month} onChange={(event) => setMonth(event.target.value || currentMonth())} aria-label="Finance month" />
+            <form onSubmit={handleQuickAdd} className="flex gap-2">
+              <Input
+                value={quickAdd}
+                onChange={(event) => setQuickAdd(event.target.value)}
+                placeholder="Quick add: 20 lunch food"
+              />
+              <Button type="submit" disabled={!quickAdd.trim()}>
+                <WalletCards className="h-4 w-4" aria-hidden="true" />
+                Add
+              </Button>
+            </form>
+          </div>
+        </div>
       </Surface>
 
       {activeTab === 'overview' ? (
@@ -653,6 +669,34 @@ export default function Finance({ embedded = false } = {}) {
               Discard Changes
             </Button>
           </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={Boolean(budgetEditor)} onOpenChange={(open) => !open && setBudgetEditor(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{budgetEditor ? `Budget: ${budgetEditor.name}` : 'Budget'}</DialogTitle>
+            <DialogDescription>Set the monthly cap for {formatMonthYear(`${month}-01`)}.</DialogDescription>
+          </DialogHeader>
+          <form onSubmit={saveBudget} className="space-y-4">
+            <Input
+              type="number"
+              min="0"
+              step="0.01"
+              value={budgetAmount}
+              onChange={(event) => setBudgetAmount(event.target.value)}
+              aria-label="Budget amount"
+              autoFocus
+            />
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setBudgetEditor(null)}>
+                Cancel
+              </Button>
+              <Button type="submit" disabled={isSavingBudget}>
+                Save Budget
+              </Button>
+            </DialogFooter>
+          </form>
         </DialogContent>
       </Dialog>
 

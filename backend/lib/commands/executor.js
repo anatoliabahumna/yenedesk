@@ -18,13 +18,25 @@ function executeParsedCommand(parsed) {
     return { intent: parsed.intent, route: parsed.route || parsed.draft.navigation?.route || '/', id: null };
   }
 
+  if (parsed.draft.setting) {
+    const setting = parsed.draft.setting;
+    if (setting.theme) {
+      return { intent: 'setting', route: null, id: null, clientAction: { type: 'theme', value: setting.theme } };
+    }
+    if (setting.density) {
+      return { intent: 'setting', route: null, id: null, clientAction: { type: 'density', value: setting.density } };
+    }
+  }
+
+  const results = [];
+
   if (parsed.draft.task) {
     const task = parsed.draft.task;
     const result = db.prepare(`
       INSERT INTO tasks (content, type, due_date, created_at, updated_at)
       VALUES (?, ?, ?, datetime('now'), datetime('now'))
     `).run(task.content, task.type || 'general', task.due_date || null);
-    return { intent: 'task', route: '/tasks', id: result.lastInsertRowid };
+    results.push({ intent: 'task', route: '/tasks', id: result.lastInsertRowid });
   }
 
   if (parsed.draft.note) {
@@ -33,7 +45,7 @@ function executeParsedCommand(parsed) {
       INSERT INTO notes (title, content, content_text, kind, journal_date, created_at, updated_at)
       VALUES (?, ?, ?, ?, ?, datetime('now'), datetime('now'))
     `).run(note.title, note.content || '', note.content || '', note.kind || 'note', note.kind === 'journal' ? today() : null);
-    return { intent: note.kind === 'journal' ? 'journal' : 'note', route: '/notes', id: result.lastInsertRowid };
+    results.push({ intent: note.kind === 'journal' ? 'journal' : 'note', route: '/notes', id: result.lastInsertRowid });
   }
 
   if (parsed.draft.transaction) {
@@ -43,7 +55,7 @@ function executeParsedCommand(parsed) {
       INSERT INTO finance_transactions (category_id, amount, date, note, created_at, updated_at)
       VALUES (?, ?, ?, ?, datetime('now'), datetime('now'))
     `).run(categoryId, transaction.amount, transaction.date || today(), transaction.note || '');
-    return { intent: 'finance', route: '/finance', id: result.lastInsertRowid };
+    results.push({ intent: 'finance', route: '/finance', id: result.lastInsertRowid });
   }
 
   if (parsed.draft.workout) {
@@ -52,7 +64,7 @@ function executeParsedCommand(parsed) {
       INSERT INTO fitness_workouts (date, type, duration_minutes, calories_burned, steps, note)
       VALUES (?, ?, ?, 0, 0, '')
     `).run(workout.date || today(), workout.type || 'General', workout.duration_minutes || 0);
-    return { intent: 'fitness', route: '/fitness', id: result.lastInsertRowid };
+    results.push({ intent: 'fitness', route: '/fitness', id: result.lastInsertRowid });
   }
 
   if (parsed.draft.meal) {
@@ -61,11 +73,17 @@ function executeParsedCommand(parsed) {
       INSERT INTO meal_plans (date, type, recipe_id, note)
       VALUES (?, ?, NULL, ?)
     `).run(meal.date || today(), meal.type || 'dinner', meal.note || '');
-    return { intent: 'meal', route: '/meals', id: result.lastInsertRowid };
+    results.push({ intent: 'meal', route: '/meals', id: result.lastInsertRowid });
   }
 
-  return null;
+  if (!results.length) return null;
+  if (results.length === 1) return results[0];
+  return {
+    intent: parsed.intent,
+    route: results[0].route,
+    id: null,
+    results,
+  };
 }
 
 module.exports = { executeParsedCommand };
-

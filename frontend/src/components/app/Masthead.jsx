@@ -8,12 +8,12 @@ export function Masthead({ module = 'today', kicker, title, children, artifact, 
   return (
     <header
       className={cn(
-        'relative overflow-hidden rounded-lg border border-border/70 bg-card px-5 py-5 [box-shadow:var(--shadow-card)] md:px-6',
+        'relative overflow-hidden border-b border-border/70 bg-transparent px-1 pb-5 pt-1 md:px-0',
         className,
       )}
       style={{ '--module-accent': moduleAccent(module) }}
     >
-      <div className="absolute inset-x-0 top-0 h-0.5 bg-[var(--module-accent)]" aria-hidden="true" />
+      <div className="mb-5 h-px w-20 bg-[var(--module-accent)]" aria-hidden="true" />
       <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
         <div className="min-w-0">
           {kicker ? (
@@ -24,9 +24,8 @@ export function Masthead({ module = 'today', kicker, title, children, artifact, 
           </h1>
           {children ? <div className="mt-3 max-w-3xl text-sm leading-6 text-muted-foreground">{children}</div> : null}
         </div>
-        {artifact ? <div className="shrink-0">{artifact}</div> : null}
+        {artifact ? <div className="shrink-0 border-l border-border/70 pl-4">{artifact}</div> : null}
       </div>
     </header>
   )
 }
-

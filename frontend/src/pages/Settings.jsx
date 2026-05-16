@@ -1,6 +1,7 @@
 import { useState } from 'react'
-import { PageHeader } from '@/components/app/PageHeader'
+import { Masthead } from '@/components/app/Masthead'
 import { SegmentedControl } from '@/components/app/SegmentedControl'
+import { Surface } from '@/components/ui/surface'
 import { useTheme } from '@/components/use-theme'
 import AiPanel from './settings/AiPanel'
 import BackupPanel from './settings/BackupPanel'
@@ -14,14 +15,30 @@ export default function Settings() {
   const [activeSection, setActiveSection] = useState('workspace')
 
   return (
-    <div className="space-y-6">
-      <PageHeader
+    <div className="space-y-5">
+      <Masthead
+        module="settings"
+        kicker="Workspace"
         title="Settings"
-        description="Workspace preferences, capture infrastructure, and security controls."
-        actions={
-          <SegmentedControl items={SETTINGS_SECTIONS} value={activeSection} onChange={setActiveSection} />
-        }
-      />
+        artifact={(
+          <div className="grid min-w-52 gap-2 text-sm">
+            <div className="flex items-center justify-between gap-4">
+              <span className="text-muted-foreground">Theme</span>
+              <span className="font-data capitalize text-foreground">{theme}</span>
+            </div>
+            <div className="flex items-center justify-between gap-4">
+              <span className="text-muted-foreground">Density</span>
+              <span className="font-data capitalize text-foreground">{density}</span>
+            </div>
+          </div>
+        )}
+      >
+        Workspace preferences, capture infrastructure, and security controls.
+      </Masthead>
+
+      <Surface className="p-2">
+        <SegmentedControl items={SETTINGS_SECTIONS} value={activeSection} onChange={setActiveSection} />
+      </Surface>
 
       {activeSection === 'workspace' ? (
         <WorkspacePanel

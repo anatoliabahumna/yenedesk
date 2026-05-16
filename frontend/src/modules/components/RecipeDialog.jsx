@@ -11,7 +11,7 @@ export function RecipeDialog({ isOpen, onOpenChange, currentRecipe, form, setFor
       <DialogContent>
         <DialogHeader>
           <DialogTitle>{currentRecipe ? 'Edit Recipe' : 'New Recipe'}</DialogTitle>
-          <DialogDescription>Save a recipe you can follow next time.</DialogDescription>
+          <DialogDescription>Save a recipe for the next meal plan.</DialogDescription>
         </DialogHeader>
         <form onSubmit={onSubmit} className="space-y-4">
           <div className="space-y-2">

@@ -227,7 +227,7 @@ function TaskRow({
     >
       {canReorder ? (
         <span id={hintId} className="sr-only">
-          Use Alt+Up or Alt+Down to reorder this task. You can also drag it.
+          Use Alt+Up or Alt+Down to reorder this task. Drag also works.
         </span>
       ) : null}
 

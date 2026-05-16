@@ -11,9 +11,9 @@ import {
 import { useDashboardData } from '@/hooks/useDashboardData'
 import { useToast } from '@/components/ui/use-toast'
 import { Button } from '@/components/ui/button'
-import { Card } from '@/components/ui/card'
 import { ListRow } from '@/components/ui/list-row'
 import { Skeleton } from '@/components/ui/skeleton'
+import { Surface } from '@/components/ui/surface'
 import { apiJsonRequest, apiRequest } from '@/lib/api'
 import { Masthead } from '@/components/app/Masthead'
 import { MetricTile } from '@/components/data/MetricTile'
@@ -48,17 +48,14 @@ function buildNoteTitle(kind, title, content) {
 
 function LoadingShell() {
   return (
-    <div className="min-h-screen bg-background px-4 py-8 text-foreground sm:px-6 lg:px-8">
+    <div className="min-h-screen px-4 py-8 text-foreground sm:px-6 lg:px-8">
       <div className="mx-auto flex max-w-7xl flex-col gap-6">
-        <Card>
-          <Card.Body className="p-6">
+        <Surface className="p-5">
             <Skeleton className="h-4 w-32" />
             <Skeleton className="mt-4 h-9 w-64 max-w-full" />
             <Skeleton className="mt-3 h-4 w-80 max-w-full" />
-          </Card.Body>
-        </Card>
-        <Card>
-          <Card.Body className="grid gap-4 px-5 py-4 md:grid-cols-4">
+        </Surface>
+        <Surface className="grid gap-4 px-5 py-4 md:grid-cols-4">
           {Array.from({ length: 4 }).map((_, index) => (
             <div key={index} className="space-y-2">
               <Skeleton className="h-3 w-20" />
@@ -66,20 +63,19 @@ function LoadingShell() {
               <Skeleton className="h-3 w-24" />
             </div>
           ))}
-          </Card.Body>
-        </Card>
+        </Surface>
         <div className="grid gap-4 lg:grid-cols-3">
           {Array.from({ length: 3 }).map((_, index) => (
-            <Card key={index} className="min-h-56">
-              <Card.Header>
+            <Surface key={index} className="min-h-56 p-4">
+              <div className="border-b border-border/70 pb-3">
                 <Skeleton className="h-4 w-28" />
-              </Card.Header>
-              <Card.Body className="space-y-3">
+              </div>
+              <div className="space-y-3 pt-4">
                 <Skeleton className="h-12" />
                 <Skeleton className="h-12" />
                 <Skeleton className="h-12" />
-              </Card.Body>
-            </Card>
+              </div>
+            </Surface>
           ))}
         </div>
       </div>
@@ -87,14 +83,14 @@ function LoadingShell() {
   )
 }
 
-function PriorityCard({ icon, title, count, action, children }) {
+function DeskSection({ icon, title, count, action, children }) {
   const CardIcon = icon
 
   return (
-    <Card aria-label={title}>
-      <Card.Header className="flex-row items-start justify-between gap-3">
+    <section className="rounded-md border border-border/70 bg-transparent" aria-label={title}>
+      <div className="flex items-start justify-between gap-3 border-b border-border/70 px-4 py-3">
         <div className="flex items-center gap-3">
-          <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-muted text-muted-foreground">
+          <span className="flex h-8 w-8 items-center justify-center rounded-md bg-muted/70 text-muted-foreground">
             <CardIcon className="h-4 w-4" aria-hidden="true" />
           </span>
           <div>
@@ -103,9 +99,9 @@ function PriorityCard({ icon, title, count, action, children }) {
           </div>
         </div>
         {action}
-      </Card.Header>
-      <Card.Body className="space-y-2">{children}</Card.Body>
-    </Card>
+      </div>
+      <div className="px-3 py-2">{children}</div>
+    </section>
   )
 }
 
@@ -115,7 +111,7 @@ function TaskRows({ tasks, onComplete }) {
   }
 
   return (
-    <div className="space-y-2">
+    <div>
       {tasks.slice(0, 3).map((task) => (
         <ListRow
           key={task.id}
@@ -140,10 +136,10 @@ function TaskRows({ tasks, onComplete }) {
 
 function NowTile({ task, onComplete, onCapture }) {
   return (
-    <Card aria-label="Now">
-      <Card.Header className="flex-row items-center justify-between gap-3">
+    <section className="rounded-md border border-border/70 bg-transparent" aria-label="Now">
+      <div className="flex items-center justify-between gap-3 border-b border-border/70 px-4 py-3">
         <div className="flex items-center gap-3">
-          <span className="flex h-9 w-9 items-center justify-center rounded-md bg-sun-soft text-sun-strong">
+          <span className="flex h-8 w-8 items-center justify-center rounded-md bg-sun-soft text-sun-strong">
             <Target className="h-4 w-4" aria-hidden="true" />
           </span>
           <div>
@@ -154,11 +150,11 @@ function NowTile({ task, onComplete, onCapture }) {
         <Button type="button" variant="ghost" size="sm" onClick={() => onCapture('', 'task')}>
           Add
         </Button>
-      </Card.Header>
-      <Card.Body>
+      </div>
+      <div className="px-3 py-2">
         {task ? (
           <ListRow
-            className="border-sun/30 bg-sun-soft/40"
+            className="border-l-sun bg-sun-soft/35"
             leading={(
               <button
                 type="button"
@@ -174,38 +170,38 @@ function NowTile({ task, onComplete, onCapture }) {
             meta={task.due_date ? formatRelativeDate(task.due_date) : undefined}
           />
         ) : (
-          <div className="rounded-md border border-dashed border-border bg-surface-muted/70 px-4 py-8">
+          <div className="border-l-2 border-l-sun px-3 py-5">
             <p className="text-sm font-medium text-foreground">No active now item.</p>
             <p className="mt-1 text-sm text-muted-foreground">Add a task when the day asks for one.</p>
           </div>
         )}
-      </Card.Body>
-    </Card>
+      </div>
+    </section>
   )
 }
 
 function NextList({ tasks, onComplete }) {
   return (
-    <Card aria-label="Next">
-      <Card.Header>
-        <Card.Title>Next</Card.Title>
-        <Card.Description>Two or three moves after now.</Card.Description>
-      </Card.Header>
-      <Card.Body>
+    <section className="rounded-md border border-border/70 bg-transparent" aria-label="Next">
+      <div className="border-b border-border/70 px-4 py-3">
+        <h2 className="text-sm font-semibold text-foreground">Next</h2>
+        <p className="text-xs text-muted-foreground">Two or three moves after now.</p>
+      </div>
+      <div className="px-3 py-2">
         <TaskRows tasks={tasks} onComplete={onComplete} />
-      </Card.Body>
-    </Card>
+      </div>
+    </section>
   )
 }
 
 function RecentActivity({ items }) {
   return (
-    <Card aria-label="Recent activity">
-      <Card.Header>
-        <Card.Title>Recent activity</Card.Title>
-        <Card.Description>Latest changes across the workshop.</Card.Description>
-      </Card.Header>
-      <Card.Body className="space-y-2">
+    <section className="rounded-md border border-border/70 bg-transparent" aria-label="Recent activity">
+      <div className="border-b border-border/70 px-4 py-3">
+        <h2 className="text-sm font-semibold text-foreground">Recent activity</h2>
+        <p className="text-xs text-muted-foreground">Latest changes across the workshop.</p>
+      </div>
+      <div className="px-3 py-2">
         {items.length ? items.slice(0, 5).map((item) => (
           <ListRow
             key={item.id}
@@ -214,10 +210,10 @@ function RecentActivity({ items }) {
             meta={item.timestamp ? formatRelativeDate(item.timestamp) : undefined}
           />
         )) : (
-          <p className="py-6 text-sm text-muted-foreground">No recent activity yet.</p>
+          <p className="px-1 py-5 text-sm text-muted-foreground">No recent activity yet.</p>
         )}
-      </Card.Body>
-    </Card>
+      </div>
+    </section>
   )
 }
 
@@ -227,7 +223,7 @@ function InboxRows({ items, onNavigateInbox }) {
   }
 
   return (
-    <div className="space-y-2">
+    <div>
       {items.slice(0, 3).map((item) => (
         <ListRow
           key={item.id}
@@ -248,7 +244,7 @@ function NoteRows({ notes, dailyNote, onNavigateNotes }) {
   }
 
   return (
-    <div className="space-y-2">
+    <div>
       {noteItems.slice(0, 3).map((note) => (
         <ListRow
           key={note.id}
@@ -405,24 +401,26 @@ export default function Home() {
             label="Inbox"
             value={formatNumber(signals.inboxPending)}
             insight={insights.inbox?.label || 'pending review'}
-            sparkline={<Sparkline values={[0, 0, 1, signals.inboxPending, signals.inboxPending]} />}
           />
           <MetricTile
             label="Spend"
             value={formatCompactCurrency(signals.spendThisWeek)}
             insight={`${formatNumber(signals.expenseCount)} this week`}
+            accent="finance"
             sparkline={<Sparkline values={spendSeries} />}
           />
           <MetricTile
             label="Workouts"
             value={formatCompactDuration(signals.workoutMinutes)}
             insight={insights.fitness?.paceLabel || `${formatNumber(signals.workoutCount)} sessions`}
-            meter={<Meter value={signals.workoutMinutes} cap={insights.fitness?.goalMinutes || 150} pacePercent={70} />}
+            accent="fitness"
+            meter={<Meter value={signals.workoutMinutes} cap={insights.fitness?.goalMinutes || 150} accent="fitness" />}
           />
           <MetricTile
             label="Meals"
             value={formatNumber(signals.plannedMeals)}
             insight={mealRatio}
+            accent="meals"
             sparkline={<Sparkline values={signals.mealsByDay?.map((planned) => (planned ? 1 : 0)) || []} />}
           />
         </div>
@@ -433,7 +431,7 @@ export default function Home() {
             <NextList tasks={nextTasks} onComplete={handleCompleteTask} />
           </div>
 
-          <PriorityCard
+          <DeskSection
             icon={Inbox}
             title="Inbox"
             count={inbox.pending.length}
@@ -444,9 +442,9 @@ export default function Home() {
             )}
           >
             <InboxRows items={inbox.pending} onNavigateInbox={() => navigate('/inbox')} />
-          </PriorityCard>
+          </DeskSection>
 
-          <PriorityCard
+          <DeskSection
             icon={NotebookPen}
             title="Notes"
             count={recentNotes.length}
@@ -457,7 +455,7 @@ export default function Home() {
             )}
           >
             <NoteRows notes={recentNotes} dailyNote={dailyNote} onNavigateNotes={() => navigate('/notes')} />
-          </PriorityCard>
+          </DeskSection>
         </div>
 
         <RecentActivity items={recentActivity} />
@@ -465,12 +463,13 @@ export default function Home() {
 
       <Button
         type="button"
-        size="icon"
-        className="fixed bottom-6 right-6 z-20 h-14 w-14 rounded-full shadow-lg"
+        size="sm"
+        className="fixed bottom-5 right-5 z-20 h-10 rounded-md border border-primary/30 shadow-none"
         onClick={() => handleOpenCapture('', 'note')}
         aria-label="Add"
       >
-        <Plus className="h-6 w-6" aria-hidden="true" />
+        <Plus className="h-4 w-4" aria-hidden="true" />
+        <span className="sr-only">Add</span>
       </Button>
 
       <UniversalCaptureDialog

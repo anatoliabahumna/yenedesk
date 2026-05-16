@@ -75,7 +75,7 @@
     --control-height: 2.5rem;
     --content-gap: 1rem;
     --highlight: 36 20% 100%;
-    --shadow-card: 0 1px 2px hsl(220 20% 10% / 0.04), inset 0 0 0 1px hsl(var(--border));
+    --shadow-card: inset 0 0 0 1px hsl(var(--border) / 0.72);
     --shadow-pop: 0 18px 42px -22px hsl(220 30% 10% / 0.26), 0 2px 6px hsl(220 20% 10% / 0.06);
   }
 
@@ -118,7 +118,7 @@
     --success: 150 55% 46%;
     --warning: var(--sun);
     --danger: 0 72% 56%;
-    --shadow-card: 0 1px 2px hsl(30 5% 3% / 0.72), inset 0 1px 0 hsl(var(--highlight) / 0.04), inset 0 0 0 1px hsl(var(--border));
+    --shadow-card: inset 0 1px 0 hsl(var(--highlight) / 0.04), inset 0 0 0 1px hsl(var(--border));
     --shadow-pop: 0 22px 48px -22px hsl(30 6% 2% / 0.76), inset 0 1px 0 hsl(var(--highlight) / 0.06);
   }
 
@@ -141,18 +141,14 @@
 
   body {
     min-height: 100vh;
-    background:
-      radial-gradient(circle at 20% 0%, hsl(var(--sun-soft) / 0.46), transparent 26rem),
-      linear-gradient(180deg, hsl(var(--background)), hsl(var(--surface-muted)));
+    background: linear-gradient(180deg, hsl(var(--background)), hsl(var(--surface-muted)));
     color: hsl(var(--foreground));
     font-family: var(--font-sans);
     @apply antialiased;
   }
 
   .dark body {
-    background:
-      radial-gradient(circle at 20% 0%, hsl(var(--sun-soft) / 0.18), transparent 26rem),
-      linear-gradient(180deg, hsl(var(--background)), hsl(var(--surface-sunken)));
+    background: linear-gradient(180deg, hsl(var(--background)), hsl(var(--surface-sunken)));
   }
 
   h1,

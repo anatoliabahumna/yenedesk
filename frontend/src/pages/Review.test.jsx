@@ -25,7 +25,7 @@ vi.mock('@/hooks/useReviewData', () => ({
 }))
 
 describe('Review', () => {
-  it('renders audit sections without placeholder pull quotes', () => {
+  it('renders audit sections without sample pull quotes', () => {
     renderWithProviders(<Review />)
 
     expect(screen.getByRole('heading', { name: 'Review' })).toBeInTheDocument()

@@ -21,6 +21,15 @@ describe('command parser', () => {
     assert.equal(spend.draft.transaction.amount, 45);
     assert.equal(spend.draft.transaction.category, 'groceries');
     assert.equal(spend.draft.transaction.date, '2026-05-22');
+    assert.equal(spend.needsConfirmation, true);
+
+    const mixed = parseCommand('buy groceries $45 Friday', { reference, timezone: 'UTC' });
+    assert.equal(mixed.intent, 'multi');
+    assert.equal(mixed.needsConfirmation, true);
+    assert.equal(mixed.draft.task.content, 'buy groceries');
+    assert.equal(mixed.draft.task.due_date, '2026-05-22');
+    assert.equal(mixed.draft.transaction.amount, 45);
+    assert.equal(mixed.draft.transaction.category, 'groceries');
   });
 
   it('parses note, journal, income, workout, meal, navigation, and settings', () => {
@@ -60,6 +69,63 @@ describe('command routes', () => {
     }
   });
 
+  it('requires confirmation for finance and multi-draft commands', async () => {
+    const { request, db, cleanup } = createTestApp();
+    try {
+      const preview = await request.post('/api/commands/preview', {
+        body: { text: 'buy groceries $45 Friday' },
+      });
+
+      assert.equal(preview.status, 200);
+      assert.equal(preview.body.intent, 'multi');
+      assert.equal(preview.body.needsConfirmation, true);
+      assert.equal(preview.body.draft.task.content, 'buy groceries');
+      assert.equal(preview.body.draft.transaction.category, 'groceries');
+
+      const rejected = await request.post('/api/commands/execute', {
+        body: { text: 'buy groceries $45 Friday' },
+      });
+      assert.equal(rejected.status, 422);
+
+      const executed = await request.post('/api/commands/execute', {
+        body: { text: 'buy groceries $45 Friday', confirmed: true },
+      });
+      assert.equal(executed.status, 201);
+      assert.equal(executed.body.result.results.length, 2);
+
+      const task = db.prepare('SELECT * FROM tasks WHERE content = ?').get('buy groceries');
+      assert.ok(task);
+      const transaction = db.prepare(`
+        SELECT t.*, c.name AS category_name
+        FROM finance_transactions t
+        JOIN finance_categories c ON c.id = t.category_id
+        WHERE c.name = ?
+      `).get('groceries');
+      assert.equal(transaction.amount, 45);
+    } finally {
+      cleanup();
+    }
+  });
+
+  it('executes appearance commands as client actions', async () => {
+    const { request, cleanup } = createTestApp();
+    try {
+      const theme = await request.post('/api/commands/execute', {
+        body: { text: 'theme dark' },
+      });
+      assert.equal(theme.status, 201);
+      assert.deepEqual(theme.body.result.clientAction, { type: 'theme', value: 'dark' });
+
+      const density = await request.post('/api/commands/execute', {
+        body: { text: 'density compact' },
+      });
+      assert.equal(density.status, 201);
+      assert.deepEqual(density.body.result.clientAction, { type: 'density', value: 'compact' });
+    } finally {
+      cleanup();
+    }
+  });
+
   it('returns 422 for invalid commands', async () => {
     const { request, cleanup } = createTestApp();
     try {
@@ -74,4 +140,3 @@ describe('command routes', () => {
     }
   });
 });
-

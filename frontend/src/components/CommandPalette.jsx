@@ -28,9 +28,64 @@ function filterCount(query, rows) {
   return rows.filter((row) => `${row.label} ${row.description}`.toLowerCase().includes(normalized)).length
 }
 
+function buildDraftRows(draft = {}) {
+  const rows = []
+
+  if (draft.task) {
+    rows.push({
+      kind: 'Task',
+      title: draft.task.content,
+      meta: draft.task.due_date ? `Due ${draft.task.due_date}` : 'No due date',
+    })
+  }
+
+  if (draft.transaction) {
+    rows.push({
+      kind: draft.transaction.kind === 'income' ? 'Income' : 'Expense',
+      title: `${draft.transaction.category || 'General'} · $${draft.transaction.amount}`,
+      meta: draft.transaction.date ? `Date ${draft.transaction.date}` : 'Date today',
+    })
+  }
+
+  if (draft.note) {
+    rows.push({
+      kind: draft.note.kind === 'journal' ? 'Journal' : 'Note',
+      title: draft.note.title,
+      meta: draft.note.kind || 'note',
+    })
+  }
+
+  if (draft.workout) {
+    rows.push({
+      kind: 'Workout',
+      title: draft.workout.type || 'General',
+      meta: `${draft.workout.duration_minutes || 0}m${draft.workout.date ? ` · ${draft.workout.date}` : ''}`,
+    })
+  }
+
+  if (draft.meal) {
+    rows.push({
+      kind: 'Meal',
+      title: draft.meal.note || 'Meal plan',
+      meta: draft.meal.date ? `Date ${draft.meal.date}` : 'Date today',
+    })
+  }
+
+  if (draft.setting) {
+    if (draft.setting.theme) rows.push({ kind: 'Theme', title: `Set ${draft.setting.theme}`, meta: 'Local appearance' })
+    if (draft.setting.density) rows.push({ kind: 'Density', title: `Set ${draft.setting.density}`, meta: 'Local density' })
+  }
+
+  if (draft.navigation) {
+    rows.push({ kind: 'Navigation', title: draft.navigation.route, meta: 'Open route' })
+  }
+
+  return rows
+}
+
 export function CommandPalette({ open, setOpen }) {
   const navigate = useNavigate()
-  const { resolvedTheme, toggleTheme } = useTheme()
+  const { resolvedTheme, setDensity, setTheme, toggleTheme } = useTheme()
   const commandLockRef = useRef(false)
   const previewTimerRef = useRef(null)
   const [shortcutsOpen, setShortcutsOpen] = useState(false)
@@ -68,16 +123,20 @@ export function CommandPalette({ open, setOpen }) {
     }, 0)
   }, [setOpen])
 
-  const executeTextCommand = useCallback(async () => {
+  const executeTextCommand = useCallback(async ({ confirmed = false } = {}) => {
     const text = searchText.trim()
-    if (!text || !commandPreview || commandPreview.needsConfirmation || isExecutingCommand) return
+    if (!text || !commandPreview || isExecutingCommand) return
 
     try {
       setIsExecutingCommand(true)
       const result = await apiJsonRequest('/api/commands/execute', {
         method: 'POST',
-        body: { text },
+        body: { text, confirmed },
       }, 'Failed to execute command')
+
+      const clientAction = result?.result?.clientAction
+      if (clientAction?.type === 'theme') setTheme(clientAction.value)
+      if (clientAction?.type === 'density') setDensity(clientAction.value)
 
       setOpen(false)
       if (result?.result?.route) navigate(result.result.route)
@@ -88,7 +147,7 @@ export function CommandPalette({ open, setOpen }) {
     } finally {
       setIsExecutingCommand(false)
     }
-  }, [commandPreview, isExecutingCommand, navigate, searchText, setOpen])
+  }, [commandPreview, isExecutingCommand, navigate, searchText, setDensity, setOpen, setTheme])
 
   useEffect(() => {
     const text = searchText.trim()
@@ -168,6 +227,8 @@ export function CommandPalette({ open, setOpen }) {
     },
   ]
   const resultCount = filterCount(searchText, [...DEFAULT_COMMANDS, ...routeCommands, ...actionCommands])
+  const draftRows = buildDraftRows(commandPreview?.draft)
+  const needsConfirmation = Boolean(commandPreview?.needsConfirmation)
 
   return (
     <>
@@ -189,9 +250,9 @@ export function CommandPalette({ open, setOpen }) {
                 value={searchText}
                 onValueChange={setSearchText}
                 onKeyDown={(event) => {
-                  if (event.key === 'Enter' && commandPreview && !commandPreview.needsConfirmation) {
+                  if (event.key === 'Enter' && commandPreview) {
                     event.preventDefault()
-                    executeTextCommand()
+                    executeTextCommand({ confirmed: needsConfirmation })
                   }
                 }}
                 className="flex h-14 w-full rounded-md bg-transparent py-3 text-sm outline-none placeholder:text-muted-foreground disabled:cursor-not-allowed disabled:opacity-50"
@@ -199,22 +260,66 @@ export function CommandPalette({ open, setOpen }) {
               />
             </div>
             {commandPreview || commandError ? (
-              <div className="border-b border-border/70 bg-sky-soft/40 px-4 py-3">
+              <div className="border-b border-border/70 bg-sky-soft/30 px-4 py-3">
                 {commandPreview ? (
-                  <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                    <CommandPreview
-                      intent={commandPreview.intent}
-                      confidence={commandPreview.confidence}
-                      badges={commandPreview.badges}
-                    />
-                    <Button
-                      type="button"
-                      size="sm"
-                      disabled={commandPreview.needsConfirmation || isExecutingCommand}
-                      onClick={executeTextCommand}
-                    >
-                      Run
-                    </Button>
+                  <div className="space-y-3">
+                    <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                      <CommandPreview
+                        intent={commandPreview.intent}
+                        confidence={commandPreview.confidence}
+                        badges={commandPreview.badges}
+                      />
+                      <div className="flex items-center gap-2">
+                        {needsConfirmation ? (
+                          <>
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              onClick={() => {
+                                setCommandPreview(null)
+                                setCommandError('Confirmation cancelled.')
+                              }}
+                            >
+                              Cancel
+                            </Button>
+                            <Button
+                              type="button"
+                              size="sm"
+                              disabled={isExecutingCommand}
+                              onClick={() => executeTextCommand({ confirmed: true })}
+                            >
+                              Confirm
+                            </Button>
+                          </>
+                        ) : (
+                          <Button
+                            type="button"
+                            size="sm"
+                            disabled={isExecutingCommand}
+                            onClick={() => executeTextCommand()}
+                          >
+                            Run
+                          </Button>
+                        )}
+                      </div>
+                    </div>
+                    {draftRows.length ? (
+                      <div className="divide-y divide-border/70 rounded-md border border-border/70 bg-background/60" aria-label="Draft actions">
+                        {draftRows.map((row) => (
+                          <div key={`${row.kind}-${row.title}`} className="grid gap-1 px-3 py-2 text-sm sm:grid-cols-[6rem_1fr] sm:gap-3">
+                            <span className="font-data text-[11px] uppercase text-muted-foreground">{row.kind}</span>
+                            <span className="min-w-0">
+                              <span className="block truncate font-medium text-foreground">{row.title}</span>
+                              {row.meta ? <span className="block truncate text-xs text-muted-foreground">{row.meta}</span> : null}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    ) : null}
+                    {needsConfirmation ? (
+                      <p className="text-xs text-muted-foreground">Review the draft actions before applying them.</p>
+                    ) : null}
                   </div>
                 ) : (
                   <p className="text-sm text-muted-foreground">{commandError}</p>
@@ -236,27 +341,17 @@ export function CommandPalette({ open, setOpen }) {
                     key={command.id}
                     value={`${command.label} ${command.description}`}
                     onSelect={() => runCommand(() => navigate('/tasks'))}
-                    className="relative cursor-pointer touch-manipulation select-none rounded-lg p-0 text-sm outline-none aria-selected:bg-accent aria-selected:text-accent-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-50"
+                    data-command-action={command.action}
+                    className="relative flex cursor-pointer touch-manipulation select-none items-center gap-3 rounded-lg px-3 py-3 text-sm outline-none aria-selected:bg-accent aria-selected:text-accent-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-50"
                   >
-                    <button
-                      type="button"
-                      tabIndex={-1}
-                      data-command-action={command.action}
-                      onPointerDown={() => runCommand(() => navigate('/tasks'))}
-                      onMouseDown={() => runCommand(() => navigate('/tasks'))}
-                      onPointerUp={() => runCommand(() => navigate('/tasks'))}
-                      onClick={() => runCommand(() => navigate('/tasks'))}
-                      className="flex w-full touch-manipulation items-center gap-3 rounded-lg px-3 py-3 text-left"
-                    >
-                      <span className="rounded-md bg-sun-soft p-2 text-sun-strong">
-                        <Icon className="h-4 w-4" />
-                      </span>
-                      <span className="min-w-0 flex-1">
-                        <span className="block font-medium">{command.label}</span>
-                        <span className="block truncate text-xs text-muted-foreground">{command.description}</span>
-                      </span>
-                      <KbdChip>{command.shortcut}</KbdChip>
-                    </button>
+                    <span className="rounded-md bg-sun-soft p-2 text-sun-strong">
+                      <Icon className="h-4 w-4" />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block font-medium">{command.label}</span>
+                      <span className="block truncate text-xs text-muted-foreground">{command.description}</span>
+                    </span>
+                    <KbdChip>{command.shortcut}</KbdChip>
                   </Command.Item>
                 )
               })}
@@ -271,27 +366,17 @@ export function CommandPalette({ open, setOpen }) {
                     key={command.id}
                     value={`${command.label} ${command.description}`}
                     onSelect={() => runCommand(() => navigate(command.route))}
-                    className="relative cursor-pointer touch-manipulation select-none rounded-lg p-0 text-sm outline-none aria-selected:bg-accent aria-selected:text-accent-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-50"
+                    data-command-route={command.route}
+                    className="relative flex cursor-pointer touch-manipulation select-none items-center gap-3 rounded-lg px-3 py-3 text-sm outline-none aria-selected:bg-accent aria-selected:text-accent-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-50"
                   >
-                    <button
-                      type="button"
-                      tabIndex={-1}
-                      data-command-route={command.route}
-                      onPointerDown={() => runCommand(() => navigate(command.route))}
-                      onMouseDown={() => runCommand(() => navigate(command.route))}
-                      onPointerUp={() => runCommand(() => navigate(command.route))}
-                      onClick={() => runCommand(() => navigate(command.route))}
-                      className="flex w-full touch-manipulation items-center gap-3 rounded-lg px-3 py-3 text-left"
-                    >
-                      <span className="rounded-md bg-sky-soft p-2 text-sky">
-                        <Icon className="h-4 w-4" />
-                      </span>
-                      <span className="min-w-0 flex-1">
-                        <span className="block font-medium">{command.label}</span>
-                        <span className="block truncate text-xs text-muted-foreground">{command.description}</span>
-                      </span>
-                      <KbdChip>{command.shortcut}</KbdChip>
-                    </button>
+                    <span className="rounded-md bg-sky-soft p-2 text-sky">
+                      <Icon className="h-4 w-4" />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block font-medium">{command.label}</span>
+                      <span className="block truncate text-xs text-muted-foreground">{command.description}</span>
+                    </span>
+                    <KbdChip>{command.shortcut}</KbdChip>
                   </Command.Item>
                 )
               })}
@@ -306,27 +391,17 @@ export function CommandPalette({ open, setOpen }) {
                     key={command.id}
                     value={`${command.label} ${command.description}`}
                     onSelect={() => runCommand(toggleTheme)}
-                    className="relative cursor-pointer touch-manipulation select-none rounded-lg p-0 text-sm outline-none aria-selected:bg-accent aria-selected:text-accent-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-50"
+                    data-command-action={command.action}
+                    className="relative flex cursor-pointer touch-manipulation select-none items-center gap-3 rounded-lg px-3 py-3 text-sm outline-none aria-selected:bg-accent aria-selected:text-accent-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-50"
                   >
-                    <button
-                      type="button"
-                      tabIndex={-1}
-                      data-command-action={command.action}
-                      onPointerDown={() => runCommand(toggleTheme)}
-                      onMouseDown={() => runCommand(toggleTheme)}
-                      onPointerUp={() => runCommand(toggleTheme)}
-                      onClick={() => runCommand(toggleTheme)}
-                      className="flex w-full touch-manipulation items-center gap-3 rounded-lg px-3 py-3 text-left"
-                    >
-                      <span className="rounded-md bg-sky-soft p-2 text-sky">
-                        <Icon className="h-4 w-4" />
-                      </span>
-                      <span className="min-w-0 flex-1">
-                        <span className="block font-medium">{command.label}</span>
-                        <span className="block text-xs text-muted-foreground">{command.description}</span>
-                      </span>
-                      <KbdChip>{command.shortcut}</KbdChip>
-                    </button>
+                    <span className="rounded-md bg-sky-soft p-2 text-sky">
+                      <Icon className="h-4 w-4" />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block font-medium">{command.label}</span>
+                      <span className="block text-xs text-muted-foreground">{command.description}</span>
+                    </span>
+                    <KbdChip>{command.shortcut}</KbdChip>
                   </Command.Item>
                 )
               })}

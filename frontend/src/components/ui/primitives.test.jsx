@@ -36,6 +36,7 @@ describe('UI primitives', () => {
         <Surface variant="default">Default</Surface>
         <Surface variant="muted">Muted</Surface>
         <Surface variant="sunken">Sunken</Surface>
+        <Surface variant="raised">Raised</Surface>
         <Badge tone="neutral">Neutral</Badge>
         <Badge tone="accent">Accent</Badge>
         <Badge tone="success">Success</Badge>
