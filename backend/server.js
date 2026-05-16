@@ -1,3 +1,5 @@
+const fs = require('fs');
+const path = require('path');
 const express = require('express');
 const compression = require('compression');
 const cors = require('cors');
@@ -5,6 +7,31 @@ const rateLimit = require('express-rate-limit');
 const { errorHandler } = require('./lib/http-errors');
 const { logger, requestIdMiddleware } = require('./lib/logger');
 const { getReadinessStatus } = require('./lib/readiness');
+
+function loadLocalEnv() {
+  const isNodeTestRun = process.argv.some((arg) => arg === '--test' || arg.endsWith('.test.js'));
+  if (process.env.NODE_ENV === 'test' || isNodeTestRun) return;
+
+  const envPath = path.join(__dirname, '.env');
+  if (!fs.existsSync(envPath)) return;
+
+  const lines = fs.readFileSync(envPath, 'utf8').split(/\r?\n/);
+  for (const line of lines) {
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith('#')) continue;
+    const separatorIndex = trimmed.indexOf('=');
+    if (separatorIndex === -1) continue;
+
+    const key = trimmed.slice(0, separatorIndex).trim();
+    const value = trimmed.slice(separatorIndex + 1).trim().replace(/^['"]|['"]$/g, '');
+    if (key && process.env[key] === undefined) {
+      process.env[key] = value;
+    }
+  }
+}
+
+loadLocalEnv();
+
 const app = express();
 const HOST = process.env.HOST || '127.0.0.1';
 const PORT = process.env.PORT || 3010;
