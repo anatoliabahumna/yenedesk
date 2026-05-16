@@ -18,10 +18,14 @@ import {
 } from 'lucide-react'
 import { SegmentedControl } from '@/components/app/SegmentedControl'
 import { EmptyState } from '@/components/app/EmptyState'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { ListRow } from '@/components/ui/list-row'
+import { Skeleton } from '@/components/ui/skeleton'
+import { Surface } from '@/components/ui/surface'
 import { useToast } from '@/components/ui/use-toast'
 import { PageHeader } from '@/components/app/PageHeader'
 import { formatDateTime } from '@/lib/formatters'
@@ -41,6 +45,16 @@ function wordCount(text) {
   const plain = stripHtml(text)
   if (!plain) return 0
   return plain.trim().split(/\s+/).filter(Boolean).length
+}
+
+function snapshotNoteQueries(queryClient) {
+  return queryClient.getQueriesData({ queryKey: queryKeys.notesRoot })
+}
+
+function rollbackNoteQueries(queryClient, snapshot) {
+  for (const [queryKey, data] of snapshot || []) {
+    queryClient.setQueryData(queryKey, data)
+  }
 }
 
 export default function Notes() {
@@ -159,7 +173,48 @@ export default function Notes() {
       const method = currentNote ? 'PATCH' : 'POST'
       return apiJsonRequest(url, { method, body: payload }, currentNote ? 'Failed to update note' : 'Failed to create note')
     },
-    onSuccess: invalidateNotes,
+    onMutate: async ({ currentNote, payload }) => {
+      await queryClient.cancelQueries({ queryKey: queryKeys.notesRoot })
+      const snapshot = snapshotNoteQueries(queryClient)
+      const notesKey = queryKeys.notes({ tag: tagFilter })
+      const now = new Date().toISOString()
+      const optimisticId = currentNote?.id || `pending-${Date.now()}`
+      const optimisticNote = {
+        ...(currentNote || {}),
+        id: optimisticId,
+        title: payload.title,
+        content: payload.content,
+        kind: currentNote?.kind || 'note',
+        tags: payload.tags || [],
+        is_pinned: currentNote?.is_pinned || 0,
+        is_dashboard_pinned: payload.is_dashboard_pinned,
+        created_at: currentNote?.created_at || now,
+        updated_at: now,
+      }
+
+      queryClient.setQueryData(notesKey, (current = []) => {
+        if (!Array.isArray(current)) return current
+        if (currentNote) {
+          return current.map((note) => (String(note.id) === String(currentNote.id) ? optimisticNote : note))
+        }
+        return [optimisticNote, ...current]
+      })
+
+      return { snapshot, optimisticId }
+    },
+    onSuccess: (savedNote, _variables, context) => {
+      if (savedNote && context?.optimisticId) {
+        queryClient.setQueryData(queryKeys.notes({ tag: tagFilter }), (current = []) => (
+          Array.isArray(current)
+            ? current.map((note) => (String(note.id) === String(context.optimisticId) ? savedNote : note))
+            : current
+        ))
+      }
+    },
+    onError: (_error, _variables, context) => {
+      rollbackNoteQueries(queryClient, context?.snapshot)
+    },
+    onSettled: invalidateNotes,
   })
 
   const deleteNoteMutation = useMutation({
@@ -333,29 +388,17 @@ export default function Notes() {
     const isJournal = note.kind === 'journal'
     const safeContent = sanitizeRichHtml(note.content)
     const words = wordCount(safeContent)
+    const preview = stripHtml(safeContent).trim()
 
     return (
-      <article
+      <ListRow
         key={note.id}
-        className={`surface-panel flex h-full flex-col overflow-hidden ${isJournal ? 'border-l-2 border-l-amber-400/60' : ''}`}
-      >
-        <div className="flex items-start justify-between gap-2 px-5 pt-4 pb-0">
-          <div className="min-w-0 flex-1">
-            <h2 className="truncate text-base font-semibold text-foreground" title={note.title}>{note.title}</h2>
-            <div className="mt-1 flex items-center gap-2 text-xs text-muted-foreground">
-              <span className={isJournal ? 'font-medium text-amber-600 dark:text-amber-400' : ''}>
-                {isJournal ? 'Journal' : 'Note'}
-              </span>
-              <span aria-hidden="true">·</span>
-              <span>{formatDateTime(note.updated_at || note.created_at)}</span>
-              {words > 0 ? (
-                <>
-                  <span aria-hidden="true">·</span>
-                  <span>{words} words</span>
-                </>
-              ) : null}
-            </div>
-          </div>
+        className="items-start"
+        title={note.title}
+        subtitle={preview || 'No content yet'}
+        meta={`${formatDateTime(note.updated_at || note.created_at)}${words > 0 ? ` · ${words} words` : ''}`}
+        leading={<Badge tone={isJournal ? 'accent' : 'neutral'}>{isJournal ? 'Journal' : 'Note'}</Badge>}
+        trailing={(
           <div className="flex items-center gap-0.5">
             <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => handleToggleDashboardPin(note)} aria-label={note.is_dashboard_pinned ? 'Remove from dashboard' : 'Pin to dashboard'}>
               <LayoutDashboard className={`h-3.5 w-3.5 ${note.is_dashboard_pinned ? 'text-primary' : ''}`} />
@@ -379,9 +422,10 @@ export default function Notes() {
               <Trash2 className="h-3.5 w-3.5" />
             </Button>
           </div>
-        </div>
+        )}
+      >
         {note.tags?.length ? (
-          <div className="mt-2 flex flex-wrap gap-1 px-5">
+          <div className="mt-3 flex flex-wrap gap-1">
             {note.tags.map((tag) => (
               <button
                 key={tag}
@@ -394,24 +438,25 @@ export default function Notes() {
             ))}
           </div>
         ) : null}
-        {safeContent && stripHtml(safeContent).trim() ? (
-          <div
-            className="mt-2 flex-1 px-5 pb-4 line-clamp-6 text-sm leading-relaxed text-muted-foreground [&_blockquote]:border-l-2 [&_blockquote]:border-border [&_blockquote]:pl-2 [&_blockquote]:italic [&_code]:rounded [&_code]:bg-muted [&_code]:px-1 [&_code]:text-xs [&_h1]:text-sm [&_h1]:font-semibold [&_h2]:text-sm [&_h2]:font-medium [&_ol]:list-decimal [&_ol]:pl-4 [&_ul]:list-disc [&_ul]:pl-4"
-            dangerouslySetInnerHTML={{ __html: safeContent }}
-          />
-        ) : (
-          <p className="mt-2 flex-1 px-5 pb-4 text-sm leading-relaxed text-muted-foreground italic">
-            No content yet
-          </p>
-        )}
-      </article>
+      </ListRow>
     )
   }
 
   if (isLoading && !notes.length) {
     return (
-      <div className="flex h-64 items-center justify-center">
-        <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+      <div className="grid gap-4 lg:grid-cols-[minmax(18rem,0.75fr)_minmax(0,1.25fr)]" aria-label="Loading notes">
+        <Surface className="space-y-3 p-4">
+          {Array.from({ length: 5 }).map((_, index) => (
+            <div key={index} className="space-y-2">
+              <Skeleton className="h-4 w-2/3" />
+              <Skeleton className="h-3 w-1/2" />
+            </div>
+          ))}
+        </Surface>
+        <Surface className="space-y-4 p-5">
+          <Skeleton className="h-6 w-40" />
+          <Skeleton className="h-48 w-full" />
+        </Surface>
       </div>
     )
   }
@@ -453,7 +498,7 @@ export default function Notes() {
         }
       />
 
-      <div className="surface-panel p-3">
+      <Surface className="p-3">
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
           <div className="relative max-w-md flex-1">
             <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
@@ -477,11 +522,11 @@ export default function Notes() {
           </div>
           <SegmentedControl items={filterItems} value={kindFilter} onChange={setKindFilter} className="w-full max-w-full lg:w-auto" />
         </div>
-      </div>
+      </Surface>
 
       {tags.length ? (
-        <div className="surface-panel flex flex-wrap items-center gap-2 p-3">
-          <span className="inline-flex items-center gap-1 text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground">
+        <Surface className="flex flex-wrap items-center gap-2 p-3">
+          <span className="inline-flex items-center gap-1 text-xs font-semibold text-muted-foreground">
             <Tags className="h-3.5 w-3.5" aria-hidden="true" />
             Tags
           </span>
@@ -498,24 +543,24 @@ export default function Notes() {
               #{tag.tag} {tag.count}
             </Button>
           ))}
-        </div>
+        </Surface>
       ) : null}
 
       {filteredNotes.length ? (
         <div className="space-y-5">
           {pinnedNotes.length > 0 ? (
             <div className="space-y-3">
-              <p className="flex items-center gap-1.5 text-xs font-medium uppercase tracking-[0.12em] text-muted-foreground">
+              <p className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
                 <Pin className="h-3 w-3" aria-hidden="true" />
                 Pinned
               </p>
-              <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+              <div className="space-y-2">
                 {pinnedNotes.map(renderNoteCard)}
               </div>
             </div>
           ) : null}
 
-          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+          <div className="space-y-2">
             {unpinnedNotes.map(renderNoteCard)}
           </div>
         </div>

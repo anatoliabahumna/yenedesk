@@ -7,7 +7,6 @@ import {
   ChevronUp,
   Clock3,
   GripVertical,
-  Loader2,
   Plus,
   Repeat2,
   Search,
@@ -18,8 +17,12 @@ import { EmptyState } from '@/components/app/EmptyState'
 import { SegmentedControl } from '@/components/app/SegmentedControl'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { ListRow } from '@/components/ui/list-row'
 import { Select } from '@/components/ui/select'
+import { Skeleton } from '@/components/ui/skeleton'
+import { Surface } from '@/components/ui/surface'
 import { Textarea } from '@/components/ui/textarea'
+import { Toolbar } from '@/components/ui/toolbar'
 import { useToast } from '@/components/ui/use-toast'
 import { apiJsonRequest, apiRequest } from '@/lib/api'
 import { formatRelativeDate } from '@/lib/formatters'
@@ -133,8 +136,8 @@ function TaskRow({
   const hintId = `task-${task.id}-reorder-hint`
 
   return (
-    <article
-      className={`surface-panel p-4 outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring ${isDragging ? 'border-primary/60 bg-primary/5' : ''}`}
+    <ListRow
+      className={`items-start p-4 outline-none ${isDragging ? 'border-primary/60 bg-primary/5' : ''}`}
       role="listitem"
       tabIndex={0}
       aria-label={`Task: ${task.content}`}
@@ -267,7 +270,7 @@ function TaskRow({
           </Button>
         </div>
       </div>
-    </article>
+    </ListRow>
   )
 }
 
@@ -530,31 +533,39 @@ export default function Tasks() {
         actions={<SegmentedControl items={VIEWS} value={view} onChange={setView} />}
       />
 
-      <form onSubmit={createTask} className="surface-panel space-y-3 p-4">
-        <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_14rem_12rem_auto]">
-          <Textarea
-            ref={inputRef}
-            value={content}
-            onChange={(event) => setContent(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === 'Enter' && !event.shiftKey) {
-                event.preventDefault()
-                event.currentTarget.form?.requestSubmit()
-              }
-            }}
-            placeholder={'Add a task - e.g. "pay rent on the 1st"'}
-            aria-label="Task"
-            className="min-h-11 resize-none"
-          />
-          <Input value={dueDate} onChange={(event) => setDueDate(event.target.value)} placeholder="Due date or phrase" aria-label="Due date or phrase" />
-          <Select value={repeat} onChange={(event) => setRepeat(event.target.value)} aria-label="Repeat">
-            {REPEAT_OPTIONS.map((option) => <option key={option.value || 'none'} value={option.value}>{option.label}</option>)}
-          </Select>
-          <Button type="submit" disabled={!content.trim()}>
-            <Plus className="h-4 w-4" aria-hidden="true" />
-            Add
-          </Button>
-        </div>
+      <Surface as="form" onSubmit={createTask} className="space-y-3 p-4">
+        <Toolbar
+          left={(
+            <Textarea
+              ref={inputRef}
+              value={content}
+              onChange={(event) => setContent(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter' && !event.shiftKey) {
+                  event.preventDefault()
+                  event.currentTarget.form?.requestSubmit()
+                }
+              }}
+              placeholder={'Add a task - e.g. "pay rent on the 1st"'}
+              aria-label="Task"
+              className="min-h-11 resize-none"
+            />
+          )}
+          center={(
+            <>
+              <Input value={dueDate} onChange={(event) => setDueDate(event.target.value)} placeholder="Due date or phrase" aria-label="Due date or phrase" />
+              <Select value={repeat} onChange={(event) => setRepeat(event.target.value)} aria-label="Repeat">
+                {REPEAT_OPTIONS.map((option) => <option key={option.value || 'none'} value={option.value}>{option.label}</option>)}
+              </Select>
+            </>
+          )}
+          right={(
+            <Button type="submit" disabled={!content.trim()}>
+              <Plus className="h-4 w-4" aria-hidden="true" />
+              Add
+            </Button>
+          )}
+        />
         <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
           <Clock3 className="h-3.5 w-3.5" aria-hidden="true" />
           {dueDate ? <span>Due {duePreview(dueDate)}</span> : <span>No date yet</span>}
@@ -563,29 +574,34 @@ export default function Tasks() {
             Shortcuts
           </button>
         </div>
-      </form>
+      </Surface>
 
       {showHelp ? (
-        <div className="surface-panel grid gap-2 p-4 text-sm text-muted-foreground sm:grid-cols-2 lg:grid-cols-4">
+        <Surface className="grid gap-2 p-4 text-sm text-muted-foreground sm:grid-cols-2 lg:grid-cols-4">
           <span><strong className="text-foreground">N</strong> new task</span>
           <span><strong className="text-foreground">1/2/3/4</strong> switch views</span>
           <span><strong className="text-foreground">Enter</strong> save</span>
           <span><strong className="text-foreground">Alt+Up/Down</strong> reorder</span>
-        </div>
+        </Surface>
       ) : null}
 
       {view === 'all' ? (
-        <div className="surface-panel p-3">
+        <Surface className="p-3">
           <div className="relative max-w-md">
             <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
             <Input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Find older tasks" aria-label="Find older tasks" className="pl-10" />
           </div>
-        </div>
+        </Surface>
       ) : null}
 
       {tasksQuery.isPending ? (
-        <div className="flex h-40 items-center justify-center">
-          <Loader2 className="h-7 w-7 animate-spin text-muted-foreground" aria-hidden="true" />
+        <div className="space-y-3" aria-label="Loading tasks">
+          {Array.from({ length: 5 }).map((_, index) => (
+            <Surface key={index} className="p-4">
+              <Skeleton className="h-4 w-2/3" />
+              <Skeleton className="mt-3 h-3 w-1/3" />
+            </Surface>
+          ))}
         </div>
       ) : tasks.length ? (
         <div className="space-y-3" role="list" aria-label={`${VIEWS.find((item) => item.id === view)?.label || 'Tasks'} tasks`}>
