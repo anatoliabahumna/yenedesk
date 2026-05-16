@@ -66,7 +66,7 @@ export function Sidebar({ isOpen, setIsOpen, isMobile }) {
                 }}
                 className={cn(
                   'group relative flex items-center gap-3 overflow-hidden rounded-md px-3 py-2 text-sm font-medium transition-[background-color,color,box-shadow]',
-                  isActive ? 'bg-primary/10 text-foreground shadow-sm' : 'text-muted-foreground hover:bg-accent/70 hover:text-foreground',
+                  isActive ? 'bg-primary/10 text-foreground [box-shadow:var(--shadow-card)]' : 'text-muted-foreground hover:bg-accent/70 hover:text-foreground',
                   collapsed && !isMobile ? 'justify-center px-2' : '',
                 )}
               >
@@ -123,7 +123,7 @@ export function Sidebar({ isOpen, setIsOpen, isMobile }) {
               animate={{ x: 0 }}
               exit={{ x: '-100%' }}
               transition={{ type: 'spring', damping: 25, stiffness: 200 }}
-              className="fixed inset-y-0 left-0 z-50 w-72 border-r border-border/70 bg-background/95 shadow-2xl"
+              className="fixed inset-y-0 left-0 z-50 w-72 border-r border-border/70 bg-background/95 [box-shadow:var(--shadow-pop)]"
             >
               <SidebarContent />
             </MotionAside>

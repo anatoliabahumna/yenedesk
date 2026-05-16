@@ -48,7 +48,6 @@ function App() {
                   <Route path="/fitness" element={<Fitness />} />
                   <Route path="/meals" element={<Meals />} />
                   <Route path="/review" element={<Review />} />
-                  <Route path="/logs" element={<Navigate to="/fitness" replace />} />
                   <Route path="/settings" element={<Settings />} />
                 </Route>
               </Routes>

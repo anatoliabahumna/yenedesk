@@ -111,15 +111,6 @@
     letter-spacing: 0;
   }
 
-  .surface-panel {
-    @apply rounded-lg border border-border bg-card;
-    box-shadow: var(--shadow-card);
-  }
-
-  .surface-muted {
-    @apply rounded-lg border border-border bg-muted/65;
-  }
-
   .border-accent-subtle {
     border-color: hsl(var(--accent) / 0.2);
   }

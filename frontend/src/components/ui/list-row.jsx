@@ -2,11 +2,12 @@ import * as React from "react"
 import { cn } from "@/lib/utils"
 
 const ListRow = React.forwardRef(
-  ({ leading, title, subtitle, meta, trailing, onClick, selected = false, className, children, ...props }, ref) => {
+  ({ leading, title, subtitle, meta, trailing, onClick, selected = false, className, children, type, ...props }, ref) => {
     const Comp = onClick ? "button" : "div"
     return (
       <Comp
         ref={ref}
+        type={onClick ? type ?? "button" : undefined}
         onClick={onClick}
         className={cn(
           "group flex w-full items-center gap-3 rounded-md border border-border/70 bg-card px-3 py-2.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",

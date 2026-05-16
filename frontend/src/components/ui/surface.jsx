@@ -7,13 +7,13 @@ const variants = {
   sunken: "border-border bg-surface-sunken",
 }
 
-const Surface = React.forwardRef(({ className, variant = "default", ...props }, ref) => (
-  <div
-    ref={ref}
-    className={cn("rounded-lg border [box-shadow:var(--shadow-card)]", variants[variant], className)}
-    {...props}
-  />
-))
+const Surface = React.forwardRef(({ as: Comp = "div", className, variant = "default", ...props }, ref) =>
+  React.createElement(Comp, {
+    ref,
+    className: cn("rounded-lg border [box-shadow:var(--shadow-card)]", variants[variant], className),
+    ...props,
+  }),
+)
 Surface.displayName = "Surface"
 
 export { Surface }

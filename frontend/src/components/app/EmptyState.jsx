@@ -1,8 +1,9 @@
 import { cn } from '@/lib/utils'
+import { Card } from '@/components/ui/card'
 
 export function EmptyState({ icon: Icon, title, description, action, className }) {
   return (
-    <div className={cn('flex flex-col items-center justify-center gap-3 rounded-lg border border-border bg-card p-12 text-center [box-shadow:var(--shadow-card)]', className)}>
+    <Card className={cn('flex flex-col items-center justify-center gap-3 p-12 text-center', className)}>
       {Icon ? (
         <div className="rounded-full bg-primary/10 p-3.5 text-primary">
           <Icon className="h-7 w-7" aria-hidden="true" />
@@ -13,6 +14,6 @@ export function EmptyState({ icon: Icon, title, description, action, className }
         {description ? <p className="mx-auto max-w-xs text-sm text-muted-foreground">{description}</p> : null}
       </div>
       {action || null}
-    </div>
+    </Card>
   )
 }
