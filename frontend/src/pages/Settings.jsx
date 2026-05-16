@@ -6,7 +6,7 @@ import AiPanel from './settings/AiPanel'
 import BackupPanel from './settings/BackupPanel'
 import CorePanel from './settings/CorePanel'
 import TelegramPanel from './settings/TelegramPanel'
-import WeatherPanel from './settings/WeatherPanel'
+import WorkspacePanel from './settings/WorkspacePanel'
 import { SETTINGS_SECTIONS } from './settings/constants'
 
 export default function Settings() {
@@ -23,7 +23,7 @@ export default function Settings() {
         }
       />
 
-      {activeSection === 'workspace' ? <WeatherPanel theme={theme} onThemeChange={setTheme} /> : null}
+      {activeSection === 'workspace' ? <WorkspacePanel theme={theme} onThemeChange={setTheme} /> : null}
       {activeSection === 'core' ? <CorePanel /> : null}
       {activeSection === 'backups' ? <BackupPanel /> : null}
       {activeSection === 'integrations' ? (

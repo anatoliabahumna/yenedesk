@@ -9,7 +9,6 @@ import { Select } from '@/components/ui/select'
 import { useToast } from '@/components/ui/use-toast'
 import { apiJsonRequest } from '@/lib/api'
 import { queryKeys } from '@/lib/query'
-import SecurityPanel from './SecurityPanel'
 import { ConfigField, StatusChip } from './shared'
 
 const EMPTY_WEATHER_LOCATION = {
@@ -253,8 +252,6 @@ export function WeatherPanel({ theme, onThemeChange }) {
             </>
           )}
         </div>
-
-        <SecurityPanel />
       </div>
     </SectionCard>
   )

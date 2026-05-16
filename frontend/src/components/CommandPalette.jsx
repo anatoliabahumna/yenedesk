@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useRef } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Command } from 'cmdk'
 import { useNavigate } from 'react-router-dom'
 import { Moon, Search, Sun } from 'lucide-react'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
+import { ShortcutsDialog } from '@/components/help/ShortcutsDialog'
 import { appRoutes } from '@/lib/routes'
 import { useTheme } from './use-theme'
 
@@ -10,6 +11,7 @@ export function CommandPalette({ open, setOpen }) {
   const navigate = useNavigate()
   const { theme, toggleTheme } = useTheme()
   const commandLockRef = useRef(false)
+  const [shortcutsOpen, setShortcutsOpen] = useState(false)
 
   useEffect(() => {
     const down = (event) => {
@@ -17,11 +19,17 @@ export function CommandPalette({ open, setOpen }) {
         event.preventDefault()
         setOpen((currentState) => !currentState)
       }
+      if (event.key === '?' && !open && !event.metaKey && !event.ctrlKey && !event.altKey) {
+        const target = event.target
+        if (target instanceof HTMLElement && target.closest('input, textarea, select, [contenteditable="true"]')) return
+        event.preventDefault()
+        setShortcutsOpen(true)
+      }
     }
 
     document.addEventListener('keydown', down)
     return () => document.removeEventListener('keydown', down)
-  }, [setOpen])
+  }, [open, setOpen])
 
   const runCommand = useCallback((command) => {
     if (commandLockRef.current) return
@@ -55,8 +63,10 @@ export function CommandPalette({ open, setOpen }) {
   }, [navigate, runCommand, toggleTheme])
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
-      <DialogContent className="max-w-2xl overflow-hidden p-0" showCloseButton={false}>
+    <>
+      <ShortcutsDialog open={shortcutsOpen} onOpenChange={setShortcutsOpen} />
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent className="max-w-2xl overflow-hidden p-0" showCloseButton={false}>
         <DialogTitle className="sr-only">Navigation palette</DialogTitle>
         <DialogDescription className="sr-only">
           Search pages and workspace actions.
@@ -65,7 +75,7 @@ export function CommandPalette({ open, setOpen }) {
           onPointerDownCapture={handleCommandPointerDown}
           onMouseDownCapture={handleCommandPointerDown}
         >
-          <Command className="[&_[cmdk-group-heading]]:px-3 [&_[cmdk-group-heading]]:pt-4 [&_[cmdk-group-heading]]:text-xs [&_[cmdk-group-heading]]:font-semibold [&_[cmdk-group-heading]]:uppercase [&_[cmdk-group-heading]]:tracking-[0.18em] [&_[cmdk-group-heading]]:text-muted-foreground [&_[cmdk-group]]:px-2 [&_[cmdk-input]]:h-14 [&_[cmdk-item]]:rounded-2xl [&_[cmdk-item]]:px-3 [&_[cmdk-item]]:py-3 [&_[cmdk-item]_svg]:h-5 [&_[cmdk-item]_svg]:w-5">
+          <Command className="[&_[cmdk-group-heading]]:px-3 [&_[cmdk-group-heading]]:pt-4 [&_[cmdk-group-heading]]:text-xs [&_[cmdk-group-heading]]:font-semibold [&_[cmdk-group-heading]]:text-muted-foreground [&_[cmdk-group]]:px-2 [&_[cmdk-input]]:h-14 [&_[cmdk-item]]:rounded-2xl [&_[cmdk-item]]:px-3 [&_[cmdk-item]]:py-3 [&_[cmdk-item]_svg]:h-5 [&_[cmdk-item]_svg]:w-5">
             <div className="flex items-center border-b border-border/70 px-4" cmdk-input-wrapper="">
               <Search className="mr-2 h-4 w-4 shrink-0 opacity-50" />
               <Command.Input
@@ -137,7 +147,8 @@ export function CommandPalette({ open, setOpen }) {
             </Command.List>
           </Command>
         </div>
-      </DialogContent>
-    </Dialog>
+        </DialogContent>
+      </Dialog>
+    </>
   )
 }

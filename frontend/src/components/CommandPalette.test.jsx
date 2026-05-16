@@ -35,4 +35,17 @@ describe('CommandPalette', () => {
     expect(screen.getByTestId('current-path')).toHaveTextContent('/fitness')
     expect(setOpen).toHaveBeenCalledWith(false)
   })
+
+  it('opens keyboard shortcuts with ? while the palette is closed', async () => {
+    renderWithProviders(
+      <MemoryRouter initialEntries={['/']}>
+        <CommandPalette open={false} setOpen={vi.fn()} />
+      </MemoryRouter>,
+    )
+
+    fireEvent.keyDown(document, { key: '?' })
+
+    expect(await screen.findByText('Keyboard shortcuts')).toBeInTheDocument()
+    expect(screen.getByText('Open command palette')).toBeInTheDocument()
+  })
 })

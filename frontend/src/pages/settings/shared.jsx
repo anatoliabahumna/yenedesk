@@ -1,19 +1,11 @@
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { Badge } from '@/components/ui/badge'
+import { Surface } from '@/components/ui/surface'
 import { getSourceLabel } from './constants'
 
 export function StatusChip({ tone = 'muted', children }) {
-  const tones = {
-    success: 'border-emerald-500/20 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300',
-    warning: 'border-amber-500/20 bg-amber-500/10 text-amber-700 dark:text-amber-300',
-    muted: 'border-border bg-muted text-muted-foreground',
-  }
-
-  return (
-    <span className={`inline-flex items-center rounded-md border px-2.5 py-1 text-xs font-semibold ${tones[tone]}`}>
-      {children}
-    </span>
-  )
+  return <Badge tone={tone === 'muted' ? 'neutral' : tone}>{children}</Badge>
 }
 
 export function ConfigField({
@@ -76,7 +68,7 @@ export function IntegrationSkeleton() {
   return (
     <div className="grid gap-6 lg:grid-cols-2">
       {[...Array(2)].map((_, index) => (
-        <div key={index} className="surface-panel p-6">
+        <Surface key={index} className="p-6">
           <div className="space-y-4">
             <div className="h-5 w-40 animate-pulse rounded bg-muted/60" />
             <div className="h-4 w-full animate-pulse rounded bg-muted/40" />
@@ -86,7 +78,7 @@ export function IntegrationSkeleton() {
               <div className="h-11 w-full animate-pulse rounded-md bg-muted/50" />
             </div>
           </div>
-        </div>
+        </Surface>
       ))}
     </div>
   )
