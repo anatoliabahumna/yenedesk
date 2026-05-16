@@ -1,16 +1,19 @@
 import { Suspense, lazy, useEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Loader2, Upload, Repeat2, WalletCards } from 'lucide-react'
+import { Upload, Repeat2, WalletCards } from 'lucide-react'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
-import { Select } from '@/components/ui/select'
+import { ListRow } from '@/components/ui/list-row'
+import { Surface } from '@/components/ui/surface'
 import { Textarea } from '@/components/ui/textarea'
 import { useToast } from '@/components/ui/use-toast'
 import { TransactionList } from './components/TransactionList'
 import { CategoryList } from './components/CategoryList'
 import { CategoryDialog } from './components/CategoryDialog'
 import { TransactionDialog } from './components/TransactionDialog'
+import { RecurringDrawer } from './components/RecurringDrawer'
 import { DeleteConfirmDialog } from '@/components/app/DeleteConfirmDialog'
 import { PageHeader } from '@/components/app/PageHeader'
 import { SegmentedControl } from '@/components/app/SegmentedControl'
@@ -39,18 +42,18 @@ function BudgetPanel({ summary, categories, onSetBudget }) {
   const expenseCategories = categories.filter((category) => category.kind === 'expense')
   return (
     <div className="space-y-4">
-      <div className="surface-panel p-5">
+      <Surface className="p-5">
         <p className="text-sm font-semibold text-foreground">{summary?.sentence || 'Set budgets to see monthly pacing.'}</p>
-      </div>
+      </Surface>
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
         {expenseCategories.map((category) => {
           const budgetRow = summary?.categories?.find((row) => Number(row.category_id) === Number(category.id))
           const spent = Number(budgetRow?.spent || 0)
           const budget = Number(budgetRow?.budget || 0)
           const ratio = budget ? Math.min(spent / budget, 1.5) : 0
-          const tone = ratio > 1 ? 'bg-destructive' : ratio >= 0.8 ? 'bg-amber-500' : 'bg-emerald-500'
+          const tone = ratio > 1 ? 'bg-danger' : ratio >= 0.8 ? 'bg-warning' : 'bg-success'
           return (
-            <div key={category.id} className="surface-panel p-4">
+            <Surface key={category.id} className="p-4">
               <div className="flex items-start justify-between gap-3">
                 <div>
                   <p className="font-semibold text-foreground">{category.name}</p>
@@ -65,7 +68,7 @@ function BudgetPanel({ summary, categories, onSetBudget }) {
               <div className="mt-4 h-2 overflow-hidden rounded-full bg-muted">
                 <div className={`h-full ${tone}`} style={{ width: `${Math.min(ratio * 100, 100)}%` }} />
               </div>
-            </div>
+            </Surface>
           )
         })}
       </div>
@@ -75,26 +78,26 @@ function BudgetPanel({ summary, categories, onSetBudget }) {
 
 function RecurringPanel({ recurring, onAction }) {
   return (
-    <div className="surface-panel overflow-hidden">
+    <Surface className="space-y-2 p-3">
       {recurring.length ? recurring.map((item) => (
-        <div key={item.id} className="flex flex-col gap-3 border-b border-border/50 px-4 py-4 last:border-0 lg:flex-row lg:items-center lg:justify-between">
-          <div>
-            <p className="font-semibold text-foreground">{item.category_name} · {formatCurrency(item.amount)}</p>
-            <p className="text-sm text-muted-foreground">
-              Next {item.next_due_date} · {item.recurrence_rule} · {item.active ? 'Active' : 'Paused'}
-            </p>
-          </div>
-          <div className="flex flex-wrap gap-2">
+        <ListRow
+          key={item.id}
+          title={`${item.category_name} · ${formatCurrency(item.amount)}`}
+          subtitle={`Next ${item.next_due_date} · ${item.recurrence_rule}`}
+          leading={<Badge tone={item.active ? 'success' : 'neutral'}>{item.active ? 'Active' : 'Paused'}</Badge>}
+          trailing={(
+            <div className="flex flex-wrap gap-2">
             <Button variant="outline" size="sm" onClick={() => onAction(item, 'skip_next')}>Skip next</Button>
             <Button variant="outline" size="sm" onClick={() => onAction(item, item.active ? 'pause' : 'activate')}>
               {item.active ? 'Pause' : 'Activate'}
             </Button>
-          </div>
-        </div>
+            </div>
+          )}
+        />
       )) : (
         <p className="p-5 text-sm text-muted-foreground">No recurring transactions yet.</p>
       )}
-    </div>
+    </Surface>
   )
 }
 
@@ -108,6 +111,8 @@ export default function Finance({ embedded = false } = {}) {
   const [importContent, setImportContent] = useState('')
   const [importPreview, setImportPreview] = useState(null)
   const [isSubmitting, setIsSubmitting] = useState(false)
+  const [isRecurringDrawerOpen, setIsRecurringDrawerOpen] = useState(false)
+  const [isCreatingRecurring, setIsCreatingRecurring] = useState(false)
   const [isDeleting, setIsDeleting] = useState(false)
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false)
   const [showUnsavedWarning, setShowUnsavedWarning] = useState(false)
@@ -301,25 +306,21 @@ export default function Finance({ embedded = false } = {}) {
     }
   }
 
-  const createRecurring = async (event) => {
-    event.preventDefault()
-    const form = new FormData(event.currentTarget)
+  const createRecurring = async (payload) => {
+    setIsCreatingRecurring(true)
     try {
       await apiJsonRequest('/api/finance/recurring', {
         method: 'POST',
-        body: {
-          category_id: Number(form.get('category_id')),
-          amount: Number(form.get('amount')),
-          next_due_date: String(form.get('next_due_date')),
-          recurrence_rule: String(form.get('recurrence_rule')),
-          note: String(form.get('note') || ''),
-        },
+        body: payload,
       }, 'Failed to create recurring transaction')
-      event.currentTarget.reset()
       await loadFinanceExtras()
       toast.success('Recurring transaction created')
+      return true
     } catch (error) {
       toast.error('Recurring create failed', error.message)
+      return false
+    } finally {
+      setIsCreatingRecurring(false)
     }
   }
 
@@ -435,7 +436,7 @@ export default function Finance({ embedded = false } = {}) {
     return (
       <div className="space-y-6">
         <div className="h-24 w-full animate-pulse rounded-xl bg-muted/50" />
-        <div className="surface-panel overflow-hidden">
+        <Surface className="overflow-hidden">
           <div className="h-12 w-full border-b border-border/50 bg-muted/20" />
           {[...Array(5)].map((_, i) => (
             <div key={i} className="flex h-16 items-center gap-4 border-b border-border/50 px-4 last:border-0">
@@ -445,7 +446,7 @@ export default function Finance({ embedded = false } = {}) {
               <div className="h-4 w-full max-w-[200px] animate-pulse rounded bg-muted/40" />
             </div>
           ))}
-        </div>
+        </Surface>
       </div>
     )
   }
@@ -464,7 +465,7 @@ export default function Finance({ embedded = false } = {}) {
         <SegmentedControl items={TABS} value={activeTab} onChange={setActiveTab} />
       ) : null}
 
-      <div className="surface-panel grid gap-3 p-4 lg:grid-cols-[12rem_minmax(0,1fr)]">
+      <Surface className="grid gap-3 p-4 lg:grid-cols-[12rem_minmax(0,1fr)]">
         <Input type="month" value={month} onChange={(event) => setMonth(event.target.value || currentMonth())} aria-label="Finance month" />
         <form onSubmit={handleQuickAdd} className="flex gap-2">
           <Input
@@ -477,16 +478,16 @@ export default function Finance({ embedded = false } = {}) {
             Add
           </Button>
         </form>
-      </div>
+      </Surface>
 
       {activeTab === 'overview' ? (
         <div className="space-y-4">
           {summary ? (
-            <div className="surface-panel p-5">
+            <Surface className="p-5">
               <p className="text-base font-semibold text-foreground">{summary.sentence}</p>
-            </div>
+            </Surface>
           ) : null}
-          <Suspense fallback={<div className="surface-panel h-80 animate-pulse" />}>
+          <Suspense fallback={<Surface className="h-80 animate-pulse" />}>
             <FinanceOverview transactions={transactions} categories={categories} />
           </Suspense>
         </div>
@@ -508,31 +509,25 @@ export default function Finance({ embedded = false } = {}) {
       ) : null}
       {activeTab === 'recurring' ? (
         <div className="space-y-4">
-          <form onSubmit={createRecurring} className="surface-panel grid gap-3 p-4 md:grid-cols-2 xl:grid-cols-6">
-            <Select name="category_id" defaultValue={categories.find((category) => category.kind === 'expense')?.id || ''} required>
-              <option value="">Category</option>
-              {categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}
-            </Select>
-            <Input name="amount" type="number" step="0.01" min="0.01" placeholder="Amount" required />
-            <Input name="next_due_date" type="date" defaultValue={getLocalDateString()} required />
-            <Select name="recurrence_rule" defaultValue={`monthly:${1}@09:00`} aria-label="Repeat rule" required>
-              <option value="weekly:1@09:00">Weekly on Monday at 09:00</option>
-              <option value={`monthly:${1}@09:00`}>Monthly on the 1st at 09:00</option>
-              <option value="monthly:15@09:00">Monthly on the 15th at 09:00</option>
-              <option value="monthly:last@09:00">Monthly on the last day at 09:00</option>
-            </Select>
-            <Input name="note" placeholder="Note" />
-            <Button type="submit">
+          <div className="flex justify-end">
+            <Button type="button" onClick={() => setIsRecurringDrawerOpen(true)}>
               <Repeat2 className="h-4 w-4" aria-hidden="true" />
-              Add
+              New Recurring
             </Button>
-          </form>
+          </div>
           <RecurringPanel recurring={recurring} onAction={recurringAction} />
+          <RecurringDrawer
+            categories={categories}
+            open={isRecurringDrawerOpen}
+            onOpenChange={setIsRecurringDrawerOpen}
+            onSubmit={createRecurring}
+            isSubmitting={isCreatingRecurring}
+          />
         </div>
       ) : null}
       {activeTab === 'import' ? (
         <div className="space-y-4">
-          <div className="surface-panel space-y-3 p-4">
+          <Surface className="space-y-3 p-4">
             <Textarea
               value={importContent}
               onChange={(event) => setImportContent(event.target.value)}
@@ -551,9 +546,9 @@ export default function Finance({ embedded = false } = {}) {
                 Export CSV
               </a>
             </div>
-          </div>
+          </Surface>
           {importPreview ? (
-            <div className="surface-panel space-y-3 p-4">
+            <Surface className="space-y-3 p-4">
               <p className="text-sm font-semibold text-foreground">Preview: {importPreview.rows.length} sample rows</p>
               <div className="overflow-x-auto">
                 <table className="min-w-full text-left text-xs">
@@ -570,7 +565,7 @@ export default function Finance({ embedded = false } = {}) {
                 </table>
               </div>
               <Button onClick={commitImport}>Import transactions</Button>
-            </div>
+            </Surface>
           ) : null}
         </div>
       ) : null}

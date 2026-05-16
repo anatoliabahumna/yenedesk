@@ -16,6 +16,20 @@ function normalizeTransactionPayload(form) {
   }
 }
 
+function snapshotFinanceQueries(queryClient) {
+  return queryClient.getQueriesData({ queryKey: ['finance'] })
+}
+
+function rollbackFinanceQueries(queryClient, snapshot) {
+  for (const [queryKey, data] of snapshot || []) {
+    queryClient.setQueryData(queryKey, data)
+  }
+}
+
+function sameId(left, right) {
+  return String(left) === String(right)
+}
+
 export function useFinanceData(toast) {
   const queryClient = useQueryClient()
 
@@ -50,7 +64,40 @@ export function useFinanceData(toast) {
 
       return apiJsonRequest(url, { method, body: form }, currentCategory ? 'Failed to save category' : 'Failed to create category')
     },
-    onSuccess: invalidateFinance,
+    onMutate: async ({ form, currentCategory }) => {
+      await queryClient.cancelQueries({ queryKey: ['finance'] })
+      const snapshot = snapshotFinanceQueries(queryClient)
+      const optimisticId = currentCategory?.id || `pending-${Date.now()}`
+      const optimisticCategory = {
+        ...(currentCategory || {}),
+        id: optimisticId,
+        name: form.name,
+        kind: form.kind,
+      }
+
+      queryClient.setQueryData(financeQueryKeys.categories, (current = []) => {
+        if (!Array.isArray(current)) return current
+        if (currentCategory) {
+          return current.map((category) => (sameId(category.id, currentCategory.id) ? optimisticCategory : category))
+        }
+        return [optimisticCategory, ...current]
+      })
+
+      return { snapshot, optimisticId }
+    },
+    onSuccess: (savedCategory, _variables, context) => {
+      if (!savedCategory || !context?.optimisticId) return
+      queryClient.setQueryData(financeQueryKeys.categories, (current = []) => (
+        Array.isArray(current)
+          ? current.map((category) => (sameId(category.id, context.optimisticId) ? savedCategory : category))
+          : current
+      ))
+    },
+    onError: (error, _variables, context) => {
+      rollbackFinanceQueries(queryClient, context?.snapshot)
+      toast.error('Failed to save category', error.message)
+    },
+    onSettled: invalidateFinance,
   })
 
   const saveTransactionMutation = useMutation({
@@ -64,7 +111,42 @@ export function useFinanceData(toast) {
         currentTransaction ? 'Failed to save transaction' : 'Failed to create transaction',
       )
     },
-    onSuccess: invalidateFinance,
+    onMutate: async ({ form, currentTransaction }) => {
+      await queryClient.cancelQueries({ queryKey: ['finance'] })
+      const snapshot = snapshotFinanceQueries(queryClient)
+      const optimisticId = currentTransaction?.id || `pending-${Date.now()}`
+      const category = (categoriesQuery.data || []).find((item) => sameId(item.id, form.category_id))
+      const optimisticTransaction = {
+        ...(currentTransaction || {}),
+        ...normalizeTransactionPayload(form),
+        id: optimisticId,
+        category_name: category?.name || currentTransaction?.category_name || 'Category',
+        category_kind: category?.kind || currentTransaction?.category_kind || 'expense',
+      }
+
+      queryClient.setQueryData(financeQueryKeys.transactions, (current = []) => {
+        if (!Array.isArray(current)) return current
+        if (currentTransaction) {
+          return current.map((transaction) => (sameId(transaction.id, currentTransaction.id) ? optimisticTransaction : transaction))
+        }
+        return [optimisticTransaction, ...current]
+      })
+
+      return { snapshot, optimisticId }
+    },
+    onSuccess: (savedTransaction, _variables, context) => {
+      if (!savedTransaction || !context?.optimisticId) return
+      queryClient.setQueryData(financeQueryKeys.transactions, (current = []) => (
+        Array.isArray(current)
+          ? current.map((transaction) => (sameId(transaction.id, context.optimisticId) ? savedTransaction : transaction))
+          : current
+      ))
+    },
+    onError: (error, _variables, context) => {
+      rollbackFinanceQueries(queryClient, context?.snapshot)
+      toast.error('Failed to save transaction', error.message)
+    },
+    onSettled: invalidateFinance,
   })
 
   const deleteMutation = useMutation({
