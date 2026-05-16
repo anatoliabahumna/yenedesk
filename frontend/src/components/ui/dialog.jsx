@@ -24,7 +24,7 @@ const DialogContent = React.forwardRef(({ className, children, showCloseButton =
       ref={ref}
       {...props}
       className={cn(
-        "fixed left-1/2 top-1/2 z-50 grid max-h-[90dvh] w-[calc(100%-2rem)] max-w-xl -translate-x-1/2 -translate-y-1/2 gap-4 overflow-y-auto rounded-[1.5rem] border border-border/70 bg-background/95 p-6 shadow-[0_32px_120px_-40px_rgba(15,23,42,0.85)] transition-[opacity,transform] data-[state=closed]:scale-[0.98] data-[state=closed]:opacity-0 data-[state=open]:opacity-100 sm:w-full",
+        "fixed left-1/2 top-1/2 z-50 grid max-h-[90dvh] w-[calc(100%-2rem)] max-w-xl -translate-x-1/2 -translate-y-1/2 gap-4 overflow-y-auto rounded-lg border border-border/70 bg-background/95 p-6 [box-shadow:var(--shadow-pop)] transition-[opacity,transform] data-[state=closed]:scale-[0.98] data-[state=closed]:opacity-0 data-[state=open]:opacity-100 sm:w-full",
         className
       )}
     >

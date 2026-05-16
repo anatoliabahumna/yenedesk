@@ -133,7 +133,7 @@ export default function Review() {
               ))}
             </div>
           ) : (
-            <p className="text-sm text-muted-foreground">No carryover items are waiting on you right now.</p>
+            <p className="text-sm text-muted-foreground">Nothing carried over.</p>
           )}
         </SectionCard>
 
@@ -153,7 +153,7 @@ export default function Review() {
               ))}
             </div>
           ) : (
-            <p className="text-sm text-muted-foreground">Nothing in the recent set is currently marked complete.</p>
+            <p className="text-sm text-muted-foreground">Nothing completed this week.</p>
           )}
         </SectionCard>
       </div>
@@ -170,7 +170,7 @@ export default function Review() {
               ))}
             </div>
           ) : (
-            <p className="text-sm text-muted-foreground">No notes or journal entries were updated this week.</p>
+            <p className="text-sm text-muted-foreground">No notes this week.</p>
           )}
         </SectionCard>
 
@@ -199,7 +199,7 @@ export default function Review() {
 
           <SectionCard
             title="Money And Meals"
-            description="Supporting context for your weekly decisions."
+            description="Money and meal context for your weekly decisions."
           >
             <div className="space-y-4">
               <div>
@@ -214,7 +214,7 @@ export default function Review() {
                     ))}
                   </div>
                 ) : (
-                  <p className="mt-2 text-sm text-muted-foreground">No transactions landed this week.</p>
+                  <p className="mt-2 text-sm text-muted-foreground">No transactions this week.</p>
                 )}
               </div>
 
@@ -230,7 +230,7 @@ export default function Review() {
                     ))}
                   </div>
                 ) : (
-                  <p className="mt-2 text-sm text-muted-foreground">No meal plans were scheduled for this week.</p>
+                  <p className="mt-2 text-sm text-muted-foreground">No meals planned this week.</p>
                 )}
               </div>
             </div>

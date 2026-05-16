@@ -12,7 +12,7 @@ export function SectionCard({
   return (
     <section
       className={cn(
-        'min-w-0 overflow-hidden rounded-[1.25rem] border border-border/70 bg-card/90 shadow-[0_18px_50px_-32px_rgba(15,23,42,0.55)] backdrop-blur-sm',
+        'min-w-0 overflow-hidden rounded-lg border border-border/70 bg-card/90 [box-shadow:var(--shadow-card)] backdrop-blur-sm',
         className,
       )}
     >
@@ -24,7 +24,7 @@ export function SectionCard({
           )}
         >
           <div className="space-y-1">
-            {title ? <h2 className="text-sm font-semibold uppercase tracking-[0.16em] text-muted-foreground">{title}</h2> : null}
+            {title ? <h2 className="text-sm font-semibold text-foreground">{title}</h2> : null}
             {description ? <p className="text-sm leading-6 text-muted-foreground">{description}</p> : null}
           </div>
           {action ? <div className="flex items-center gap-2">{action}</div> : null}

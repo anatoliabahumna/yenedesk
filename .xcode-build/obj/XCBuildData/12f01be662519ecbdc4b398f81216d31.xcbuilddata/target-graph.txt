@@ -1,0 +1,2 @@
+Target dependency graph (1 target)
+Target 'YeneDeskNative' in project 'YeneDeskNative' (no dependencies)

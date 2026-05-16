@@ -1,0 +1,339 @@
+{
+  "" : {
+    "diagnostics" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/YeneDeskNative-primary.dia",
+    "emit-module-dependencies" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/YeneDeskNative-primary-emit-module.d",
+    "emit-module-diagnostics" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/YeneDeskNative-primary-emit-module.dia",
+    "pch" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/YeneDeskNative-primary-Bridging-header.pch",
+    "swift-dependencies" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/YeneDeskNative-primary.swiftdeps"
+  },
+  "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/DerivedSources/GeneratedAssetSymbols.swift" : {
+    "const-values" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/GeneratedAssetSymbols.swiftconstvalues",
+    "dependencies" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/GeneratedAssetSymbols.d",
+    "diagnostics" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/GeneratedAssetSymbols.dia",
+    "index-unit-output-path" : "/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/GeneratedAssetSymbols.o",
+    "llvm-bc" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/GeneratedAssetSymbols.bc",
+    "object" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/GeneratedAssetSymbols.o",
+    "swift-dependencies" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/GeneratedAssetSymbols.swiftdeps",
+    "swiftmodule" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/GeneratedAssetSymbols~partial.swiftmodule"
+  },
+  "/Users/mac/Desktop/YeneDesk_clean_main/ios/YeneDeskNative/App/AppConfiguration.swift" : {
+    "const-values" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/AppConfiguration.swiftconstvalues",
+    "dependencies" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/AppConfiguration.d",
+    "diagnostics" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/AppConfiguration.dia",
+    "index-unit-output-path" : "/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/AppConfiguration.o",
+    "llvm-bc" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/AppConfiguration.bc",
+    "object" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/AppConfiguration.o",
+    "swift-dependencies" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/AppConfiguration.swiftdeps",
+    "swiftmodule" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/AppConfiguration~partial.swiftmodule"
+  },
+  "/Users/mac/Desktop/YeneDesk_clean_main/ios/YeneDeskNative/App/DataChangeBus.swift" : {
+    "const-values" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/DataChangeBus.swiftconstvalues",
+    "dependencies" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/DataChangeBus.d",
+    "diagnostics" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/DataChangeBus.dia",
+    "index-unit-output-path" : "/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/DataChangeBus.o",
+    "llvm-bc" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/DataChangeBus.bc",
+    "object" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/DataChangeBus.o",
+    "swift-dependencies" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/DataChangeBus.swiftdeps",
+    "swiftmodule" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/DataChangeBus~partial.swiftmodule"
+  },
+  "/Users/mac/Desktop/YeneDesk_clean_main/ios/YeneDeskNative/App/MainTabView.swift" : {
+    "const-values" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/MainTabView.swiftconstvalues",
+    "dependencies" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/MainTabView.d",
+    "diagnostics" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/MainTabView.dia",
+    "index-unit-output-path" : "/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/MainTabView.o",
+    "llvm-bc" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/MainTabView.bc",
+    "object" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/MainTabView.o",
+    "swift-dependencies" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/MainTabView.swiftdeps",
+    "swiftmodule" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/MainTabView~partial.swiftmodule"
+  },
+  "/Users/mac/Desktop/YeneDesk_clean_main/ios/YeneDeskNative/App/RootView.swift" : {
+    "const-values" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/RootView.swiftconstvalues",
+    "dependencies" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/RootView.d",
+    "diagnostics" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/RootView.dia",
+    "index-unit-output-path" : "/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/RootView.o",
+    "llvm-bc" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/RootView.bc",
+    "object" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/RootView.o",
+    "swift-dependencies" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/RootView.swiftdeps",
+    "swiftmodule" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/RootView~partial.swiftmodule"
+  },
+  "/Users/mac/Desktop/YeneDesk_clean_main/ios/YeneDeskNative/App/WorkspaceStore.swift" : {
+    "const-values" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/WorkspaceStore.swiftconstvalues",
+    "dependencies" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/WorkspaceStore.d",
+    "diagnostics" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/WorkspaceStore.dia",
+    "index-unit-output-path" : "/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/WorkspaceStore.o",
+    "llvm-bc" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/WorkspaceStore.bc",
+    "object" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/WorkspaceStore.o",
+    "swift-dependencies" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/WorkspaceStore.swiftdeps",
+    "swiftmodule" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/WorkspaceStore~partial.swiftmodule"
+  },
+  "/Users/mac/Desktop/YeneDesk_clean_main/ios/YeneDeskNative/Features/Desk/InboxView.swift" : {
+    "const-values" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/InboxView.swiftconstvalues",
+    "dependencies" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/InboxView.d",
+    "diagnostics" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/InboxView.dia",
+    "index-unit-output-path" : "/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/InboxView.o",
+    "llvm-bc" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/InboxView.bc",
+    "object" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/InboxView.o",
+    "swift-dependencies" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/InboxView.swiftdeps",
+    "swiftmodule" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/InboxView~partial.swiftmodule"
+  },
+  "/Users/mac/Desktop/YeneDesk_clean_main/ios/YeneDeskNative/Features/Desk/InboxViewModel.swift" : {
+    "const-values" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/InboxViewModel.swiftconstvalues",
+    "dependencies" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/InboxViewModel.d",
+    "diagnostics" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/InboxViewModel.dia",
+    "index-unit-output-path" : "/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/InboxViewModel.o",
+    "llvm-bc" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/InboxViewModel.bc",
+    "object" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/InboxViewModel.o",
+    "swift-dependencies" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/InboxViewModel.swiftdeps",
+    "swiftmodule" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/InboxViewModel~partial.swiftmodule"
+  },
+  "/Users/mac/Desktop/YeneDesk_clean_main/ios/YeneDeskNative/Features/Desk/NotesView.swift" : {
+    "const-values" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/NotesView.swiftconstvalues",
+    "dependencies" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/NotesView.d",
+    "diagnostics" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/NotesView.dia",
+    "index-unit-output-path" : "/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/NotesView.o",
+    "llvm-bc" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/NotesView.bc",
+    "object" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/NotesView.o",
+    "swift-dependencies" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/NotesView.swiftdeps",
+    "swiftmodule" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/NotesView~partial.swiftmodule"
+  },
+  "/Users/mac/Desktop/YeneDesk_clean_main/ios/YeneDeskNative/Features/Desk/NotesViewModel.swift" : {
+    "const-values" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/NotesViewModel.swiftconstvalues",
+    "dependencies" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/NotesViewModel.d",
+    "diagnostics" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/NotesViewModel.dia",
+    "index-unit-output-path" : "/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/NotesViewModel.o",
+    "llvm-bc" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/NotesViewModel.bc",
+    "object" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/NotesViewModel.o",
+    "swift-dependencies" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/NotesViewModel.swiftdeps",
+    "swiftmodule" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/NotesViewModel~partial.swiftmodule"
+  },
+  "/Users/mac/Desktop/YeneDesk_clean_main/ios/YeneDeskNative/Features/Review/ReviewView.swift" : {
+    "const-values" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/ReviewView.swiftconstvalues",
+    "dependencies" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/ReviewView.d",
+    "diagnostics" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/ReviewView.dia",
+    "index-unit-output-path" : "/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/ReviewView.o",
+    "llvm-bc" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/ReviewView.bc",
+    "object" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/ReviewView.o",
+    "swift-dependencies" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/ReviewView.swiftdeps",
+    "swiftmodule" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/ReviewView~partial.swiftmodule"
+  },
+  "/Users/mac/Desktop/YeneDesk_clean_main/ios/YeneDeskNative/Features/Review/ReviewViewModel.swift" : {
+    "const-values" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/ReviewViewModel.swiftconstvalues",
+    "dependencies" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/ReviewViewModel.d",
+    "diagnostics" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/ReviewViewModel.dia",
+    "index-unit-output-path" : "/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/ReviewViewModel.o",
+    "llvm-bc" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/ReviewViewModel.bc",
+    "object" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/ReviewViewModel.o",
+    "swift-dependencies" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/ReviewViewModel.swiftdeps",
+    "swiftmodule" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/ReviewViewModel~partial.swiftmodule"
+  },
+  "/Users/mac/Desktop/YeneDesk_clean_main/ios/YeneDeskNative/Features/Settings/SettingsView.swift" : {
+    "const-values" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/SettingsView.swiftconstvalues",
+    "dependencies" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/SettingsView.d",
+    "diagnostics" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/SettingsView.dia",
+    "index-unit-output-path" : "/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/SettingsView.o",
+    "llvm-bc" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/SettingsView.bc",
+    "object" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/SettingsView.o",
+    "swift-dependencies" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/SettingsView.swiftdeps",
+    "swiftmodule" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/SettingsView~partial.swiftmodule"
+  },
+  "/Users/mac/Desktop/YeneDesk_clean_main/ios/YeneDeskNative/Features/Setup/ConnectionSetupView.swift" : {
+    "const-values" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/ConnectionSetupView.swiftconstvalues",
+    "dependencies" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/ConnectionSetupView.d",
+    "diagnostics" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/ConnectionSetupView.dia",
+    "index-unit-output-path" : "/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/ConnectionSetupView.o",
+    "llvm-bc" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/ConnectionSetupView.bc",
+    "object" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/ConnectionSetupView.o",
+    "swift-dependencies" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/ConnectionSetupView.swiftdeps",
+    "swiftmodule" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/ConnectionSetupView~partial.swiftmodule"
+  },
+  "/Users/mac/Desktop/YeneDesk_clean_main/ios/YeneDeskNative/Features/Today/AskDeskSheet.swift" : {
+    "const-values" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/AskDeskSheet.swiftconstvalues",
+    "dependencies" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/AskDeskSheet.d",
+    "diagnostics" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/AskDeskSheet.dia",
+    "index-unit-output-path" : "/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/AskDeskSheet.o",
+    "llvm-bc" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/AskDeskSheet.bc",
+    "object" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/AskDeskSheet.o",
+    "swift-dependencies" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/AskDeskSheet.swiftdeps",
+    "swiftmodule" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/AskDeskSheet~partial.swiftmodule"
+  },
+  "/Users/mac/Desktop/YeneDesk_clean_main/ios/YeneDeskNative/Features/Today/CaptureSheet.swift" : {
+    "const-values" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/CaptureSheet.swiftconstvalues",
+    "dependencies" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/CaptureSheet.d",
+    "diagnostics" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/CaptureSheet.dia",
+    "index-unit-output-path" : "/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/CaptureSheet.o",
+    "llvm-bc" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/CaptureSheet.bc",
+    "object" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/CaptureSheet.o",
+    "swift-dependencies" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/CaptureSheet.swiftdeps",
+    "swiftmodule" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/CaptureSheet~partial.swiftmodule"
+  },
+  "/Users/mac/Desktop/YeneDesk_clean_main/ios/YeneDeskNative/Features/Today/TodayView.swift" : {
+    "const-values" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/TodayView.swiftconstvalues",
+    "dependencies" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/TodayView.d",
+    "diagnostics" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/TodayView.dia",
+    "index-unit-output-path" : "/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/TodayView.o",
+    "llvm-bc" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/TodayView.bc",
+    "object" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/TodayView.o",
+    "swift-dependencies" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/TodayView.swiftdeps",
+    "swiftmodule" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/TodayView~partial.swiftmodule"
+  },
+  "/Users/mac/Desktop/YeneDesk_clean_main/ios/YeneDeskNative/Features/Today/TodayViewModel.swift" : {
+    "const-values" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/TodayViewModel.swiftconstvalues",
+    "dependencies" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/TodayViewModel.d",
+    "diagnostics" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/TodayViewModel.dia",
+    "index-unit-output-path" : "/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/TodayViewModel.o",
+    "llvm-bc" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/TodayViewModel.bc",
+    "object" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/TodayViewModel.o",
+    "swift-dependencies" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/TodayViewModel.swiftdeps",
+    "swiftmodule" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/TodayViewModel~partial.swiftmodule"
+  },
+  "/Users/mac/Desktop/YeneDesk_clean_main/ios/YeneDeskNative/Features/Track/LogsView.swift" : {
+    "const-values" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/LogsView.swiftconstvalues",
+    "dependencies" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/LogsView.d",
+    "diagnostics" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/LogsView.dia",
+    "index-unit-output-path" : "/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/LogsView.o",
+    "llvm-bc" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/LogsView.bc",
+    "object" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/LogsView.o",
+    "swift-dependencies" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/LogsView.swiftdeps",
+    "swiftmodule" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/LogsView~partial.swiftmodule"
+  },
+  "/Users/mac/Desktop/YeneDesk_clean_main/ios/YeneDeskNative/Features/Track/LogsViewModels.swift" : {
+    "const-values" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/LogsViewModels.swiftconstvalues",
+    "dependencies" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/LogsViewModels.d",
+    "diagnostics" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/LogsViewModels.dia",
+    "index-unit-output-path" : "/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/LogsViewModels.o",
+    "llvm-bc" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/LogsViewModels.bc",
+    "object" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/LogsViewModels.o",
+    "swift-dependencies" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/LogsViewModels.swiftdeps",
+    "swiftmodule" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/LogsViewModels~partial.swiftmodule"
+  },
+  "/Users/mac/Desktop/YeneDesk_clean_main/ios/YeneDeskNative/Models/Models.swift" : {
+    "const-values" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/Models.swiftconstvalues",
+    "dependencies" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/Models.d",
+    "diagnostics" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/Models.dia",
+    "index-unit-output-path" : "/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/Models.o",
+    "llvm-bc" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/Models.bc",
+    "object" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/Models.o",
+    "swift-dependencies" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/Models.swiftdeps",
+    "swiftmodule" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/Models~partial.swiftmodule"
+  },
+  "/Users/mac/Desktop/YeneDesk_clean_main/ios/YeneDeskNative/Networking/APIClient.swift" : {
+    "const-values" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/APIClient.swiftconstvalues",
+    "dependencies" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/APIClient.d",
+    "diagnostics" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/APIClient.dia",
+    "index-unit-output-path" : "/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/APIClient.o",
+    "llvm-bc" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/APIClient.bc",
+    "object" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/APIClient.o",
+    "swift-dependencies" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/APIClient.swiftdeps",
+    "swiftmodule" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/APIClient~partial.swiftmodule"
+  },
+  "/Users/mac/Desktop/YeneDesk_clean_main/ios/YeneDeskNative/Networking/APIError.swift" : {
+    "const-values" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/APIError.swiftconstvalues",
+    "dependencies" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/APIError.d",
+    "diagnostics" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/APIError.dia",
+    "index-unit-output-path" : "/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/APIError.o",
+    "llvm-bc" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/APIError.bc",
+    "object" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/APIError.o",
+    "swift-dependencies" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/APIError.swiftdeps",
+    "swiftmodule" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/APIError~partial.swiftmodule"
+  },
+  "/Users/mac/Desktop/YeneDesk_clean_main/ios/YeneDeskNative/Persistence/CachedResponse.swift" : {
+    "const-values" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/CachedResponse.swiftconstvalues",
+    "dependencies" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/CachedResponse.d",
+    "diagnostics" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/CachedResponse.dia",
+    "index-unit-output-path" : "/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/CachedResponse.o",
+    "llvm-bc" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/CachedResponse.bc",
+    "object" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/CachedResponse.o",
+    "swift-dependencies" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/CachedResponse.swiftdeps",
+    "swiftmodule" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/CachedResponse~partial.swiftmodule"
+  },
+  "/Users/mac/Desktop/YeneDesk_clean_main/ios/YeneDeskNative/Persistence/OfflineCache.swift" : {
+    "const-values" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/OfflineCache.swiftconstvalues",
+    "dependencies" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/OfflineCache.d",
+    "diagnostics" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/OfflineCache.dia",
+    "index-unit-output-path" : "/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/OfflineCache.o",
+    "llvm-bc" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/OfflineCache.bc",
+    "object" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/OfflineCache.o",
+    "swift-dependencies" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/OfflineCache.swiftdeps",
+    "swiftmodule" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/OfflineCache~partial.swiftmodule"
+  },
+  "/Users/mac/Desktop/YeneDesk_clean_main/ios/YeneDeskNative/Security/LocalDevelopmentNotes.swift" : {
+    "const-values" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/LocalDevelopmentNotes.swiftconstvalues",
+    "dependencies" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/LocalDevelopmentNotes.d",
+    "diagnostics" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/LocalDevelopmentNotes.dia",
+    "index-unit-output-path" : "/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/LocalDevelopmentNotes.o",
+    "llvm-bc" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/LocalDevelopmentNotes.bc",
+    "object" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/LocalDevelopmentNotes.o",
+    "swift-dependencies" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/LocalDevelopmentNotes.swiftdeps",
+    "swiftmodule" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/LocalDevelopmentNotes~partial.swiftmodule"
+  },
+  "/Users/mac/Desktop/YeneDesk_clean_main/ios/YeneDeskNative/SharedUI/Components.swift" : {
+    "const-values" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/Components.swiftconstvalues",
+    "dependencies" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/Components.d",
+    "diagnostics" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/Components.dia",
+    "index-unit-output-path" : "/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/Components.o",
+    "llvm-bc" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/Components.bc",
+    "object" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/Components.o",
+    "swift-dependencies" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/Components.swiftdeps",
+    "swiftmodule" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/Components~partial.swiftmodule"
+  },
+  "/Users/mac/Desktop/YeneDesk_clean_main/ios/YeneDeskNative/Utilities/DashboardComposer.swift" : {
+    "const-values" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/DashboardComposer.swiftconstvalues",
+    "dependencies" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/DashboardComposer.d",
+    "diagnostics" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/DashboardComposer.dia",
+    "index-unit-output-path" : "/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/DashboardComposer.o",
+    "llvm-bc" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/DashboardComposer.bc",
+    "object" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/DashboardComposer.o",
+    "swift-dependencies" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/DashboardComposer.swiftdeps",
+    "swiftmodule" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/DashboardComposer~partial.swiftmodule"
+  },
+  "/Users/mac/Desktop/YeneDesk_clean_main/ios/YeneDeskNative/Utilities/DateUtilities.swift" : {
+    "const-values" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/DateUtilities.swiftconstvalues",
+    "dependencies" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/DateUtilities.d",
+    "diagnostics" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/DateUtilities.dia",
+    "index-unit-output-path" : "/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/DateUtilities.o",
+    "llvm-bc" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/DateUtilities.bc",
+    "object" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/DateUtilities.o",
+    "swift-dependencies" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/DateUtilities.swiftdeps",
+    "swiftmodule" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/DateUtilities~partial.swiftmodule"
+  },
+  "/Users/mac/Desktop/YeneDesk_clean_main/ios/YeneDeskNative/Utilities/Formatters.swift" : {
+    "const-values" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/Formatters.swiftconstvalues",
+    "dependencies" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/Formatters.d",
+    "diagnostics" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/Formatters.dia",
+    "index-unit-output-path" : "/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/Formatters.o",
+    "llvm-bc" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/Formatters.bc",
+    "object" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/Formatters.o",
+    "swift-dependencies" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/Formatters.swiftdeps",
+    "swiftmodule" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/Formatters~partial.swiftmodule"
+  },
+  "/Users/mac/Desktop/YeneDesk_clean_main/ios/YeneDeskNative/Utilities/RichTextCodec.swift" : {
+    "const-values" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/RichTextCodec.swiftconstvalues",
+    "dependencies" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/RichTextCodec.d",
+    "diagnostics" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/RichTextCodec.dia",
+    "index-unit-output-path" : "/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/RichTextCodec.o",
+    "llvm-bc" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/RichTextCodec.bc",
+    "object" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/RichTextCodec.o",
+    "swift-dependencies" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/RichTextCodec.swiftdeps",
+    "swiftmodule" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/RichTextCodec~partial.swiftmodule"
+  },
+  "/Users/mac/Desktop/YeneDesk_clean_main/ios/YeneDeskNative/Utilities/Validators.swift" : {
+    "const-values" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/Validators.swiftconstvalues",
+    "dependencies" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/Validators.d",
+    "diagnostics" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/Validators.dia",
+    "index-unit-output-path" : "/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/Validators.o",
+    "llvm-bc" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/Validators.bc",
+    "object" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/Validators.o",
+    "swift-dependencies" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/Validators.swiftdeps",
+    "swiftmodule" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/Validators~partial.swiftmodule"
+  },
+  "/Users/mac/Desktop/YeneDesk_clean_main/ios/YeneDeskNative/YeneDeskNativeApp.swift" : {
+    "const-values" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/YeneDeskNativeApp.swiftconstvalues",
+    "dependencies" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/YeneDeskNativeApp.d",
+    "diagnostics" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/YeneDeskNativeApp.dia",
+    "index-unit-output-path" : "/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/YeneDeskNativeApp.o",
+    "llvm-bc" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/YeneDeskNativeApp.bc",
+    "object" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/YeneDeskNativeApp.o",
+    "swift-dependencies" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/YeneDeskNativeApp.swiftdeps",
+    "swiftmodule" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj/YeneDeskNative.build/Debug-iphonesimulator/YeneDeskNative.build/Objects-normal/arm64/YeneDeskNativeApp~partial.swiftmodule"
+  }
+}

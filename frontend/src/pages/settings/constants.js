@@ -23,7 +23,6 @@ export const SETTINGS_SECTIONS = [
   { id: 'core', label: 'Core' },
   { id: 'backups', label: 'Backups' },
   { id: 'integrations', label: 'Integrations' },
-  { id: 'security', label: 'Security' },
 ]
 
 export const DEFAULT_CORE_SETTINGS = {

@@ -7,7 +7,7 @@ import { useToast } from '@/components/ui/use-toast'
 import { apiJsonRequest } from '@/lib/api'
 import { queryKeys } from '@/lib/query'
 import { normalizeConfig } from './constants'
-import { ConfigField, StatusChip } from './shared'
+import { StatusChip, StatusRows } from './shared'
 
 export function TelegramPanel() {
   const { toast } = useToast()
@@ -39,12 +39,39 @@ export function TelegramPanel() {
   const telegramAllowedUserStatus = config.telegram.allowedUserIdSet ? 'Configured' : 'Missing environment or setting value'
   const telegramWebhookSecretStatus = config.telegram.webhookSecretSet ? 'Available via environment' : 'Missing environment value'
   const telegramAppBaseUrlStatus = config.telegram.appBaseUrlSet ? 'Configured' : 'Missing environment or setting value'
+  const rows = [
+    {
+      label: 'Bot token',
+      value: telegramBotTokenStatus,
+      meta: 'Set in the server environment.',
+    },
+    {
+      label: 'Allowed user ID',
+      value: telegramAllowedUserStatus,
+      meta: 'Only this Telegram user can submit messages to the workspace.',
+    },
+    {
+      label: 'Webhook secret',
+      value: telegramWebhookSecretStatus,
+      meta: 'Set in the server environment.',
+    },
+    {
+      label: 'App base URL',
+      value: telegramAppBaseUrlStatus,
+      meta: 'Used to compute the webhook URL for deployed environments.',
+    },
+    {
+      label: 'Webhook URL',
+      value: config.telegram.webhookUrl || 'Add an app base URL to generate the webhook endpoint.',
+      breakAll: true,
+    },
+  ]
 
   return (
     <SectionCard
       title="Telegram Intake"
-      description="The capture intake channel behind the Inbox and review flow."
-      action={<StatusChip tone={config.telegram.configured ? 'success' : 'warning'}>{config.telegram.configured ? 'Configured' : 'Needs setup'}</StatusChip>}
+      description="Configured via environment. Re-check the webhook when deployment settings change."
+      action={<StatusChip tone={config.telegram.configured ? 'success' : 'warning'}>{config.telegram.configured ? 'Connected' : 'Not connected'}</StatusChip>}
     >
       {configQuery.isLoading ? (
         <div className="flex items-center gap-2 py-4 text-sm text-muted-foreground">
@@ -53,64 +80,9 @@ export function TelegramPanel() {
         </div>
       ) : (
         <div className="space-y-4">
-          <div className="grid gap-4 md:grid-cols-2">
-            <ConfigField
-              id="telegram-bot-token"
-              label="Bot Token"
-              value=""
-              onChange={() => {}}
-              placeholder={config.telegram.botTokenSet ? 'Configured on the server' : 'Set TELEGRAM_BOT_TOKEN in backend/.env'}
-              type="password"
-              disabled
-              hint="Managed server-side only. Set TELEGRAM_BOT_TOKEN in the backend environment."
-              source={config.telegram.sources?.botToken}
-              statusLabel={telegramBotTokenStatus}
-            />
-
-            <ConfigField
-              id="telegram-user-id"
-              label="Allowed User ID"
-              value=""
-              onChange={() => {}}
-              placeholder={config.telegram.allowedUserIdSet ? 'Configured on the server' : 'Set TELEGRAM_ALLOWED_USER_ID in backend/.env'}
-              disabled
-              hint="Only this Telegram user can submit messages to the workspace."
-              statusLabel={telegramAllowedUserStatus}
-            />
-
-            <ConfigField
-              id="telegram-webhook-secret"
-              label="Webhook Secret"
-              value=""
-              onChange={() => {}}
-              placeholder={config.telegram.webhookSecretSet ? 'Configured on the server' : 'Set TELEGRAM_WEBHOOK_SECRET in backend/.env'}
-              type="password"
-              disabled
-              hint="Managed server-side only. Set TELEGRAM_WEBHOOK_SECRET in the backend environment."
-              source={config.telegram.sources?.webhookSecret}
-              statusLabel={telegramWebhookSecretStatus}
-            />
-
-            <ConfigField
-              id="telegram-app-base-url"
-              label="App Base URL"
-              value=""
-              onChange={() => {}}
-              placeholder={config.telegram.appBaseUrlSet ? 'Configured on the server' : 'Set APP_BASE_URL in backend/.env'}
-              disabled
-              hint="Used to compute the webhook URL for deployed environments."
-              statusLabel={telegramAppBaseUrlStatus}
-            />
-          </div>
+          <StatusRows rows={rows} />
 
           <div className="grid gap-4 lg:grid-cols-[1fr_0.9fr]">
-            <div className="rounded-xl border border-border bg-background px-4 py-4">
-              <div className="text-sm font-medium text-foreground">Webhook URL</div>
-              <p className="mt-2 break-all text-sm text-muted-foreground">
-                {config.telegram.webhookUrl || 'Add an app base URL to generate the webhook endpoint.'}
-              </p>
-            </div>
-
             <div className="rounded-xl border border-border bg-background px-4 py-4">
               <div className="flex items-center gap-2 text-sm font-medium text-foreground">
                 <Bot className="h-4 w-4 text-primary" aria-hidden="true" />
@@ -134,17 +106,16 @@ export function TelegramPanel() {
           <div className="flex flex-wrap gap-2">
             <Button
               variant="outline"
-              onClick={() => reloadWebhookInfo()}
-              disabled={webhookQuery.isFetching || !config.telegram.botTokenSet}
+              onClick={() => {
+                if (webhookQuery.isFetching || !config.telegram.botTokenSet) return
+                reloadWebhookInfo()
+              }}
+              data-busy={webhookQuery.isFetching || !config.telegram.botTokenSet}
             >
               {webhookQuery.isFetching ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <RefreshCcw className="h-4 w-4" aria-hidden="true" />}
               Check Webhook
             </Button>
           </div>
-
-          <p className="text-sm text-muted-foreground">
-            Messages stay in preview mode until you confirm them. Use the CLI scripts for webhook set/delete operations in deployed HTTPS environments.
-          </p>
         </div>
       )}
     </SectionCard>

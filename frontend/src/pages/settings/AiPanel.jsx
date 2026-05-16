@@ -7,7 +7,7 @@ import { useToast } from '@/components/ui/use-toast'
 import { apiJsonRequest } from '@/lib/api'
 import { queryKeys } from '@/lib/query'
 import { getProviderLabel, normalizeConfig } from './constants'
-import { ConfigField, StatusChip } from './shared'
+import { StatusChip, StatusRows } from './shared'
 
 export function AiPanel() {
   const { toast } = useToast()
@@ -23,12 +23,33 @@ export function AiPanel() {
   const config = normalizeConfig(configQuery.data)
   const reloadConfig = configQuery.refetch
   const aiApiKeyStatus = config.ai.apiKeyConfigured ? `Configured via ${config.ai.apiKeyEnvName}` : `Missing ${config.ai.apiKeyEnvName}`
+  const rows = [
+    {
+      label: 'Provider',
+      value: getProviderLabel(config.ai.provider),
+    },
+    {
+      label: 'API key',
+      value: config.ai.apiKeyConfigured ? 'Set in the server environment.' : aiApiKeyStatus,
+    },
+    {
+      label: 'Model',
+      value: config.ai.model || 'Not set',
+      meta: 'Model is set on the server.',
+    },
+    {
+      label: 'Base URL',
+      value: config.ai.baseURL || 'Provider default',
+      meta: 'Falls back to the provider default.',
+      breakAll: true,
+    },
+  ]
 
   return (
     <SectionCard
       title="AI"
-      description="The provider and model that power Ask Your Desk and structured capture."
-      action={<StatusChip tone={config.ai.configured ? 'success' : 'warning'}>{config.ai.configured ? 'Configured' : 'Needs setup'}</StatusChip>}
+      description="Configured via environment. Refresh to re-check."
+      action={<StatusChip tone={config.ai.configured ? 'success' : 'warning'}>{config.ai.configured ? 'Connected' : 'Not connected'}</StatusChip>}
     >
       {configQuery.isLoading ? (
         <div className="flex items-center gap-2 py-4 text-sm text-muted-foreground">
@@ -37,52 +58,13 @@ export function AiPanel() {
         </div>
       ) : (
         <div className="space-y-4">
-          <ConfigField
-            id="ai-provider"
-            label="Provider"
-            value={getProviderLabel(config.ai.provider)}
-            onChange={() => {}}
-            placeholder="AI_PROVIDER"
-            disabled
-          />
-
-          <ConfigField
-            id="ai-api-key"
-            label="API Key"
-            value=""
-            onChange={() => {}}
-            placeholder={config.ai.apiKeyConfigured ? 'Configured on the server' : `Set ${config.ai.apiKeyEnvName} in backend/.env`}
-            type="password"
-            disabled
-            hint="Managed server-side only. Configure the provider key in the backend environment."
-            statusLabel={aiApiKeyStatus}
-          />
-
-          <ConfigField
-            id="ai-model"
-            label="Model"
-            value={config.ai.model || ''}
-            onChange={() => {}}
-            placeholder="AI_MODEL"
-            disabled
-            hint="Set AI_MODEL in the backend environment or app_settings table."
-          />
-
-          <ConfigField
-            id="ai-base-url"
-            label="Base URL"
-            value={config.ai.baseURL || ''}
-            onChange={() => {}}
-            placeholder="AI_BASE_URL"
-            disabled
-            hint="Provider default unless AI_BASE_URL is configured."
-          />
+          <StatusRows rows={rows} />
 
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-background px-4 py-4">
             <p className="text-sm text-muted-foreground">
-              {config.ai.configured ? 'AI is ready to answer workspace questions and parse captures.' : 'Set the missing backend environment value to enable AI parsing.'}
+              {config.ai.configured ? 'AI is ready to answer workspace questions and parse captures.' : 'Set the missing value on the server to enable AI parsing.'}
             </p>
-            <Button variant="outline" onClick={() => reloadConfig()} disabled={configQuery.isFetching}>
+            <Button variant="outline" onClick={() => reloadConfig()} data-busy={configQuery.isFetching}>
               {configQuery.isFetching ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <RefreshCcw className="h-4 w-4" aria-hidden="true" />}
               Refresh Status
             </Button>

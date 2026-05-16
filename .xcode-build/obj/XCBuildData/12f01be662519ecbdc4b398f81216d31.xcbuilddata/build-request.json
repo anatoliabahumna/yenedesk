@@ -1,0 +1,46 @@
+{
+  "buildCommand" : {
+    "command" : "build",
+    "skipDependencies" : false,
+    "style" : "buildAndRun"
+  },
+  "configuredTargets" : [
+    {
+      "guid" : "f1dcd1827effb90390ab012346b43247dc3a94140c84696bea4d8fd077babb15"
+    }
+  ],
+  "containerPath" : "/Users/mac/Desktop/YeneDesk_clean_main/ios/YeneDeskNative.xcodeproj",
+  "continueBuildingAfterErrors" : false,
+  "dependencyScope" : "workspace",
+  "enableIndexBuildArena" : false,
+  "hideShellScriptEnvironment" : false,
+  "parameters" : {
+    "action" : "build",
+    "configurationName" : "Debug",
+    "overrides" : {
+      "commandLine" : {
+        "table" : {
+          "ARCHS" : "arm64",
+          "ASSETCATALOG_COMPILER_FILTER_FOR_DEVICE_MODEL" : "iPhone17,1",
+          "ASSETCATALOG_COMPILER_FILTER_FOR_DEVICE_OS_VERSION" : "18.5",
+          "CODE_SIGNING_ALLOWED" : "NO",
+          "OBJROOT" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/obj",
+          "SDKROOT" : "iphonesimulator26.5",
+          "SYMROOT" : "/Users/mac/Desktop/YeneDesk_clean_main/.xcode-build/sym"
+        }
+      },
+      "synthesized" : {
+        "table" : {
+          "ACTION" : "build",
+          "ENABLE_PREVIEWS" : "NO",
+          "ENABLE_XOJIT_PREVIEWS" : "NO"
+        }
+      }
+    }
+  },
+  "showNonLoggedProgress" : true,
+  "useDryRun" : false,
+  "useImplicitDependencies" : false,
+  "useLegacyBuildLocations" : false,
+  "useParallelTargets" : true
+}

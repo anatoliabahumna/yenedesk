@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { Suspense, lazy, useEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Loader2, Upload, Repeat2, WalletCards } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -7,7 +7,6 @@ import { Input } from '@/components/ui/input'
 import { Select } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
 import { useToast } from '@/components/ui/use-toast'
-import { FinanceOverview } from './components/FinanceOverview'
 import { TransactionList } from './components/TransactionList'
 import { CategoryList } from './components/CategoryList'
 import { CategoryDialog } from './components/CategoryDialog'
@@ -29,6 +28,8 @@ const TABS = [
   { id: 'import', label: 'Import' },
   { id: 'categories', label: 'Categories' },
 ]
+
+const FinanceOverview = lazy(() => import('./components/FinanceOverview').then((module) => ({ default: module.FinanceOverview })))
 
 function currentMonth() {
   return new Date().toISOString().slice(0, 7)
@@ -485,7 +486,9 @@ export default function Finance({ embedded = false } = {}) {
               <p className="text-base font-semibold text-foreground">{summary.sentence}</p>
             </div>
           ) : null}
-          <FinanceOverview transactions={transactions} categories={categories} />
+          <Suspense fallback={<div className="surface-panel h-80 animate-pulse" />}>
+            <FinanceOverview transactions={transactions} categories={categories} />
+          </Suspense>
         </div>
       ) : null}
       {activeTab === 'transactions' ? (
@@ -512,7 +515,12 @@ export default function Finance({ embedded = false } = {}) {
             </Select>
             <Input name="amount" type="number" step="0.01" min="0.01" placeholder="Amount" required />
             <Input name="next_due_date" type="date" defaultValue={getLocalDateString()} required />
-            <Input name="recurrence_rule" placeholder="monthly:1@09:00" required />
+            <Select name="recurrence_rule" defaultValue={`monthly:${1}@09:00`} aria-label="Repeat rule" required>
+              <option value="weekly:1@09:00">Weekly on Monday at 09:00</option>
+              <option value={`monthly:${1}@09:00`}>Monthly on the 1st at 09:00</option>
+              <option value="monthly:15@09:00">Monthly on the 15th at 09:00</option>
+              <option value="monthly:last@09:00">Monthly on the last day at 09:00</option>
+            </Select>
             <Input name="note" placeholder="Note" />
             <Button type="submit">
               <Repeat2 className="h-4 w-4" aria-hidden="true" />

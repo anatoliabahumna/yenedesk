@@ -30,9 +30,9 @@ describe('CommandPalette', () => {
       </MemoryRouter>,
     )
 
-    fireEvent.pointerDown(screen.getByText('Logs'))
+    fireEvent.pointerDown(screen.getByText('Fitness'))
 
-    expect(screen.getByTestId('current-path')).toHaveTextContent('/logs')
+    expect(screen.getByTestId('current-path')).toHaveTextContent('/fitness')
     expect(setOpen).toHaveBeenCalledWith(false)
   })
 })

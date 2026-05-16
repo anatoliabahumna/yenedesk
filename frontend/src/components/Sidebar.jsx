@@ -1,6 +1,6 @@
 import { Link, useLocation } from 'react-router-dom'
 import { cn } from '@/lib/utils'
-import { ChevronLeft, PanelLeftClose, PanelLeftOpen, Sparkles } from 'lucide-react'
+import { PanelLeftClose, PanelLeftOpen } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useEffect, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
@@ -35,9 +35,7 @@ export function Sidebar({ isOpen, setIsOpen, isMobile }) {
             <span className="block font-display text-lg font-semibold text-foreground">Yene Desk</span>
           </div>
         ) : (
-          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary/10 text-primary">
-            <Sparkles className="h-4 w-4" aria-hidden="true" />
-          </div>
+          <span className="text-sm font-semibold text-foreground">YD</span>
         )}
         {!isMobile ? (
           <Button
@@ -67,7 +65,7 @@ export function Sidebar({ isOpen, setIsOpen, isMobile }) {
                   if (isMobile) setIsOpen(false)
                 }}
                 className={cn(
-                  'group relative flex items-center gap-3 overflow-hidden rounded-xl px-3 py-2.5 text-sm font-medium transition-[background-color,color,box-shadow]',
+                  'group relative flex items-center gap-3 overflow-hidden rounded-md px-3 py-2 text-sm font-medium transition-[background-color,color,box-shadow]',
                   isActive ? 'bg-primary/10 text-foreground shadow-sm' : 'text-muted-foreground hover:bg-accent/70 hover:text-foreground',
                   collapsed && !isMobile ? 'justify-center px-2' : '',
                 )}
@@ -85,7 +83,7 @@ export function Sidebar({ isOpen, setIsOpen, isMobile }) {
                 {isActive ? (
                   <MotionDiv
                     layoutId="activeTab"
-                    className="absolute inset-0 rounded-xl border border-primary/20 bg-primary/5"
+                    className="absolute inset-0 rounded-md border border-primary/20 bg-primary/5"
                     initial={false}
                     transition={{ type: 'spring', stiffness: 500, damping: 30 }}
                   />
@@ -98,12 +96,9 @@ export function Sidebar({ isOpen, setIsOpen, isMobile }) {
 
       <div className={cn('border-t border-border/70 p-3', collapsed && !isMobile ? 'flex justify-center' : '')}>
         <div className={cn('flex items-center gap-2.5', collapsed && !isMobile ? '' : '')}>
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-muted/50 text-muted-foreground">
-            <ChevronLeft className="h-3.5 w-3.5 -rotate-45" aria-hidden="true" />
-          </div>
           {!collapsed || isMobile ? (
             <div className="flex-1 overflow-hidden">
-              <p className="truncate text-xs font-medium text-muted-foreground">Capture • Decide • Review</p>
+              <p className="truncate text-xs font-medium text-muted-foreground">Private workspace v1</p>
             </div>
           ) : null}
         </div>
@@ -121,7 +116,7 @@ export function Sidebar({ isOpen, setIsOpen, isMobile }) {
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               onClick={() => setIsOpen(false)}
-              className="fixed inset-0 z-40 bg-slate-950/35 backdrop-blur-sm"
+              className="fixed inset-0 z-40 bg-background/70 backdrop-blur-sm"
             />
             <MotionAside
               initial={{ x: '-100%' }}

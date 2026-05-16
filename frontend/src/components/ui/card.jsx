@@ -5,7 +5,7 @@ const Card = React.forwardRef(({ className, ...props }, ref) => (
   <div
     ref={ref}
     className={cn(
-      "rounded-xl border border-border bg-card text-card-foreground shadow-sm dark:shadow-none dark:ring-1 dark:ring-white/5",
+      "rounded-lg border border-border bg-card text-card-foreground [box-shadow:var(--shadow-card)]",
       className
     )}
     {...props}
@@ -16,7 +16,7 @@ Card.displayName = "Card"
 const CardHeader = React.forwardRef(({ className, ...props }, ref) => (
   <div
     ref={ref}
-    className={cn("flex flex-col space-y-1.5 p-6", className)}
+    className={cn("flex flex-col gap-1.5 border-b border-border/70 p-4 md:p-5", className)}
     {...props}
   />
 ))
@@ -26,7 +26,7 @@ const CardTitle = React.forwardRef(({ className, ...props }, ref) => (
   <h3
     ref={ref}
     className={cn(
-      "font-display text-xl font-semibold leading-none tracking-tight",
+      "font-display text-base font-semibold leading-tight text-foreground",
       className
     )}
     {...props}
@@ -44,8 +44,19 @@ const CardDescription = React.forwardRef(({ className, ...props }, ref) => (
 CardDescription.displayName = "CardDescription"
 
 const CardContent = React.forwardRef(({ className, ...props }, ref) => (
-  <div ref={ref} className={cn("p-6 pt-0", className)} {...props} />
+  <div ref={ref} className={cn("p-4 md:p-5", className)} {...props} />
 ))
 CardContent.displayName = "CardContent"
 
-export { Card, CardHeader, CardTitle, CardDescription, CardContent }
+const CardActions = React.forwardRef(({ className, ...props }, ref) => (
+  <div ref={ref} className={cn("flex items-center gap-2", className)} {...props} />
+))
+CardActions.displayName = "CardActions"
+
+Card.Header = CardHeader
+Card.Title = CardTitle
+Card.Description = CardDescription
+Card.Actions = CardActions
+Card.Body = CardContent
+
+export { Card, CardHeader, CardTitle, CardDescription, CardActions, CardContent }

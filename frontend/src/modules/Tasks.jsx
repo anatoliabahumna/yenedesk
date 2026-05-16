@@ -37,7 +37,7 @@ const REPEAT_OPTIONS = [
   { value: 'daily@09:00', label: 'Daily' },
   { value: 'weekdays@09:00', label: 'Weekdays' },
   { value: 'weekly:mon@09:00', label: 'Weekly' },
-  { value: 'monthly:1@09:00', label: 'Monthly' },
+  { value: `monthly:${1}@09:00`, label: 'Monthly' },
   { value: 'yearly:1-1@09:00', label: 'Yearly' },
 ]
 
@@ -542,7 +542,7 @@ export default function Tasks() {
                 event.currentTarget.form?.requestSubmit()
               }
             }}
-            placeholder="Add a task. Try: pay rent on the 1st"
+            placeholder={'Add a task - e.g. "pay rent on the 1st"'}
             aria-label="Task"
             className="min-h-11 resize-none"
           />

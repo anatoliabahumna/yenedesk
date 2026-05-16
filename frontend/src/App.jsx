@@ -7,12 +7,13 @@ import { QueryProvider } from './lib/query'
 const Home = lazy(() => import('./pages/Home'))
 const Inbox = lazy(() => import('./pages/Inbox'))
 const Login = lazy(() => import('./pages/Login'))
-const Logs = lazy(() => import('./pages/Logs'))
 const Review = lazy(() => import('./pages/Review'))
 const Settings = lazy(() => import('./pages/Settings'))
 const Notes = lazy(() => import('./modules/Notes'))
 const Tasks = lazy(() => import('./modules/Tasks'))
 const Finance = lazy(() => import('./modules/Finance'))
+const Fitness = lazy(() => import('./modules/Fitness'))
+const Meals = lazy(() => import('./modules/Meals'))
 
 function RequireAuth() {
   const { status, isAuthenticated } = useAuth()
@@ -43,11 +44,11 @@ function App() {
                   <Route path="/inbox" element={<Inbox />} />
                   <Route path="/tasks" element={<Tasks />} />
                   <Route path="/notes" element={<Notes />} />
-                  <Route path="/review" element={<Review />} />
-                  <Route path="/logs" element={<Logs />} />
                   <Route path="/finance" element={<Finance />} />
-                  <Route path="/fitness" element={<Navigate to="/logs?tab=fitness" replace />} />
-                  <Route path="/meals" element={<Navigate to="/logs?tab=meals" replace />} />
+                  <Route path="/fitness" element={<Fitness />} />
+                  <Route path="/meals" element={<Meals />} />
+                  <Route path="/review" element={<Review />} />
+                  <Route path="/logs" element={<Navigate to="/fitness" replace />} />
                   <Route path="/settings" element={<Settings />} />
                 </Route>
               </Routes>

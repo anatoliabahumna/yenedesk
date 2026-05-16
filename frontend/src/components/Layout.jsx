@@ -1,12 +1,11 @@
 import { useLocation, useOutlet } from 'react-router-dom'
-import { LogOut, Menu, Moon, Search, Sun } from 'lucide-react'
+import { LogOut, Menu, Search } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import { useNavigate } from 'react-router-dom'
 import { Sidebar } from './Sidebar'
 import { CommandPalette } from './CommandPalette'
 import { Button } from './ui/button'
-import { useTheme } from './use-theme'
 import { useToast } from './ui/use-toast'
 import { useAuth } from './AuthProvider'
 
@@ -19,7 +18,6 @@ export default function Layout() {
   const [isSidebarOpen, setSidebarOpen] = useState(false)
   const [isCommandOpen, setCommandOpen] = useState(false)
   const [isMobile, setIsMobile] = useState(false)
-  const { theme, toggleTheme } = useTheme()
   const { toast } = useToast()
   const { logout } = useAuth()
   const prefersReducedMotion = useReducedMotion()
@@ -77,9 +75,6 @@ export default function Layout() {
               >
                 <Search className="h-5 w-5" />
               </Button>
-              <Button variant="ghost" size="icon" className="h-9 w-9" onClick={toggleTheme} aria-label="Toggle theme">
-                {theme === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
-              </Button>
               <Button
                 variant="ghost"
                 size="icon"
@@ -102,13 +97,13 @@ export default function Layout() {
 
         <main id="main-content" className="flex-1 overflow-auto">
           <div className="safe-px py-4 md:py-6">
-            <AnimatePresence mode="wait">
+            <AnimatePresence mode="wait" initial={false}>
               <MotionDiv
                 key={location.pathname}
-                initial={prefersReducedMotion ? false : { opacity: 0, y: 8 }}
+                initial={false}
                 animate={{ opacity: 1, y: 0 }}
                 exit={prefersReducedMotion ? { opacity: 1 } : { opacity: 0, y: -8 }}
-                transition={{ duration: prefersReducedMotion ? 0 : 0.15 }}
+                transition={{ duration: prefersReducedMotion ? 0 : 0.12 }}
                 className="mx-auto max-w-7xl"
               >
                 {outlet}

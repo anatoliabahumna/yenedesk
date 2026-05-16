@@ -2,7 +2,7 @@ import { cn } from '@/lib/utils'
 
 export function EmptyState({ icon: Icon, title, description, action, className }) {
   return (
-    <div className={cn('surface-panel flex flex-col items-center justify-center gap-3 p-12 text-center', className)}>
+    <div className={cn('flex flex-col items-center justify-center gap-3 rounded-lg border border-border bg-card p-12 text-center [box-shadow:var(--shadow-card)]', className)}>
       {Icon ? (
         <div className="rounded-full bg-primary/10 p-3.5 text-primary">
           <Icon className="h-7 w-7" aria-hidden="true" />

@@ -44,6 +44,14 @@ vi.mock('./modules/Finance', () => ({
   default: () => <div data-testid="finance-page">Finance page</div>,
 }))
 
+vi.mock('./modules/Fitness', () => ({
+  default: () => <div data-testid="fitness-page">Fitness page</div>,
+}))
+
+vi.mock('./modules/Meals', () => ({
+  default: () => <div data-testid="meals-page">Meals page</div>,
+}))
+
 vi.mock('./pages/Review', () => ({
   default: () => <div data-testid="review-page">Review page</div>,
 }))
@@ -55,17 +63,6 @@ vi.mock('./pages/Settings', () => ({
 vi.mock('./pages/Login', () => ({
   default: () => <div data-testid="login-page">Login page</div>,
 }))
-
-vi.mock('./pages/Logs', async () => {
-  const { useSearchParams } = await vi.importActual('react-router-dom')
-
-  return {
-    default: function LogsMock() {
-      const [searchParams] = useSearchParams()
-      return <div data-testid="logs-page">{searchParams.get('tab') || 'none'}</div>
-    },
-  }
-})
 
 import App from './App'
 
@@ -85,13 +82,17 @@ describe('App shell redirects', () => {
     expect(await screen.findByTestId('finance-page')).toHaveTextContent('Finance page')
   })
 
-  it.each([
-    ['/fitness', 'fitness'],
-    ['/meals', 'meals'],
-  ])('redirects %s into logs tab %s', async (legacyPath, expectedTab) => {
-    window.history.replaceState({}, '', legacyPath)
+  it('renders fitness as a first-class route', async () => {
+    window.history.replaceState({}, '', '/fitness')
     renderWithProviders(<App />)
 
-    expect(await screen.findByTestId('logs-page')).toHaveTextContent(expectedTab)
+    expect(await screen.findByTestId('fitness-page')).toHaveTextContent('Fitness page')
+  })
+
+  it('renders meals as a first-class route', async () => {
+    window.history.replaceState({}, '', '/meals')
+    renderWithProviders(<App />)
+
+    expect(await screen.findByTestId('meals-page')).toHaveTextContent('Meals page')
   })
 })

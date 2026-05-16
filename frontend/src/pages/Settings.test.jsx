@@ -145,18 +145,11 @@ describe('Settings', () => {
     renderSettings()
 
     fireEvent.click(await screen.findByRole('tab', { name: 'Integrations' }))
-    const apiKeyInput = await screen.findByLabelText('API Key')
-    const botTokenInput = await screen.findByLabelText('Bot Token')
-    const webhookSecretInput = await screen.findByLabelText('Webhook Secret')
-
-    expect(apiKeyInput).toBeDisabled()
-    expect(apiKeyInput).toHaveValue('')
-    expect(botTokenInput).toBeDisabled()
-    expect(botTokenInput).toHaveValue('')
-    expect(webhookSecretInput).toBeDisabled()
-    expect(webhookSecretInput).toHaveValue('')
-    expect(screen.getByLabelText('Provider')).toHaveValue('Fireworks')
-    expect(screen.getByLabelText('Model')).toHaveValue('accounts/fireworks/routers/kimi-k2p5-turbo')
+    expect(await screen.findByText('Provider')).toBeInTheDocument()
+    expect(screen.getByText('Fireworks')).toBeInTheDocument()
+    expect(screen.getByText('accounts/fireworks/routers/kimi-k2p5-turbo')).toBeInTheDocument()
+    expect(screen.getByText('Bot token')).toBeInTheDocument()
+    expect(screen.getByText('Webhook secret')).toBeInTheDocument()
 
     expect(screen.queryByRole('button', { name: /Save AI|Save Telegram|Set Webhook|Delete Webhook/i })).not.toBeInTheDocument()
     expect(requests).not.toContainEqual({ url: '/api/integrations/config', method: 'GET' })
@@ -262,8 +255,9 @@ describe('Settings', () => {
 
     renderSettingsPanel(<AiPanel />)
 
-    expect(await screen.findByLabelText('Provider')).toHaveValue('Fireworks')
-    expect(screen.getByLabelText('API Key')).toHaveValue('')
+    expect(await screen.findByText('Provider')).toBeInTheDocument()
+    expect(screen.getByText('Fireworks')).toBeInTheDocument()
+    expect(screen.getByText('API key')).toBeInTheDocument()
   })
 
   it('renders the Telegram panel independently', async () => {
@@ -271,14 +265,14 @@ describe('Settings', () => {
 
     renderSettingsPanel(<TelegramPanel />)
 
-    expect(await screen.findByLabelText('Bot Token')).toBeDisabled()
+    expect(await screen.findByText('Bot token')).toBeInTheDocument()
     expect(screen.getByText('https://desk.example.com/api/integrations/telegram/webhook')).toBeInTheDocument()
   })
 
   it('renders the security panel independently', () => {
     renderSettingsPanel(<SecurityPanel />)
 
-    expect(screen.getByText('Browser Session')).toBeInTheDocument()
+    expect(screen.getByText('Session')).toBeInTheDocument()
     expect(screen.getByText('Authenticated')).toBeInTheDocument()
   })
 })

@@ -1,10 +1,12 @@
 import {
+  Dumbbell,
   FileText,
   Inbox,
   LayoutDashboard,
   NotebookPen,
   ListTodo,
   Settings,
+  Utensils,
   Wallet,
 } from 'lucide-react'
 
@@ -16,16 +18,16 @@ export const appRoutes = [
     icon: LayoutDashboard,
   },
   {
-    title: 'Inbox',
-    description: 'Review, confirm, or cancel pending captures.',
-    path: '/inbox',
-    icon: Inbox,
-  },
-  {
     title: 'Tasks',
     description: 'Today, upcoming, done, and all tasks.',
     path: '/tasks',
     icon: ListTodo,
+  },
+  {
+    title: 'Inbox',
+    description: 'Review, confirm, or cancel pending captures.',
+    path: '/inbox',
+    icon: Inbox,
   },
   {
     title: 'Notes',
@@ -34,21 +36,27 @@ export const appRoutes = [
     icon: FileText,
   },
   {
-    title: 'Review',
-    description: 'Look back at the week and decide what carries forward.',
-    path: '/review',
-    icon: NotebookPen,
-  },
-  {
     title: 'Finance',
     description: 'Budgets, recurring transactions, imports, and cash flow.',
     path: '/finance',
     icon: Wallet,
   },
   {
-    title: 'Logs',
-    description: 'Fitness and meals as supporting records.',
-    path: '/logs',
+    title: 'Fitness',
+    description: 'Workouts you log.',
+    path: '/fitness',
+    icon: Dumbbell,
+  },
+  {
+    title: 'Meals',
+    description: 'Meals you plan and recipes you save.',
+    path: '/meals',
+    icon: Utensils,
+  },
+  {
+    title: 'Review',
+    description: 'Look back at the week and decide what carries forward.',
+    path: '/review',
     icon: NotebookPen,
   },
   {

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   Edit,
@@ -22,7 +22,6 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { RichEditor } from '@/components/ui/rich-editor'
 import { useToast } from '@/components/ui/use-toast'
 import { PageHeader } from '@/components/app/PageHeader'
 import { formatDateTime } from '@/lib/formatters'
@@ -32,6 +31,7 @@ import { sanitizeRichHtml, stripRichText } from '@/lib/sanitize'
 import { useDebouncedValue } from '@/hooks/useDebouncedValue'
 
 const EMPTY_ARRAY = []
+const RichEditor = lazy(() => import('@/components/ui/rich-editor').then((module) => ({ default: module.RichEditor })))
 
 function stripHtml(html) {
   return stripRichText(html)
@@ -547,7 +547,7 @@ export default function Notes() {
             <div className="flex items-center justify-between gap-2">
               <div>
                 <DialogTitle>{currentNote ? 'Edit Note' : 'New Note'}</DialogTitle>
-                <DialogDescription>Short title, easy-to-scan body.</DialogDescription>
+                <DialogDescription>Title and body. The title is optional.</DialogDescription>
               </div>
               <div className="flex items-center gap-1">
                 <Button
@@ -592,13 +592,15 @@ export default function Notes() {
             </div>
             <div className="space-y-2">
               <Label htmlFor="content">Content</Label>
-              <RichEditor
-                content={formData.content}
-                onChange={(content) => setFormData({ ...formData, content })}
-                disabled={isSubmitting}
-                placeholder="Write your note…"
-                fullscreen={isFullscreen}
-              />
+              <Suspense fallback={<div className="min-h-48 rounded-md border border-border bg-muted/40" />}>
+                <RichEditor
+                  content={formData.content}
+                  onChange={(content) => setFormData({ ...formData, content })}
+                  disabled={isSubmitting}
+                  placeholder="Write your note…"
+                  fullscreen={isFullscreen}
+                />
+              </Suspense>
             </div>
             <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_auto] md:items-end">
               <div className="space-y-2">

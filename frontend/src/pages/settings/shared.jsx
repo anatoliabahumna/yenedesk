@@ -56,6 +56,22 @@ export function ConfigField({
   )
 }
 
+export function StatusRows({ rows }) {
+  return (
+    <dl className="divide-y divide-border rounded-xl border border-border bg-background">
+      {rows.map((row) => (
+        <div key={row.label} className="grid gap-1 px-4 py-3 sm:grid-cols-[11rem_1fr] sm:gap-4">
+          <dt className="text-sm font-medium text-foreground">{row.label}</dt>
+          <dd className="min-w-0 text-sm text-muted-foreground">
+            <span className={row.breakAll ? 'break-all' : ''}>{row.value || 'Not set'}</span>
+            {row.meta ? <span className="mt-1 block text-xs text-muted-foreground">{row.meta}</span> : null}
+          </dd>
+        </div>
+      ))}
+    </dl>
+  )
+}
+
 export function IntegrationSkeleton() {
   return (
     <div className="grid gap-6 lg:grid-cols-2">

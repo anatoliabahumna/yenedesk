@@ -1,22 +1,29 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Loader2, AlertTriangle } from 'lucide-react'
+import {
+  AlertTriangle,
+  CalendarDays,
+  CheckCircle2,
+  Inbox,
+  NotebookPen,
+  Plus,
+  RefreshCcw,
+  Target,
+} from 'lucide-react'
 import { useDashboardData } from '@/hooks/useDashboardData'
 import { useToast } from '@/components/ui/use-toast'
+import { Button } from '@/components/ui/button'
 import { apiJsonRequest, apiRequest } from '@/lib/api'
-import { formatDateTime } from '@/lib/formatters'
+import { StatStrip } from '@/components/app/StatStrip'
+import {
+  formatCurrency,
+  formatDateTime,
+  formatLongDate,
+  formatNumber,
+  formatRelativeDate,
+} from '@/lib/formatters'
 import { sanitizeRichHtml } from '@/lib/sanitize'
-
-// Dashboard components
-import { GridOverlay } from '@/components/dashboard/GridOverlay'
-import { ScanLine } from '@/components/dashboard/ScanLine'
-import { CommandSurface } from '@/components/dashboard/CommandSurface'
-import { CaptureStrip } from '@/components/dashboard/CaptureStrip'
-import { SignalsPanel } from '@/components/dashboard/SignalsPanel'
-import { TriageQueue } from '@/components/dashboard/TriageQueue'
-import { NotesTimeline } from '@/components/dashboard/NotesTimeline'
-import { FocusList } from './home/FocusList'
-import { AskDeskDialog, UniversalCaptureDialog } from './home/QuickActions'
+import { UniversalCaptureDialog } from './home/QuickActions'
 
 // ── Home Page ──────────────────────────────────────────────────
 
@@ -32,6 +39,149 @@ function buildNoteTitle(kind, title, content) {
 
   if (firstLine) return firstLine
   return kind === 'journal' ? 'Journal entry' : `Quick note · ${formatDateTime(new Date())}`
+}
+
+function getGreeting(date) {
+  const hour = date.getHours()
+  if (hour < 12) return 'Good morning'
+  if (hour < 18) return 'Good afternoon'
+  return 'Good evening'
+}
+
+function LoadingShell() {
+  return (
+    <div className="min-h-screen bg-background px-4 py-8 text-foreground sm:px-6 lg:px-8">
+      <div className="mx-auto flex max-w-7xl flex-col gap-6">
+        <div className="rounded-xl border border-border/70 bg-card/80 p-6">
+          <div className="h-4 w-32 animate-pulse rounded bg-muted" />
+          <div className="mt-4 h-9 w-64 max-w-full animate-pulse rounded bg-muted" />
+          <div className="mt-3 h-4 w-80 max-w-full animate-pulse rounded bg-muted" />
+        </div>
+        <div className="grid gap-4 rounded-xl border border-border/70 bg-card/80 px-5 py-4 md:grid-cols-4">
+          {Array.from({ length: 4 }).map((_, index) => (
+            <div key={index} className="space-y-2">
+              <div className="h-3 w-20 animate-pulse rounded bg-muted" />
+              <div className="h-6 w-16 animate-pulse rounded bg-muted" />
+              <div className="h-3 w-24 animate-pulse rounded bg-muted" />
+            </div>
+          ))}
+        </div>
+        <div className="grid gap-4 lg:grid-cols-3">
+          {Array.from({ length: 3 }).map((_, index) => (
+            <div key={index} className="min-h-56 rounded-xl border border-border/70 bg-card/80 p-5">
+              <div className="h-4 w-28 animate-pulse rounded bg-muted" />
+              <div className="mt-6 space-y-3">
+                <div className="h-12 animate-pulse rounded bg-muted" />
+                <div className="h-12 animate-pulse rounded bg-muted" />
+                <div className="h-12 animate-pulse rounded bg-muted" />
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function PriorityCard({ icon, title, count, action, children }) {
+  const CardIcon = icon
+
+  return (
+    <section className="rounded-xl border border-border/70 bg-card/80 p-5 shadow-sm" aria-label={title}>
+      <div className="flex items-start justify-between gap-3 border-b border-border/60 pb-4">
+        <div className="flex items-center gap-3">
+          <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-muted text-muted-foreground">
+            <CardIcon className="h-4 w-4" aria-hidden="true" />
+          </span>
+          <div>
+            <h2 className="text-sm font-semibold tracking-tight text-foreground">{title}</h2>
+            <p className="text-xs text-muted-foreground">{formatNumber(count)} open</p>
+          </div>
+        </div>
+        {action}
+      </div>
+      <div className="pt-3">{children}</div>
+    </section>
+  )
+}
+
+function TaskRows({ tasks, onComplete }) {
+  if (tasks.length === 0) {
+    return <p className="py-6 text-sm text-muted-foreground">No priority tasks for today.</p>
+  }
+
+  return (
+    <div className="divide-y divide-border/60">
+      {tasks.slice(0, 3).map((task) => (
+        <div key={task.id} className="flex items-start gap-3 py-3">
+          <button
+            type="button"
+            onClick={() => onComplete(task.id)}
+            className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-border text-muted-foreground transition-colors hover:border-primary hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            aria-label={`Complete "${task.content}"`}
+          >
+            <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+          </button>
+          <div className="min-w-0">
+            <p className="text-sm font-medium leading-5 text-foreground">{task.content}</p>
+            <p className="mt-1 text-xs text-muted-foreground">
+              {task.type === 'focus' ? 'Focus' : task.type === 'reminder' ? 'Reminder' : 'Task'}
+              {task.due_date ? ` · ${formatRelativeDate(task.due_date)}` : ''}
+            </p>
+          </div>
+        </div>
+      ))}
+    </div>
+  )
+}
+
+function InboxRows({ items, onNavigateInbox }) {
+  if (items.length === 0) {
+    return <p className="py-6 text-sm text-muted-foreground">Inbox is clear. New captures will appear here.</p>
+  }
+
+  return (
+    <div className="divide-y divide-border/60">
+      {items.slice(0, 3).map((item) => (
+        <button
+          key={item.id}
+          type="button"
+          onClick={onNavigateInbox}
+          className="block w-full py-3 text-left transition-colors hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <p className="line-clamp-2 text-sm font-medium leading-5">{item.raw_text || item.text || item.content || 'Pending capture'}</p>
+          <p className="mt-1 text-xs text-muted-foreground">{item.source || 'Inbox'} · waiting for review</p>
+        </button>
+      ))}
+    </div>
+  )
+}
+
+function NoteRows({ notes, dailyNote, onNavigateNotes }) {
+  const noteItems = dailyNote ? [dailyNote, ...notes.filter((note) => note.id !== dailyNote.id)] : notes
+
+  if (noteItems.length === 0) {
+    return <p className="py-6 text-sm text-muted-foreground">No notes yet. Capture one from anywhere with Command-K.</p>
+  }
+
+  return (
+    <div className="divide-y divide-border/60">
+      {noteItems.slice(0, 3).map((note) => (
+        <button
+          key={note.id}
+          type="button"
+          onClick={onNavigateNotes}
+          className="block w-full py-3 text-left transition-colors hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <p className="line-clamp-1 text-sm font-medium leading-5">{note.title || 'Untitled note'}</p>
+          <p className="mt-1 text-xs text-muted-foreground">
+            {note.kind === 'journal' ? 'Journal' : 'Note'}
+            {note.created_at ? ` · ${formatRelativeDate(note.created_at)}` : ''}
+          </p>
+        </button>
+      ))}
+    </div>
+  )
 }
 
 export default function Home() {
@@ -54,13 +204,7 @@ export default function Home() {
   const [captureOpen, setCaptureOpen] = useState(false)
   const [captureSeed, setCaptureSeed] = useState('')
   const [captureSeedType, setCaptureSeedType] = useState('note')
-  const [captureDraft, setCaptureDraft] = useState('')
   const [isSavingCapture, setIsSavingCapture] = useState(false)
-  const [askOpen, setAskOpen] = useState(false)
-  const [askQuestion, setAskQuestion] = useState('')
-  const [askAnswer, setAskAnswer] = useState('')
-  const [isAsking, setIsAsking] = useState(false)
-  const [busyIngestionId, setBusyIngestionId] = useState(null)
 
   useEffect(() => {
     const intervalId = window.setInterval(() => {
@@ -120,7 +264,6 @@ export default function Home() {
         )
       }
 
-      setCaptureDraft('')
       setCaptureSeed('')
       toast.success('Capture saved')
       await refresh()
@@ -133,133 +276,136 @@ export default function Home() {
     }
   }
 
-  const handleAskDesk = async () => {
-    try {
-      setIsAsking(true)
-      setAskAnswer('')
-      const data = await apiJsonRequest(
-        '/api/dashboard/ask',
-        {
-          method: 'POST',
-          body: { question: askQuestion },
-        },
-        'Failed to ask your desk',
-      )
-      setAskAnswer(data.reply || 'No answer returned.')
-    } catch (askError) {
-      toast.error('Desk query failed', askError.message)
-    } finally {
-      setIsAsking(false)
-    }
-  }
-
-  const handleConfirmIngestion = async (ingestionId) => {
-    try {
-      setBusyIngestionId(ingestionId)
-      await apiJsonRequest(`/api/inbox/${ingestionId}/confirm`, { method: 'POST' }, 'Failed to confirm capture')
-      toast.success('Capture applied')
-      await refresh()
-    } catch (ingestionError) {
-      toast.error('Apply failed', ingestionError.message)
-    } finally {
-      setBusyIngestionId(null)
-    }
-  }
-
   const handleOpenCapture = (text, type) => {
     setCaptureSeed(text || '')
     setCaptureSeedType(type || 'note')
     setCaptureOpen(true)
   }
 
+  const statItems = [
+    {
+      label: 'Inbox',
+      value: formatNumber(signals.inboxPending),
+      sub: 'pending review',
+    },
+    {
+      label: 'Spend',
+      value: formatCurrency(signals.spendThisWeek),
+      sub: `${formatNumber(signals.expenseCount)} this week`,
+    },
+    {
+      label: 'Workouts',
+      value: formatNumber(signals.workoutCount),
+      sub: `${formatNumber(signals.workoutMinutes)} min`,
+    },
+    {
+      label: 'Meals',
+      value: formatNumber(signals.plannedMeals),
+      sub: 'planned',
+    },
+  ]
+
+  const weatherLine = context.weather.temp && context.weather.temp !== '—'
+    ? `${context.weather.temp} · ${context.weather.condition}`
+    : 'Weather unavailable'
+
   // ── Loading state ────────────────────────
 
   if (isLoading) {
-    return (
-      <div className="flex min-h-[60vh] flex-col items-center justify-center gap-4">
-        <Loader2 className="h-10 w-10 animate-spin text-primary opacity-80" />
-        <p className="font-data text-xs uppercase tracking-widest text-primary/70 animate-pulse">Initializing System...</p>
-      </div>
-    )
+    return <LoadingShell />
   }
 
   // ── Render ───────────────────────────────
 
   return (
-    <div className="relative min-h-screen bg-background text-foreground pb-24 selection:bg-primary/30 selection:text-primary">
-      {/* Ambient visual layers */}
-      <GridOverlay />
-      <ScanLine />
-
-      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 flex flex-col gap-8 md:gap-12 relative z-10">
-        {/* ── COMMAND SURFACE (first viewport hero) ───── */}
-        <CommandSurface
-          currentTime={currentTime}
-          context={context}
-          prioritySections={prioritySections}
-          signals={signals}
-          onCompleteTask={handleCompleteTask}
-          onCapture={() => handleOpenCapture(captureDraft, 'note')}
-          onAskDesk={() => setAskOpen(true)}
-          onRefresh={() => refresh()}
-          onReview={() => navigate('/review')}
-        />
-
-        {/* ── ERROR ALERT ───── */}
-        {error ? (
-          <div className="relative overflow-hidden rounded-none border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive shadow-[0_0_15px_hsl(var(--destructive)/0.2)]">
-            <div className="absolute top-0 left-0 w-full h-1 bg-destructive/40"></div>
-            <div className="flex items-center gap-2 font-data uppercase tracking-widest text-[11px] font-bold mb-1">
-              <AlertTriangle className="h-3.5 w-3.5" /> SYSTEM ERROR
+    <div className="relative min-h-screen bg-background pb-24 text-foreground">
+      <div className="mx-auto flex max-w-7xl flex-col gap-6 px-4 py-8 sm:px-6 lg:px-8">
+        <section className="rounded-xl border border-border/70 bg-card/80 p-6 shadow-sm" aria-label="Today">
+          <div className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
+            <div>
+              <p className="flex items-center gap-2 text-xs font-medium uppercase tracking-[0.12em] text-muted-foreground">
+                <CalendarDays className="h-3.5 w-3.5" aria-hidden="true" />
+                {formatLongDate(currentTime)}
+              </p>
+              <h1 className="mt-3 text-3xl font-semibold tracking-tight text-foreground md:text-4xl">
+                {getGreeting(currentTime)}.
+              </h1>
+              <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">
+                {weatherLine}
+                {context.quote.text ? ` · ${context.quote.text}` : ''}
+              </p>
             </div>
-            Telemetry connection unstable. Some data signals may be inaccurate.
+            <div className="flex items-center gap-2">
+              <Button type="button" variant="outline" size="sm" onClick={() => refresh()}>
+                <RefreshCcw className="mr-2 h-4 w-4" aria-hidden="true" />
+                Refresh
+              </Button>
+              <Button type="button" variant="outline" size="sm" onClick={() => navigate('/review')}>
+                Review
+              </Button>
+            </div>
+          </div>
+        </section>
+
+        {error ? (
+          <div className="rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
+            <div className="mb-1 flex items-center gap-2 font-medium">
+              <AlertTriangle className="h-4 w-4" aria-hidden="true" /> Dashboard data issue
+            </div>
+            Couldn't load your dashboard. Showing the last good copy.
           </div>
         ) : null}
 
-        {/* ── CAPTURE STRIP ───── */}
-        <div className="w-full">
-          <CaptureStrip
-            onOpenCapture={handleOpenCapture}
-            draft={captureDraft}
-            setDraft={setCaptureDraft}
-          />
+        <StatStrip items={statItems} />
+
+        <div className="grid gap-4 lg:grid-cols-3">
+          <PriorityCard
+            icon={Target}
+            title="Today"
+            count={prioritySections.now.length}
+            action={null}
+          >
+            <TaskRows tasks={prioritySections.now} onComplete={handleCompleteTask} />
+          </PriorityCard>
+
+          <PriorityCard
+            icon={Inbox}
+            title="Inbox"
+            count={inbox.pending.length}
+            action={(
+              <Button type="button" variant="ghost" size="sm" onClick={() => navigate('/inbox')}>
+                Open
+              </Button>
+            )}
+          >
+            <InboxRows items={inbox.pending} onNavigateInbox={() => navigate('/inbox')} />
+          </PriorityCard>
+
+          <PriorityCard
+            icon={NotebookPen}
+            title="Notes"
+            count={recentNotes.length}
+            action={(
+              <Button type="button" variant="ghost" size="sm" onClick={() => navigate('/notes')}>
+                Open
+              </Button>
+            )}
+          >
+            <NoteRows notes={recentNotes} dailyNote={dailyNote} onNavigateNotes={() => navigate('/notes')} />
+          </PriorityCard>
         </div>
-
-        {/* ── SMART SIGNALS ───── */}
-        <section aria-label="Telemetry Signals" className="w-full mt-4">
-          <SignalsPanel signals={signals} />
-        </section>
-
-        {/* ── LOWER DASHBOARD GRID (Triage + Notes + Backlog) ───── */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 mt-4 items-start">
-          
-          {/* Left Column: Triage & Notes */}
-          <div className="lg:col-span-7 flex flex-col gap-12">
-            {/* TRIAGE QUEUE */}
-            <TriageQueue
-              inbox={inbox}
-              onConfirm={handleConfirmIngestion}
-              busyId={busyIngestionId}
-              onNavigateInbox={() => navigate('/inbox')}
-            />
-
-            {/* NOTES TIMELINE */}
-            <NotesTimeline
-              notes={recentNotes}
-              dailyNote={dailyNote}
-              onNavigateNotes={() => navigate('/notes')}
-            />
-          </div>
-
-          {/* Right Column: Backlog */}
-          <div className="lg:col-span-5">
-            <FocusList prioritySections={prioritySections} onCompleteTask={handleCompleteTask} />
-          </div>
-        </div>
-
       </div>
 
-      {/* ── Dialogs ───── */}
+      <Button
+        type="button"
+        size="icon"
+        className="fixed bottom-6 right-6 z-20 h-14 w-14 rounded-full shadow-lg"
+        onClick={() => handleOpenCapture('', 'note')}
+        aria-label="Add"
+      >
+        <Plus className="h-6 w-6" aria-hidden="true" />
+      </Button>
+
       <UniversalCaptureDialog
         open={captureOpen}
         onOpenChange={setCaptureOpen}
@@ -267,16 +413,6 @@ export default function Home() {
         initialType={captureSeedType}
         onSave={handleSaveCapture}
         isSaving={isSavingCapture}
-      />
-
-      <AskDeskDialog
-        open={askOpen}
-        onOpenChange={setAskOpen}
-        onAsk={handleAskDesk}
-        isAsking={isAsking}
-        answer={askAnswer}
-        question={askQuestion}
-        setQuestion={setAskQuestion}
       />
     </div>
   )

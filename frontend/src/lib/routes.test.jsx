@@ -5,28 +5,30 @@ describe('appRoutes', () => {
   it('defines the core product shell destinations', () => {
     expect(appRoutes.map((route) => route.path)).toEqual([
       '/',
-      '/inbox',
       '/tasks',
+      '/inbox',
       '/notes',
-      '/review',
       '/finance',
-      '/logs',
+      '/fitness',
+      '/meals',
+      '/review',
       '/settings',
     ])
 
     expect(appRoutes.map((route) => route.title)).toEqual([
       'Today',
-      'Inbox',
       'Tasks',
+      'Inbox',
       'Notes',
-      'Review',
       'Finance',
-      'Logs',
+      'Fitness',
+      'Meals',
+      'Review',
       'Settings',
     ])
 
     expect(appRoutes.some((route) => route.path === '/pc')).toBe(false)
-    expect(appRoutes.some((route) => ['/fitness', '/meals'].includes(route.path))).toBe(false)
+    expect(appRoutes.some((route) => route.path === '/logs')).toBe(false)
   })
 })
 
