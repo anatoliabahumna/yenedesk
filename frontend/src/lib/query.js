@@ -12,6 +12,7 @@ export const queryKeys = {
   noteTags: ['notes', 'tags'],
   financeSummary: ({ month = '' } = {}) => ['finance', 'summary', { month }],
   financeRecurring: ['finance', 'recurring'],
+  fitnessWorkouts: ['fitness', 'workouts'],
   settingsIntegrationsStatus: ['settings', 'integrations', 'status'],
   settingsTelegramWebhook: ['settings', 'integrations', 'telegram-webhook'],
   settingsWeatherLocation: ['settings', 'weather-location'],

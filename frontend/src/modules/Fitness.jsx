@@ -1,9 +1,15 @@
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { Activity, Dumbbell, Edit, Flame, Loader2, Plus, Timer, Trash2 } from 'lucide-react'
+import { DeleteConfirmDialog } from '@/components/app/DeleteConfirmDialog'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { ListRow } from '@/components/ui/list-row'
+import { Skeleton } from '@/components/ui/skeleton'
+import { Surface } from '@/components/ui/surface'
+import { DateGroupHeader, TableShell } from '@/components/ui/table'
 import { Textarea } from '@/components/ui/textarea'
 import { Select } from '@/components/ui/select'
 import { useToast } from '@/components/ui/use-toast'
@@ -11,18 +17,21 @@ import { PageHeader } from '@/components/app/PageHeader'
 import { StatStrip } from '@/components/app/StatStrip'
 import { EmptyState } from '@/components/app/EmptyState'
 import { formatNumber, formatShortDate, formatRelativeDate, formatWeekLabel } from '@/lib/formatters'
-import { apiFetch } from '@/lib/api'
 import { getLocalDateString } from '@/lib/dates'
+import { useFitnessData } from '@/hooks/useFitnessData'
 
-const getActivityBadgeClass = (type) => {
+const getActivityTone = (type) => {
   switch (type?.toLowerCase()) {
-    case 'gym': return 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400 border-blue-200 dark:border-blue-800'
-    case 'running': return 'bg-orange-100 text-orange-700 dark:bg-orange-900/30 dark:text-orange-400 border-orange-200 dark:border-orange-800'
-    case 'cycling': return 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400 border-emerald-200 dark:border-emerald-800'
-    case 'yoga': return 'bg-purple-100 text-purple-700 dark:bg-purple-900/30 dark:text-purple-400 border-purple-200 dark:border-purple-800'
-    case 'walking': return 'bg-teal-100 text-teal-700 dark:bg-teal-900/30 dark:text-teal-400 border-teal-200 dark:border-teal-800'
-    case 'sports': return 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400 border-amber-200 dark:border-amber-800'
-    default: return 'bg-primary/10 text-primary border-primary/20'
+    case 'gym':
+    case 'running':
+      return 'accent'
+    case 'cycling':
+    case 'walking':
+      return 'success'
+    case 'sports':
+      return 'warning'
+    default:
+      return 'neutral'
   }
 }
 
@@ -56,8 +65,8 @@ function computeStreak(workouts) {
 }
 
 export default function Fitness({ embedded = false } = {}) {
-  const [workouts, setWorkouts] = useState([])
-  const [isLoading, setIsLoading] = useState(true)
+  const { toast } = useToast()
+  const { workouts, isLoading, saveWorkout, deleteWorkout } = useFitnessData(toast)
   const [isDialogOpen, setIsDialogOpen] = useState(false)
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false)
   const [currentWorkout, setCurrentWorkout] = useState(null)
@@ -78,23 +87,6 @@ export default function Fitness({ embedded = false } = {}) {
   const [formErrors, setFormErrors] = useState({})
   const [highlightedWorkoutId, setHighlightedWorkoutId] = useState(null)
   const originalFormData = useRef(initialFormState)
-  const { toast } = useToast()
-
-  const fetchWorkouts = useCallback(async () => {
-    try {
-      setIsLoading(true)
-      const response = await apiFetch('/api/fitness/workouts')
-      if (!response.ok) throw new Error('Failed to fetch workouts')
-      const data = await response.json()
-      setWorkouts(data)
-    } catch (error) {
-      toast.error('Failed to load workouts', error.message)
-    } finally {
-      setIsLoading(false)
-    }
-  }, [toast])
-
-  useEffect(() => { fetchWorkouts() }, [fetchWorkouts])
 
   useEffect(() => {
     setHasUnsavedChanges(
@@ -150,24 +142,13 @@ export default function Fitness({ embedded = false } = {}) {
     if (!validateForm()) return
     setIsSubmitting(true)
     try {
-      const url = currentWorkout ? `/api/fitness/workouts/${currentWorkout.id}` : '/api/fitness/workouts'
-      const method = currentWorkout ? 'PATCH' : 'POST'
-      const payload = {
-        ...formData,
-        duration_minutes: formData.duration_minutes === '' ? 0 : Number(formData.duration_minutes),
-        calories_burned: formData.calories_burned === '' ? 0 : Number(formData.calories_burned),
-        steps: formData.steps === '' ? 0 : Number(formData.steps),
-      }
-      const response = await apiFetch(url, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })
-      if (!response.ok) throw new Error(currentWorkout ? 'Failed to update workout' : 'Failed to create workout')
-      const savedWorkout = await response.json()
+      const savedWorkout = await saveWorkout(formData, currentWorkout)
       setIsDialogOpen(false)
       setFormData(initialFormState)
       setCurrentWorkout(null)
       setHasUnsavedChanges(false)
       setFormErrors({})
       toast.success(currentWorkout ? 'Workout updated' : 'Workout logged')
-      await fetchWorkouts()
       if (!currentWorkout && savedWorkout.id) {
         setHighlightedWorkoutId(savedWorkout.id)
         window.setTimeout(() => setHighlightedWorkoutId(null), 3000)
@@ -182,12 +163,9 @@ export default function Fitness({ embedded = false } = {}) {
   const handleDelete = async () => {
     setIsDeleting(true)
     try {
-      const response = await apiFetch(`/api/fitness/workouts/${workoutToDelete.id}`, { method: 'DELETE' })
-      if (!response.ok) throw new Error('Failed to delete workout')
+      await deleteWorkout(workoutToDelete)
       setIsDeleteDialogOpen(false)
       setWorkoutToDelete(null)
-      toast.success('Workout deleted')
-      await fetchWorkouts()
     } catch (error) {
       toast.error('Failed to delete workout', error.message)
     } finally {
@@ -230,17 +208,17 @@ export default function Fitness({ embedded = false } = {}) {
   if (isLoading) {
     return (
       <div className="space-y-6">
-        <div className="h-20 w-full animate-pulse rounded-xl bg-muted/50" />
-        <div className="h-10 w-full animate-pulse rounded-xl bg-muted/30" />
-        <div className="surface-panel overflow-hidden">
+        <Skeleton className="h-20 w-full" />
+        <Skeleton className="h-10 w-full" />
+        <Surface className="overflow-hidden">
           {[...Array(5)].map((_, i) => (
             <div key={i} className="flex h-14 items-center gap-4 border-b border-border/50 px-4 last:border-0">
-              <div className="h-4 w-24 animate-pulse rounded bg-muted/60" />
-              <div className="h-6 w-20 animate-pulse rounded-full bg-muted/60" />
-              <div className="h-4 w-16 animate-pulse rounded bg-muted/60" />
+              <Skeleton className="h-4 w-24" />
+              <Skeleton className="h-6 w-20 rounded-full" />
+              <Skeleton className="h-4 w-16" />
             </div>
           ))}
-        </div>
+        </Surface>
       </div>
     )
   }
@@ -279,67 +257,42 @@ export default function Fitness({ embedded = false } = {}) {
       <StatStrip items={summaryItems} />
 
       {workouts.length ? (
-        <div className="surface-panel overflow-hidden">
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[720px] text-sm">
-              <thead className="border-b-2 border-border/80">
-                <tr className="text-left">
-                  <th className="h-11 px-4 font-medium text-muted-foreground">Date</th>
-                  <th className="h-11 px-4 font-medium text-muted-foreground">Type</th>
-                  <th className="h-11 px-4 font-medium text-muted-foreground">Duration</th>
-                  <th className="h-11 px-4 font-medium text-muted-foreground">Calories</th>
-                  <th className="h-11 px-4 font-medium text-muted-foreground">Steps</th>
-                  <th className="h-11 px-4 font-medium text-muted-foreground">Notes</th>
-                  <th className="h-11 px-4 text-right font-medium text-muted-foreground">Actions</th>
-                </tr>
-              </thead>
-              <tbody>
+        <TableShell className="space-y-2 p-3">
                 {weeklyGroups.map(([weekKey, group]) => (
                   <Fragment key={weekKey}>
-                    <tr className="border-b border-border/50 bg-muted/30">
-                      <td colSpan={7} className="px-4 py-2">
-                        <div className="flex items-center justify-between">
-                          <span className="text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground">{group.label}</span>
+                    <DateGroupHeader className="flex items-center justify-between rounded-md border-0">
+                          <span>{group.label}</span>
                           <span className="text-xs text-muted-foreground">
                             {group.totalDuration > 0 ? `${formatNumber(group.totalDuration)}m` : ''}
                             {group.totalCalories > 0 ? ` · ${formatNumber(group.totalCalories)} cal` : ''}
                           </span>
-                        </div>
-                      </td>
-                    </tr>
+                    </DateGroupHeader>
                     {group.items.map((workout) => (
-                      <tr
+                      <ListRow
                         key={workout.id}
-                        className={`group border-b border-border/50 transition-colors last:border-0 ${highlightedWorkoutId === workout.id ? 'bg-primary/10 ring-2 ring-primary/20' : 'hover:bg-muted/20'}`}
-                      >
-                        <td className="px-4 py-3 font-medium text-foreground">{formatShortDate(workout.date)}</td>
-                        <td className="px-4 py-3">
-                          <span className={`inline-flex rounded-md border px-2 py-0.5 text-xs font-semibold ${getActivityBadgeClass(workout.type)}`}>
-                            {workout.type || 'General'}
-                          </span>
-                        </td>
-                        <td className="px-4 py-3 font-medium text-foreground">{workout.duration_minutes ? `${formatNumber(workout.duration_minutes)}m` : '—'}</td>
-                        <td className="px-4 py-3 text-muted-foreground">{workout.calories_burned ? formatNumber(workout.calories_burned) : '—'}</td>
-                        <td className="px-4 py-3 text-muted-foreground">{workout.steps ? formatNumber(workout.steps) : '—'}</td>
-                        <td className="max-w-[200px] truncate px-4 py-3 text-muted-foreground" title={workout.note}>{workout.note || '—'}</td>
-                        <td className="px-4 py-3">
-                          <div className="flex justify-end gap-1 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100 sm:opacity-100">
-                            <Button variant="secondary" size="icon" className="h-8 w-8 bg-background shadow-sm hover:bg-accent hover:text-accent-foreground" onClick={() => handleEdit(workout)} aria-label={`Edit ${workout.type}`}>
+                        className={highlightedWorkoutId === workout.id ? 'ring-2 ring-primary/20' : ''}
+                        title={workout.note || 'No note'}
+                        subtitle={`${formatShortDate(workout.date)} · ${workout.duration_minutes ? `${formatNumber(workout.duration_minutes)}m` : 'No duration'}`}
+                        meta={[
+                          workout.calories_burned ? `${formatNumber(workout.calories_burned)} calories` : null,
+                          workout.steps ? `${formatNumber(workout.steps)} steps` : null,
+                        ].filter(Boolean).join(' · ')}
+                        leading={<Badge tone={getActivityTone(workout.type)}>{workout.type || 'General'}</Badge>}
+                        trailing={(
+                          <div className="flex justify-end gap-1">
+                            <Button variant="secondary" size="icon" className="h-8 w-8 bg-background" onClick={() => handleEdit(workout)} aria-label={`Edit ${workout.type}`}>
                               <Edit className="h-3.5 w-3.5" />
                             </Button>
-                            <Button variant="secondary" size="icon" className="h-8 w-8 bg-background text-destructive shadow-sm hover:bg-destructive hover:text-destructive-foreground" onClick={() => { setWorkoutToDelete(workout); setIsDeleteDialogOpen(true) }} aria-label={`Delete ${workout.type}`}>
+                            <Button variant="secondary" size="icon" className="h-8 w-8 bg-background text-destructive" onClick={() => { setWorkoutToDelete(workout); setIsDeleteDialogOpen(true) }} aria-label={`Delete ${workout.type}`}>
                               <Trash2 className="h-3.5 w-3.5" />
                             </Button>
                           </div>
-                        </td>
-                      </tr>
+                        )}
+                      />
                     ))}
                   </Fragment>
                 ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
+        </TableShell>
       ) : (
         <EmptyState
           icon={Dumbbell}
@@ -419,22 +372,14 @@ export default function Fitness({ embedded = false } = {}) {
         </DialogContent>
       </Dialog>
 
-      {/* Delete confirmation */}
-      <Dialog open={isDeleteDialogOpen} onOpenChange={setIsDeleteDialogOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Delete Activity</DialogTitle>
-            <DialogDescription>This entry will be removed permanently.</DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setIsDeleteDialogOpen(false)}>Cancel</Button>
-            <Button variant="destructive" onClick={handleDelete} disabled={isDeleting}>
-              {isDeleting ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-              Delete
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <DeleteConfirmDialog
+        isOpen={isDeleteDialogOpen}
+        onClose={setIsDeleteDialogOpen}
+        onConfirm={handleDelete}
+        isDeleting={isDeleting}
+        title="Delete Activity"
+        description="This entry will be removed permanently."
+      />
     </div>
   )
 }

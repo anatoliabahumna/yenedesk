@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import { BookOpen, Calendar } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Skeleton } from '@/components/ui/skeleton'
+import { Surface } from '@/components/ui/surface'
 import { useToast } from '@/components/ui/use-toast'
 import { PageHeader } from '@/components/app/PageHeader'
 import { SegmentedControl } from '@/components/app/SegmentedControl'
@@ -226,19 +228,19 @@ export default function Meals({ embedded = false } = {}) {
   if (isLoading) {
     return (
       <div className="space-y-6">
-        <div className="h-24 w-full animate-pulse rounded-xl bg-muted/50" />
-        <div className="h-10 w-64 animate-pulse rounded-md bg-muted/50" />
-        <div className="surface-panel overflow-hidden">
+        <Skeleton className="h-24 w-full" />
+        <Skeleton className="h-10 w-64" />
+        <Surface className="overflow-hidden">
           <div className="h-12 w-full border-b border-border/50 bg-muted/20" />
           {[...Array(4)].map((_, i) => (
             <div key={i} className="flex h-14 items-center gap-4 border-b border-border/50 px-4 last:border-0">
-              <div className="h-4 w-24 animate-pulse rounded bg-muted/60" />
-              <div className="h-4 w-16 animate-pulse rounded bg-muted/60" />
-              <div className="h-4 w-32 animate-pulse rounded bg-muted/60" />
-              <div className="h-4 w-full max-w-[180px] animate-pulse rounded bg-muted/40" />
+              <Skeleton className="h-4 w-24" />
+              <Skeleton className="h-4 w-16" />
+              <Skeleton className="h-4 w-32" />
+              <Skeleton className="h-4 w-full max-w-[180px]" />
             </div>
           ))}
-        </div>
+        </Surface>
       </div>
     )
   }
