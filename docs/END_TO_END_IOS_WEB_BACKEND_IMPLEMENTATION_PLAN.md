@@ -67,6 +67,8 @@ Create shared response contracts before changing clients. Backend remains the so
   - `command-preview.json`
   - `command-execute.json`
   - `inbox-draft-actions.json`
+  - `inbox-confirm.json`
+  - `weather-search.json`
   - `route-descriptors.json`
 - Add a small response metadata helper, for example `backend/lib/api-metadata.js`.
 - Define metadata fields:
@@ -87,7 +89,7 @@ Create shared response contracts before changing clients. Backend remains the so
 
 ### Web Tasks
 
-- Add tests around current dashboard normalization so additive backend fields do not break web.
+- Extend the existing normalization tests at `frontend/src/hooks/useDashboardData.test.js` and `frontend/src/hooks/useReviewData.test.jsx` so additive backend fields do not break current consumers.
 - Keep `frontend/src/lib/api.js` as the transport layer.
 
 ### Verifiable Outcomes
@@ -107,17 +109,17 @@ Make Today and Review work from one server-owned contract on web and iOS.
 
 - Extract dashboard aggregation from `backend/routes/dashboard.js` into a service module if route size becomes hard to manage.
 - Extend `GET /api/dashboard/summary` additively:
-  - Preserve current web fields: `weather`, `focusTasks`, `modules`, `openInbox`, `insights`, `recentActivity`, `weekly`, and related fields.
-  - Add iOS-compatible fields: `meta`, `context`, `priority`, `inbox`, `signals`, `attention`, `nextActions`, `recentChanges`.
+  - Preserve current web fields: `weather`, `focusTasks`, `modules`, `openInbox`, `insights`, `recentActivity`, `weekly`, `recentNotes`, and related fields.
+  - Add iOS-compatible fields: `meta`, `context`, `priority`, `inbox`, `signals`, `attention`, `nextActions`, `recentChanges`. iOS also expects `recentNotes`; reuse the existing web field rather than duplicating it.
 - Add `GET /api/dashboard/review`.
-- Build review from the same underlying sources web currently composes:
-  - tasks
-  - notes
-  - inbox
-  - finance summary
-  - workouts
-  - meals
-  - weather/context where useful
+- Build review from the exact endpoints web currently composes in `frontend/src/hooks/useReviewData.js`:
+  - `/api/tasks` (open and completed)
+  - `/api/notes`
+  - `/api/finance/transactions`
+  - `/api/fitness/workouts`
+  - `/api/meal/plans`
+  - `/api/dashboard/open-loops`
+  - weather/context from the summary aggregator where useful
 - Include metadata on both summary and review.
 
 ### Web Tasks
@@ -167,7 +169,7 @@ Cached iOS data must always be labeled, and older refreshes must not overwrite n
   - `FitnessViewModel.refresh`
   - `MealsViewModel.refresh`
   - `SettingsViewModel.refresh`
-- Avoid global `APIClient.lastMetadata` as the source of view truth. Prefer typed `APIResult<T>` per request.
+- Migrate remaining call sites to the existing `APIClient.getWithMetadata` (already returns typed `APIResult<T>`) and stop reading the global `APIClient.lastMetadata` published property as the source of view truth.
 - Add request generation IDs or cancellation in each view model.
 - Debounce or source-scope `DataChangeBus`.
 - For multi-endpoint refreshes, use `async let` or task groups where results are independent, and only commit the latest generation.
@@ -212,7 +214,8 @@ Inbox review and command/capture actions must round-trip safely across backend, 
   - delete action
   - unknown/future action preservation where applicable
 - Update AI capture tool documentation/schema so it matches accepted payloads.
-- Keep backend command preview/execute as the source of truth for command flows.
+- Keep backend command preview/execute as the source of truth for command flows. Actual paths are `POST /api/commands/preview` and `POST /api/commands/execute` (plural), with request body `{ text, confirmed }`.
+- Lock the `/api/commands/execute` request and response shape before any iOS UI commits to it; extend the existing `backend/tests/commands.test.js` to cover preview/execute response contracts rather than starting from zero.
 - Do not add auth work.
 
 ### Web Tasks
@@ -226,7 +229,7 @@ Inbox review and command/capture actions must round-trip safely across backend, 
 - Replace lossy `DraftAction.unknown(kind:summary:)` behavior with raw-preserving storage.
 - Add typed editors progressively for the full backend union.
 - Ensure editing an unknown/future action preserves the original JSON if the user does not modify unsupported fields.
-- Add iOS endpoints/models for command preview/execute only if the iOS UI will expose command entry in this pass.
+- Add iOS endpoints/models for command preview/execute (`/api/commands/preview`, `/api/commands/execute`) only if the iOS UI will expose command entry in this pass.
 
 ### Verifiable Outcomes
 
@@ -242,7 +245,7 @@ User intent should map to the correct module on both clients.
 
 ### Backend Tasks
 
-- Add platform-neutral route descriptors to command execution and dashboard next actions:
+- Formalize the existing `route` field on command execute responses (`backend/routes/commands.js`, `backend/lib/commands/executor.js`) into a platform-neutral route descriptor, and add the same shape to dashboard `nextActions`:
   - `module`
   - `submodule`
   - `action`
@@ -324,8 +327,8 @@ Done when:
 
 ### Slice 6.4: Weather
 
-- Add iOS weather search using the existing backend endpoint.
-- Validate coordinates and timezone.
+- Build the iOS Settings weather-search UI; the endpoint binding already exists at `ios/YeneDeskNative/Networking/APIEndpoints.swift` (`weatherSearch(_:)`), only the UI is missing.
+- Validate coordinates and timezone before save.
 
 Done when:
 
@@ -342,6 +345,7 @@ Prevent accidental data loss and invalid records.
 - Split “Clear Offline Cache” from “Clear Queued Captures.”
 - Show queued capture count before clearing.
 - Require confirmation for clearing queued captures.
+- Audit every caller of `WorkspaceStore.clearOfflineCache()` — including the implicit call from `applyWorkspaceUpdate` on backend URL switch — so workspace changes do not silently destroy queued captures.
 - Scope offline cache/drafts to backend identity or base URL.
 - Replace `Double(...) ?? 0` and `Int(...) ?? 0` in forms with:
   - typed field state
@@ -403,6 +407,13 @@ Make iOS feel like a native productivity client aligned with the web Paper + Gra
 - Today, Desk, Track, Review, and Settings feel calmer and more operational.
 - Core lists scan quickly without nested cards.
 - Contrast remains acceptable in light/dark modes.
+
+## Phase Sequencing Notes
+
+- Phase 3 (iOS cache correctness) depends on the metadata helper from Phase 1 — do not start Phase 3 view-model migrations until the Phase 1 metadata fields ship.
+- Phase 4 raw-preserving draft-action storage should carry the `schemaVersion` introduced in Phase 1; treat them as the same release.
+- Phase 5 route descriptors should ship in the same backend release as the Phase 2 review endpoint, since both reshape dashboard/command response payloads and clients should adopt them together.
+- Phase 6.4 weather UI depends on the Phase 1 metadata helper if the Settings screen should show stale/cached state for the saved location.
 
 ## Phase 10: Verification And Release Gate
 
