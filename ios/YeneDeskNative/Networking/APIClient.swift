@@ -12,10 +12,12 @@ struct APIEndpoint: Equatable, Hashable, Sendable {
 }
 
 enum APIEndpoints {
+    static let maxTaskListLimit = 100
+    static let maxDateRangeLimit = 500
+
     static let ready = APIEndpoint("/api/ready")
     static let health = APIEndpoint("/api/health")
     static let dashboardSummary = APIEndpoint("/api/dashboard/summary")
-    static let dashboardReview = APIEndpoint("/api/dashboard/review")
     static let dashboardAsk = APIEndpoint("/api/dashboard/ask")
     static let weatherLocation = APIEndpoint("/api/dashboard/weather-location")
     static let integrationStatus = APIEndpoint("/api/integrations/status")
@@ -25,13 +27,13 @@ enum APIEndpoints {
     static func tasks(view: String, query: String? = nil, limit: Int? = nil) -> APIEndpoint {
         var items = [URLQueryItem(name: "view", value: view)]
         if let query, !query.isEmpty { items.append(URLQueryItem(name: "q", value: query)) }
-        if let limit { items.append(URLQueryItem(name: "limit", value: String(limit))) }
+        if let limit { items.append(URLQueryItem(name: "limit", value: String(taskLimit(limit)))) }
         return APIEndpoint("/api/tasks", query: items)
     }
     static func tasks(completed: Bool, limit: Int) -> APIEndpoint {
         APIEndpoint("/api/tasks", query: [
             URLQueryItem(name: "completed", value: completed ? "true" : "false"),
-            URLQueryItem(name: "limit", value: String(limit))
+            URLQueryItem(name: "limit", value: String(taskLimit(limit)))
         ])
     }
     static func task(_ id: Int) -> APIEndpoint { APIEndpoint("/api/tasks/\(id)") }
@@ -56,6 +58,9 @@ enum APIEndpoints {
     static let financeCategories = APIEndpoint("/api/finance/categories")
     static func financeCategory(_ id: Int) -> APIEndpoint { APIEndpoint("/api/finance/categories/\(id)") }
     static let financeTransactions = APIEndpoint("/api/finance/transactions")
+    static func financeTransactionsRange(from: String, to: String, limit: Int? = nil) -> APIEndpoint {
+        APIEndpoint("/api/finance/transactions", query: dateRangeQuery(from: from, to: to, limit: limit))
+    }
     static func financeTransaction(_ id: Int) -> APIEndpoint { APIEndpoint("/api/finance/transactions/\(id)") }
     static func financeSummary(month: String) -> APIEndpoint {
         APIEndpoint("/api/finance/summary", query: [URLQueryItem(name: "month", value: month)])
@@ -68,20 +73,72 @@ enum APIEndpoints {
     static let financeQuickAdd = APIEndpoint("/api/finance/quick-add")
 
     static let fitnessWorkouts = APIEndpoint("/api/fitness/workouts")
+    static func fitnessWorkoutsRange(from: String, to: String, limit: Int? = nil) -> APIEndpoint {
+        APIEndpoint("/api/fitness/workouts", query: dateRangeQuery(from: from, to: to, limit: limit))
+    }
     static func fitnessWorkout(_ id: Int) -> APIEndpoint { APIEndpoint("/api/fitness/workouts/\(id)") }
 
     static let mealRecipes = APIEndpoint("/api/meal/recipes")
     static func mealRecipe(_ id: Int) -> APIEndpoint { APIEndpoint("/api/meal/recipes/\(id)") }
     static let mealPlans = APIEndpoint("/api/meal/plans")
+    static func mealPlansRange(from: String, to: String, limit: Int? = nil) -> APIEndpoint {
+        APIEndpoint("/api/meal/plans", query: dateRangeQuery(from: from, to: to, limit: limit))
+    }
     static func mealPlan(_ id: Int) -> APIEndpoint { APIEndpoint("/api/meal/plans/\(id)") }
 
     static func weatherSearch(_ query: String) -> APIEndpoint {
         APIEndpoint("/api/dashboard/weather-search", query: [URLQueryItem(name: "q", value: query)])
     }
+
+    private static func taskLimit(_ limit: Int) -> Int {
+        min(max(limit, 1), maxTaskListLimit)
+    }
+
+    private static func dateRangeQuery(from: String, to: String, limit: Int?) -> [URLQueryItem] {
+        var items = [
+            URLQueryItem(name: "from", value: from),
+            URLQueryItem(name: "to", value: to)
+        ]
+        if let limit {
+            items.append(URLQueryItem(name: "limit", value: String(min(max(limit, 1), maxDateRangeLimit))))
+        }
+        return items
+    }
+}
+
+protocol URLSessionDataLoading: Sendable {
+    func data(for request: URLRequest) async throws -> (Data, URLResponse)
+}
+
+extension URLSession: URLSessionDataLoading {}
+
+@MainActor
+protocol APIClientProtocol: AnyObject, Sendable {
+    var lastMetadata: APIResponseMetadata? { get }
+    var lastRequestUsedCache: Bool { get }
+
+    func get<Response: Decodable & Sendable>(_ endpoint: APIEndpoint, cacheable: Bool?) async throws -> Response
+    func getWithMetadata<Response: Decodable & Sendable>(_ endpoint: APIEndpoint, cacheable: Bool?) async throws -> APIResult<Response>
+    func cached<Response: Decodable & Sendable>(_ endpoint: APIEndpoint) async throws -> APIResult<Response>?
+    func post<Response: Decodable & Sendable, Body: Encodable>(_ endpoint: APIEndpoint, body: Body) async throws -> Response
+    func post<Response: Decodable & Sendable>(_ endpoint: APIEndpoint) async throws -> Response
+    func put<Response: Decodable & Sendable, Body: Encodable>(_ endpoint: APIEndpoint, body: Body) async throws -> Response
+    func patch<Response: Decodable & Sendable, Body: Encodable>(_ endpoint: APIEndpoint, body: Body) async throws -> Response
+    func delete(_ endpoint: APIEndpoint) async throws
+}
+
+extension APIClientProtocol {
+    func get<Response: Decodable & Sendable>(_ endpoint: APIEndpoint, cacheable: Bool? = nil) async throws -> Response {
+        try await get(endpoint, cacheable: cacheable)
+    }
+
+    func getWithMetadata<Response: Decodable & Sendable>(_ endpoint: APIEndpoint, cacheable: Bool? = nil) async throws -> APIResult<Response> {
+        try await getWithMetadata(endpoint, cacheable: cacheable)
+    }
 }
 
 @MainActor
-final class APIClient: ObservableObject {
+final class APIClient: ObservableObject, APIClientProtocol {
     enum HTTPMethod: String {
         case get = "GET"
         case post = "POST"
@@ -91,8 +148,7 @@ final class APIClient: ObservableObject {
     }
 
     private let configuration: AppConfiguration
-    private let session: URLSession
-    private let decoder: JSONDecoder
+    private let session: any URLSessionDataLoading
     private let encoder: JSONEncoder
     private var cache: OfflineCache?
 
@@ -100,7 +156,7 @@ final class APIClient: ObservableObject {
 
     var lastRequestUsedCache: Bool { lastMetadata?.isCached ?? false }
 
-    init(configuration: AppConfiguration) {
+    init(configuration: AppConfiguration, session: (any URLSessionDataLoading)? = nil) {
         self.configuration = configuration
         let sessionConfiguration = URLSessionConfiguration.default
         sessionConfiguration.httpCookieStorage = nil
@@ -108,8 +164,7 @@ final class APIClient: ObservableObject {
         sessionConfiguration.httpShouldSetCookies = false
         sessionConfiguration.requestCachePolicy = .reloadIgnoringLocalCacheData
         sessionConfiguration.timeoutIntervalForRequest = 30
-        self.session = URLSession(configuration: sessionConfiguration)
-        self.decoder = JSONDecoder()
+        self.session = session ?? URLSession(configuration: sessionConfiguration)
         self.encoder = JSONEncoder()
     }
 
@@ -117,51 +172,63 @@ final class APIClient: ObservableObject {
         self.cache = cache
     }
 
-    func get<Response: Decodable>(_ path: String, query: [URLQueryItem] = [], cacheable: Bool? = nil) async throws -> Response {
+    func get<Response: Decodable & Sendable>(_ path: String, query: [URLQueryItem] = [], cacheable: Bool? = nil) async throws -> Response {
         try await request(path, method: .get, query: query, body: Optional<Data>.none, response: Response.self, cacheable: cacheable)
     }
 
-    func get<Response: Decodable>(_ endpoint: APIEndpoint, cacheable: Bool? = nil) async throws -> Response {
+    func get<Response: Decodable & Sendable>(_ endpoint: APIEndpoint, cacheable: Bool? = nil) async throws -> Response {
         try await get(endpoint.path, query: endpoint.query, cacheable: cacheable)
     }
 
-    func getWithMetadata<Response: Decodable>(_ path: String, query: [URLQueryItem] = [], cacheable: Bool? = nil) async throws -> APIResult<Response> {
+    func getWithMetadata<Response: Decodable & Sendable>(_ path: String, query: [URLQueryItem] = [], cacheable: Bool? = nil) async throws -> APIResult<Response> {
         try await requestWithMetadata(path, method: .get, query: query, body: Optional<Data>.none, response: Response.self, cacheable: cacheable)
     }
 
-    func getWithMetadata<Response: Decodable>(_ endpoint: APIEndpoint, cacheable: Bool? = nil) async throws -> APIResult<Response> {
+    func getWithMetadata<Response: Decodable & Sendable>(_ endpoint: APIEndpoint, cacheable: Bool? = nil) async throws -> APIResult<Response> {
         try await getWithMetadata(endpoint.path, query: endpoint.query, cacheable: cacheable)
     }
 
-    func post<Response: Decodable, Body: Encodable>(_ path: String, body: Body) async throws -> Response {
+    func cached<Response: Decodable & Sendable>(_ endpoint: APIEndpoint) async throws -> APIResult<Response>? {
+        let url = try makeURL(path: endpoint.path, query: endpoint.query)
+        let result: APIResult<Response>? = try await decodeCached(
+            cacheKey: url.absoluteString,
+            path: endpoint.path,
+            statusCode: nil,
+            message: "Showing cached data while refreshing."
+        )
+        if let result { lastMetadata = result.metadata }
+        return result
+    }
+
+    func post<Response: Decodable & Sendable, Body: Encodable>(_ path: String, body: Body) async throws -> Response {
         try await request(path, method: .post, body: try encoder.encode(body), response: Response.self, cacheable: false)
     }
 
-    func post<Response: Decodable, Body: Encodable>(_ endpoint: APIEndpoint, body: Body) async throws -> Response {
+    func post<Response: Decodable & Sendable, Body: Encodable>(_ endpoint: APIEndpoint, body: Body) async throws -> Response {
         try await post(endpoint.path, body: body)
     }
 
-    func post<Response: Decodable>(_ path: String) async throws -> Response {
+    func post<Response: Decodable & Sendable>(_ path: String) async throws -> Response {
         try await request(path, method: .post, body: Optional<Data>.none, response: Response.self, cacheable: false)
     }
 
-    func post<Response: Decodable>(_ endpoint: APIEndpoint) async throws -> Response {
+    func post<Response: Decodable & Sendable>(_ endpoint: APIEndpoint) async throws -> Response {
         try await post(endpoint.path)
     }
 
-    func put<Response: Decodable, Body: Encodable>(_ path: String, body: Body) async throws -> Response {
+    func put<Response: Decodable & Sendable, Body: Encodable>(_ path: String, body: Body) async throws -> Response {
         try await request(path, method: .put, body: try encoder.encode(body), response: Response.self, cacheable: false)
     }
 
-    func put<Response: Decodable, Body: Encodable>(_ endpoint: APIEndpoint, body: Body) async throws -> Response {
+    func put<Response: Decodable & Sendable, Body: Encodable>(_ endpoint: APIEndpoint, body: Body) async throws -> Response {
         try await put(endpoint.path, body: body)
     }
 
-    func patch<Response: Decodable, Body: Encodable>(_ path: String, body: Body) async throws -> Response {
+    func patch<Response: Decodable & Sendable, Body: Encodable>(_ path: String, body: Body) async throws -> Response {
         try await request(path, method: .patch, body: try encoder.encode(body), response: Response.self, cacheable: false)
     }
 
-    func patch<Response: Decodable, Body: Encodable>(_ endpoint: APIEndpoint, body: Body) async throws -> Response {
+    func patch<Response: Decodable & Sendable, Body: Encodable>(_ endpoint: APIEndpoint, body: Body) async throws -> Response {
         try await patch(endpoint.path, body: body)
     }
 
@@ -173,7 +240,7 @@ final class APIClient: ObservableObject {
         try await delete(endpoint.path)
     }
 
-    private func request<Response: Decodable>(
+    private func request<Response: Decodable & Sendable>(
         _ path: String,
         method: HTTPMethod,
         query: [URLQueryItem] = [],
@@ -184,7 +251,7 @@ final class APIClient: ObservableObject {
         try await requestWithMetadata(path, method: method, query: query, body: body, response: responseType, cacheable: cacheable).value
     }
 
-    private func requestWithMetadata<Response: Decodable>(
+    private func requestWithMetadata<Response: Decodable & Sendable>(
         _ path: String,
         method: HTTPMethod,
         query: [URLQueryItem] = [],
@@ -204,64 +271,83 @@ final class APIClient: ObservableObject {
 
         let canUseCache = cacheable ?? (method == .get)
         let cacheKey = url.absoluteString
+        var attempt = 0
 
-        do {
-            let (data, rawResponse) = try await session.data(for: request)
-            guard let httpResponse = rawResponse as? HTTPURLResponse else {
-                throw APIError.transport("The server did not return an HTTP response.")
-            }
-
-            guard (200...299).contains(httpResponse.statusCode) else {
-                if canUseCache,
-                   let cached: APIResult<Response> = try decodeCached(cacheKey: cacheKey, path: path, statusCode: httpResponse.statusCode, message: "Server returned \(httpResponse.statusCode). Showing the last cached snapshot.") {
-                    lastMetadata = cached.metadata
-                    return cached
+        while true {
+            do {
+                let (data, rawResponse) = try await session.data(for: request)
+                try Self.checkCancellation()
+                guard let httpResponse = rawResponse as? HTTPURLResponse else {
+                    throw APIError.transport("The server did not return an HTTP response.")
                 }
-                throw makeServerError(data: data, status: httpResponse.statusCode)
-            }
 
-            if canUseCache { cache?.store(data, forKey: cacheKey) }
-            let value: Response
-            if Response.self == EmptyResponse.self {
-                value = EmptyResponse() as! Response
-            } else {
-                guard !data.isEmpty else { throw APIError.emptyResponse }
-                do {
-                    value = try decoder.decode(Response.self, from: data)
-                } catch {
+                guard (200...299).contains(httpResponse.statusCode) else {
+                    if shouldRetry(statusCode: httpResponse.statusCode, method: method, attempt: attempt) {
+                        attempt += 1
+                        continue
+                    }
                     if canUseCache,
-                       let cached: APIResult<Response> = try decodeCached(cacheKey: cacheKey, path: path, statusCode: httpResponse.statusCode, message: "Server response changed. Showing the last readable snapshot.") {
+                       let cached: APIResult<Response> = try await decodeCached(cacheKey: cacheKey, path: path, statusCode: httpResponse.statusCode, message: "Server returned \(httpResponse.statusCode). Showing the last cached snapshot.") {
                         lastMetadata = cached.metadata
                         return cached
                     }
-                    throw APIError.decoding(error.localizedDescription)
+                    throw makeServerError(data: data, status: httpResponse.statusCode)
                 }
+
+                let value: Response
+                do {
+                    value = try await Self.decode(responseType, from: data)
+                } catch {
+                    if canUseCache,
+                       !Self.isCancellation(error),
+                       let cached: APIResult<Response> = try await decodeCached(cacheKey: cacheKey, path: path, statusCode: httpResponse.statusCode, message: "Server response changed. Showing the last readable snapshot.") {
+                        lastMetadata = cached.metadata
+                        return cached
+                    }
+                    throw error
+                }
+                if canUseCache { cache?.store(data, forKey: cacheKey) }
+                let metadata = APIResponseMetadata(path: path, source: .live, receivedAt: Date(), cachedAt: nil, statusCode: httpResponse.statusCode, message: nil)
+                lastMetadata = metadata
+                return APIResult(value: value, metadata: metadata)
+            } catch {
+                if Self.isCancellation(error) { throw CancellationError() }
+                if shouldRetry(error: error, method: method, attempt: attempt) {
+                    attempt += 1
+                    continue
+                }
+                if let apiError = error as? APIError {
+                    if canUseCache,
+                       apiError.isTransportLike,
+                       let cached: APIResult<Response> = try await decodeCached(cacheKey: cacheKey, path: path, statusCode: nil, message: "Backend unavailable. Showing cached data from the last successful refresh.") {
+                        lastMetadata = cached.metadata
+                        return cached
+                    }
+                    throw apiError
+                }
+                if canUseCache,
+                   let cached: APIResult<Response> = try await decodeCached(cacheKey: cacheKey, path: path, statusCode: nil, message: "Backend unavailable. Showing cached data from the last successful refresh.") {
+                    lastMetadata = cached.metadata
+                    return cached
+                }
+                throw APIError.transport(Self.describeTransportError(error, url: url))
             }
-            let metadata = APIResponseMetadata(path: path, source: .live, receivedAt: Date(), cachedAt: nil, statusCode: httpResponse.statusCode, message: nil)
-            lastMetadata = metadata
-            return APIResult(value: value, metadata: metadata)
-        } catch let error as APIError {
-            if canUseCache,
-               error.isTransportLike,
-               let cached: APIResult<Response> = try decodeCached(cacheKey: cacheKey, path: path, statusCode: nil, message: "Backend unavailable. Showing cached data from the last successful refresh.") {
-                lastMetadata = cached.metadata
-                return cached
-            }
-            throw error
-        } catch {
-            if canUseCache,
-               let cached: APIResult<Response> = try decodeCached(cacheKey: cacheKey, path: path, statusCode: nil, message: "Backend unavailable. Showing cached data from the last successful refresh.") {
-                lastMetadata = cached.metadata
-                return cached
-            }
-            throw APIError.transport(error.localizedDescription)
         }
     }
 
-    private func decodeCached<Response: Decodable>(cacheKey: String, path: String, statusCode: Int?, message: String?) throws -> APIResult<Response>? {
+    private static func describeTransportError(_ error: Error, url: URL) -> String {
+        let nsError = error as NSError
+        let detail = "URL: \(url.absoluteString)\nError: \(nsError.domain) \(nsError.code)"
+        if let reason = nsError.localizedFailureReason, !reason.isEmpty {
+            return "\(error.localizedDescription)\n\(reason)\n\(detail)"
+        }
+        return "\(error.localizedDescription)\n\(detail)"
+    }
+
+    private func decodeCached<Response: Decodable & Sendable>(cacheKey: String, path: String, statusCode: Int?, message: String?) async throws -> APIResult<Response>? {
         guard let cached = cache?.entry(forKey: cacheKey) else { return nil }
         do {
-            let value = try decoder.decode(Response.self, from: cached.payload)
+            let value = try await Self.decode(Response.self, from: cached.payload)
             return APIResult(
                 value: value,
                 metadata: APIResponseMetadata(path: path, source: .cache, receivedAt: Date(), cachedAt: cached.createdAt, statusCode: statusCode, message: message)
@@ -273,7 +359,7 @@ final class APIClient: ObservableObject {
 
     private func makeServerError(data: Data, status: Int) -> APIError {
         if status == 401 { return .unauthorized }
-        if let decoded = try? decoder.decode(ServerErrorResponse.self, from: data), let message = decoded.error {
+        if let decoded = try? JSONDecoder().decode(ServerErrorResponse.self, from: data), let message = decoded.error {
             let details = decoded.details?.compactMap { detail -> String? in
                 let location = detail.field ?? detail.path?.joined(separator: ".")
                 guard let detailMessage = detail.message?.nilIfBlank else { return nil }
@@ -286,6 +372,51 @@ final class APIClient: ObservableObject {
             return .server(status: status, message: text)
         }
         return .server(status: status, message: "Request failed with status \(status).")
+    }
+
+    private nonisolated static func decode<Response: Decodable & Sendable>(_ responseType: Response.Type, from data: Data) async throws -> Response {
+        if Response.self == EmptyResponse.self {
+            return EmptyResponse() as! Response
+        }
+        guard !data.isEmpty else { throw APIError.emptyResponse }
+        return try await Task.detached(priority: .utility) {
+            do {
+                return try JSONDecoder().decode(responseType, from: data)
+            } catch let error as APIError {
+                throw error
+            } catch {
+                throw APIError.decoding(error.localizedDescription)
+            }
+        }.value
+    }
+
+    private nonisolated static func checkCancellation() throws {
+        if Task.isCancelled { throw CancellationError() }
+    }
+
+    private nonisolated static func isCancellation(_ error: Error) -> Bool {
+        RefreshSupport.isCancellation(error)
+    }
+
+    private func shouldRetry(statusCode: Int, method: HTTPMethod, attempt: Int) -> Bool {
+        method == .get && attempt == 0 && [502, 503, 504].contains(statusCode)
+    }
+
+    private func shouldRetry(error: Error, method: HTTPMethod, attempt: Int) -> Bool {
+        guard method == .get, attempt == 0, !Self.isCancellation(error) else { return false }
+        if let apiError = error as? APIError {
+            switch apiError {
+            case .transport:
+                return true
+            case .invalidConfiguration, .invalidURL, .unauthorized, .server, .decoding, .emptyResponse:
+                return false
+            }
+        }
+        let nsError = error as NSError
+        if nsError.domain == NSURLErrorDomain {
+            return nsError.code != NSURLErrorCancelled
+        }
+        return true
     }
 
     func makeURL(path: String, query: [URLQueryItem]) throws -> URL {
@@ -310,9 +441,9 @@ final class APIClient: ObservableObject {
 extension APIError {
     var isTransportLike: Bool {
         switch self {
-        case .transport, .emptyResponse, .decoding:
+        case .transport:
             return true
-        case .invalidConfiguration, .invalidURL, .unauthorized, .server:
+        case .emptyResponse, .decoding, .invalidConfiguration, .invalidURL, .unauthorized, .server:
             return false
         }
     }

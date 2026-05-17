@@ -179,7 +179,7 @@ final class CaptureTabViewModel: ObservableObject {
         let outcome = try await service.save(type: type, title: title, body: body, dueDate: dueDate)
         refreshDrafts()
         message = outcome.message
-        DataChangeBus.shared.publish()
+        DataChangeBus.shared.publish(outcome.change)
         let currentMessage = outcome.message
         Task {
             try? await Task.sleep(nanoseconds: 2_000_000_000)

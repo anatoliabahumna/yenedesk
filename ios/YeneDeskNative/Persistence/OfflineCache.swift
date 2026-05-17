@@ -1,7 +1,7 @@
 import Foundation
 import SwiftData
 
-struct CachedResponseEntry {
+struct CachedResponseEntry: Sendable {
     var payload: Data
     var createdAt: Date
 }
@@ -30,7 +30,8 @@ final class OfflineCache {
         return CachedResponseEntry(payload: match.payload, createdAt: match.createdAt)
     }
 
-    func store(_ data: Data, forKey key: String) {
+    @discardableResult
+    func store(_ data: Data, forKey key: String) -> Bool {
         let lookupKey = key
         let descriptor = FetchDescriptor<CachedResponse>(
             predicate: #Predicate<CachedResponse> { item in
@@ -43,7 +44,13 @@ final class OfflineCache {
         } else {
             context.insert(CachedResponse(key: key, payload: data))
         }
-        try? context.save()
+        do {
+            try context.save()
+            return true
+        } catch {
+            assertionFailure("Failed to store offline cache entry: \(error.localizedDescription)")
+            return false
+        }
     }
 
     func removeAll() {

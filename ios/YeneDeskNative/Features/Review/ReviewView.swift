@@ -4,6 +4,7 @@ struct ReviewView: View {
     @EnvironmentObject private var dataChangeBus: DataChangeBus
     @StateObject private var viewModel: ReviewViewModel
     @State private var showWeeklyReview = false
+    @State private var refreshRequest = 0
 
     init(api: APIClient) {
         _viewModel = StateObject(wrappedValue: ReviewViewModel(api: api))
@@ -36,13 +37,16 @@ struct ReviewView: View {
                 ToolbarItemGroup(placement: .topBarTrailing) {
                     SyncStatusPill(sync: viewModel.sync)
                     Button { showWeeklyReview = true } label: { Label("Guided Review", systemImage: "wand.and.stars") }
-                    Button { Task { await viewModel.refresh() } } label: { Label("Refresh", systemImage: "arrow.clockwise") }
+                    Button { refreshRequest += 1 } label: { Label("Refresh", systemImage: "arrow.clockwise") }
                 }
             }
             .overlay { if viewModel.isLoading { LoadingOverlay(label: "Preparing review") } }
             .refreshable { await viewModel.refresh() }
-            .task { await viewModel.refresh() }
-            .onChange(of: dataChangeBus.revision) { _, _ in Task { await viewModel.refresh() } }
+            .task(id: refreshRequest) { await viewModel.refresh() }
+            .onChange(of: dataChangeBus.revision) { _, _ in
+                guard dataChangeBus.lastChange?.affectsReview ?? true else { return }
+                refreshRequest += 1
+            }
             .sheet(isPresented: $showWeeklyReview) { GuidedReviewSheet(viewModel: viewModel) }
         }
     }

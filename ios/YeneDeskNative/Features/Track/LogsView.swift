@@ -51,6 +51,7 @@ struct MoneyLogView: View {
     @State private var editingCategory: FinanceCategory?
     @State private var editingTransaction: FinanceTransaction?
     @State private var errorMessage: String?
+    @State private var refreshRequest = 0
 
     init(api: APIClient) { _viewModel = StateObject(wrappedValue: FinanceViewModel(api: api)) }
 
@@ -100,8 +101,11 @@ struct MoneyLogView: View {
         .background(Color.clear)
         .overlay { if viewModel.isLoading { LoadingOverlay(label: "Loading money logs") } }
         .refreshable { await viewModel.refresh() }
-        .task { await viewModel.refresh() }
-        .onChange(of: dataChangeBus.revision) { _, _ in Task { await viewModel.refresh() } }
+        .task(id: refreshRequest) { await viewModel.refresh() }
+        .onChange(of: dataChangeBus.revision) { _, _ in
+            guard let change = dataChangeBus.lastChange, change == .finance || change == .workspace else { return }
+            refreshRequest += 1
+        }
         .sheet(isPresented: $showCategory) {
             CategoryEditor(category: editingCategory) { id, name, kind in try await viewModel.saveCategory(id: id, name: name, kind: kind) }
         }
@@ -184,6 +188,7 @@ struct FitnessLogView: View {
     @State private var editingWorkout: Workout?
     @State private var showEditor = false
     @State private var errorMessage: String?
+    @State private var refreshRequest = 0
     init(api: APIClient) { _viewModel = StateObject(wrappedValue: FitnessViewModel(api: api)) }
 
     var body: some View {
@@ -215,8 +220,11 @@ struct FitnessLogView: View {
         .background(Color.clear)
         .overlay { if viewModel.isLoading { LoadingOverlay(label: "Loading fitness logs") } }
         .refreshable { await viewModel.refresh() }
-        .task { await viewModel.refresh() }
-        .onChange(of: dataChangeBus.revision) { _, _ in Task { await viewModel.refresh() } }
+        .task(id: refreshRequest) { await viewModel.refresh() }
+        .onChange(of: dataChangeBus.revision) { _, _ in
+            guard let change = dataChangeBus.lastChange, change == .fitness || change == .workspace else { return }
+            refreshRequest += 1
+        }
         .sheet(isPresented: $showEditor) { WorkoutEditor(workout: editingWorkout) { id, date, type, duration, calories, steps, note in try await viewModel.save(id: id, date: date, type: type, duration: duration, calories: calories, steps: steps, note: note) } }
     }
     private func perform(_ action: () async throws -> Void) async { do { try await action(); errorMessage = nil } catch { errorMessage = error.localizedDescription } }
@@ -271,6 +279,7 @@ struct MealsLogView: View {
     @State private var editingPlan: MealPlan?
     @State private var editingRecipe: Recipe?
     @State private var errorMessage: String?
+    @State private var refreshRequest = 0
     init(api: APIClient) { _viewModel = StateObject(wrappedValue: MealsViewModel(api: api)) }
 
     var body: some View {
@@ -284,8 +293,11 @@ struct MealsLogView: View {
         .background(Color.clear)
         .overlay { if viewModel.isLoading { LoadingOverlay(label: "Loading meal logs") } }
         .refreshable { await viewModel.refresh() }
-        .task { await viewModel.refresh() }
-        .onChange(of: dataChangeBus.revision) { _, _ in Task { await viewModel.refresh() } }
+        .task(id: refreshRequest) { await viewModel.refresh() }
+        .onChange(of: dataChangeBus.revision) { _, _ in
+            guard let change = dataChangeBus.lastChange, change == .meals || change == .workspace else { return }
+            refreshRequest += 1
+        }
         .sheet(isPresented: $showPlan) { MealPlanEditor(plan: editingPlan, recipes: viewModel.recipes) { id, date, type, recipeId, note in try await viewModel.savePlan(id: id, date: date, type: type, recipeId: recipeId, note: note) } }
         .sheet(isPresented: $showRecipe) { RecipeEditor(recipe: editingRecipe) { id, title, ingredients, steps in try await viewModel.saveRecipe(id: id, title: title, ingredients: ingredients, steps: steps) } }
     }

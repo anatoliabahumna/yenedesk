@@ -6,6 +6,7 @@ struct TodayView: View {
     @State private var showCapture = false
     @State private var showAskDesk = false
     @State private var showDailyClose = false
+    @State private var refreshRequest = 0
     let onOpenSettings: () -> Void
     let onOpenModule: (String) -> Void
 
@@ -41,16 +42,17 @@ struct TodayView: View {
             .toolbar {
                 ToolbarItemGroup(placement: .topBarTrailing) {
                     SyncStatusPill(sync: viewModel.sync)
-                    Button { Task { await viewModel.refresh() } } label: { Label("Refresh", systemImage: "arrow.clockwise") }
+                    Button { refreshRequest += 1 } label: { Label("Refresh", systemImage: "arrow.clockwise") }
                     Button { showAskDesk = true } label: { Label("Ask Desk", systemImage: "sparkles") }
                     Button(action: onOpenSettings) { Label("Settings", systemImage: "gearshape") }
                 }
             }
             .overlay { if viewModel.isLoading && viewModel.snapshot.recentNotes.isEmpty { LoadingOverlay(label: "Loading workspace") } }
             .refreshable { await viewModel.refresh() }
-            .task { await viewModel.refresh() }
+            .task(id: refreshRequest) { await viewModel.refresh() }
             .onChange(of: dataChangeBus.revision) { _, _ in
-                Task { await viewModel.refresh() }
+                guard dataChangeBus.lastChange?.affectsDashboard ?? true else { return }
+                refreshRequest += 1
             }
             .sheet(isPresented: $showCapture) {
                 CaptureSheet { kind, title, body, dueDate in

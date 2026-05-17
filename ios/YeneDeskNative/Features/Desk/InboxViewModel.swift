@@ -9,21 +9,26 @@ final class InboxViewModel: ObservableObject {
     @Published var errorMessage: String?
     @Published var sync = SyncSnapshot()
 
-    private let api: APIClient
+    private let api: any APIClientProtocol
     private let encoder = JSONEncoder()
+    private var refreshGate = RefreshGate()
 
-    init(api: APIClient) { self.api = api }
+    init(api: any APIClientProtocol) { self.api = api }
 
     func refresh() async {
+        let generation = refreshGate.begin()
         isLoading = true
-        defer { isLoading = false }
+        defer {
+            if refreshGate.isCurrent(generation) { isLoading = false }
+        }
+        if let cached: APIResult<InboxResponse> = try? await api.cached(APIEndpoints.inbox) {
+            apply(cached, generation: generation)
+        }
         do {
             let response: APIResult<InboxResponse> = try await api.getWithMetadata(APIEndpoints.inbox)
-            pending = response.value.pending
-            recent = response.value.recent
-            sync = SyncSnapshot(sections: [.from(response.metadata, id: "inbox", title: "Inbox")], lastCompletedAt: Date())
-            errorMessage = nil
+            apply(response, generation: generation)
         } catch {
+            guard refreshGate.isCurrent(generation), !RefreshSupport.isCancellation(error) else { return }
             errorMessage = error.localizedDescription
             sync = SyncSnapshot(sections: [.failed("inbox", title: "Inbox", message: error.localizedDescription)], lastCompletedAt: Date())
         }
@@ -31,21 +36,18 @@ final class InboxViewModel: ObservableObject {
 
     func confirm(_ ingestion: Ingestion) async throws {
         let _: Ingestion = try await api.post(APIEndpoints.inboxConfirm(ingestion.id))
-        DataChangeBus.shared.publish()
-        await refresh()
+        DataChangeBus.shared.publish(.workspace)
     }
 
     func cancel(_ ingestion: Ingestion) async throws {
         let _: Ingestion = try await api.post(APIEndpoints.inboxCancel(ingestion.id))
-        DataChangeBus.shared.publish()
-        await refresh()
+        DataChangeBus.shared.publish(.inbox)
     }
 
     func update(_ ingestion: Ingestion, draftActions: [DraftAction]) async throws {
         let payload = UpdateIngestionPayload(draftActions: draftActions)
         let _: Ingestion = try await api.patch(APIEndpoints.ingestion(ingestion.id), body: payload)
-        DataChangeBus.shared.publish()
-        await refresh()
+        DataChangeBus.shared.publish(.inbox)
     }
 
     func jsonString(for actions: [DraftAction]) -> String {
@@ -57,6 +59,14 @@ final class InboxViewModel: ObservableObject {
     func actions(from json: String) throws -> [DraftAction] {
         let data = Data(json.utf8)
         return try JSONDecoder().decode([DraftAction].self, from: data)
+    }
+
+    private func apply(_ response: APIResult<InboxResponse>, generation: Int) {
+        guard refreshGate.isCurrent(generation) else { return }
+        pending = response.value.pending
+        recent = response.value.recent
+        sync = SyncSnapshot(sections: [.from(response.metadata, id: "inbox", title: "Inbox")], lastCompletedAt: Date())
+        errorMessage = response.metadata.message
     }
 }
 

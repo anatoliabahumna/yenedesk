@@ -1,6 +1,6 @@
 import Foundation
 
-enum APIError: LocalizedError, Equatable {
+enum APIError: LocalizedError, Equatable, Sendable {
     case invalidConfiguration(String)
     case invalidURL
     case transport(String)
@@ -23,14 +23,14 @@ enum APIError: LocalizedError, Equatable {
 }
 
 struct EmptyBody: Encodable {}
-struct EmptyResponse: Decodable {}
+struct EmptyResponse: Decodable, Sendable {}
 
-struct ServerErrorResponse: Decodable {
+struct ServerErrorResponse: Decodable, Sendable {
     let error: String?
     let details: [ValidationDetail]?
 }
 
-struct ValidationDetail: Decodable, Hashable {
+struct ValidationDetail: Decodable, Hashable, Sendable {
     let field: String?
     let message: String?
     let path: [String]?

@@ -24,6 +24,8 @@ struct DeskView: View {
     @State private var editingIngestion: Ingestion?
     @State private var deleteNoteTarget: Note?
     @State private var errorMessage: String?
+    @State private var refreshRequest = 0
+    @State private var pendingRefreshChange: DataChange?
 
     init(api: APIClient) {
         _tasks = StateObject(wrappedValue: TasksViewModel(api: api))
@@ -66,14 +68,17 @@ struct DeskView: View {
             .toolbar {
                 ToolbarItemGroup(placement: .topBarTrailing) {
                     SyncStatusPill(sync: combinedSync)
-                    Button { Task { await refreshAll() } } label: { Label("Refresh", systemImage: "arrow.clockwise") }
+                    Button { requestRefresh(.workspace) } label: { Label("Refresh", systemImage: "arrow.clockwise") }
                     Button { editingTask = nil; showTaskEditor = true } label: { Label("New Task", systemImage: "plus") }
                 }
             }
             .overlay { if isLoading { LoadingOverlay(label: "Organizing desk") } }
-            .refreshable { await refreshAll() }
-            .task { await refreshAll() }
-            .onChange(of: dataChangeBus.revision) { _, _ in Task { await refreshAll() } }
+            .refreshable { await refreshAll(for: .workspace) }
+            .task(id: refreshRequest) { await refreshAll(for: pendingRefreshChange) }
+            .onChange(of: dataChangeBus.revision) { _, _ in
+                guard let change = dataChangeBus.lastChange, shouldRefresh(for: change) else { return }
+                requestRefresh(change)
+            }
             .sheet(isPresented: $showTaskEditor) {
                 TaskEditor(task: editingTask) { id, content, type, dueDate in
                     try await tasks.save(id: id, content: content, type: type, dueDate: dueDate)
@@ -138,7 +143,7 @@ struct DeskView: View {
                 Text("Pin important notes to keep them on the desk.").foregroundStyle(.secondary)
             } else {
                 ForEach(Array(pinned)) { note in
-                    NoteRow(note: note) {
+                    NoteRow(note: note, previewText: notes.previewText(for: note)) {
                         editingNote = note
                         showNoteEditor = true
                     } onTogglePin: {
@@ -215,7 +220,7 @@ struct DeskView: View {
                     EmptyPanel(title: "No notes", subtitle: "Capture ideas, journal entries, or reference material.", systemImage: "note.text")
                 } else {
                     ForEach(notes.filteredNotes) { note in
-                        NoteRow(note: note) {
+                        NoteRow(note: note, previewText: notes.previewText(for: note)) {
                             editingNote = note
                             showNoteEditor = true
                         } onTogglePin: {
@@ -255,10 +260,34 @@ struct DeskView: View {
         )
     }
 
-    private func refreshAll() async {
-        await tasks.refresh()
-        await inbox.refresh()
-        await notes.refresh()
+    private func requestRefresh(_ change: DataChange?) {
+        pendingRefreshChange = change
+        refreshRequest += 1
+    }
+
+    private func shouldRefresh(for change: DataChange) -> Bool {
+        switch change {
+        case .tasks, .notes, .inbox, .workspace:
+            return true
+        case .finance, .fitness, .meals, .settings:
+            return false
+        }
+    }
+
+    private func refreshAll(for change: DataChange?) async {
+        switch change {
+        case .tasks:
+            await tasks.refresh()
+        case .notes:
+            await notes.refresh()
+        case .inbox:
+            await inbox.refresh()
+        default:
+            async let taskRefresh: Void = tasks.refresh()
+            async let inboxRefresh: Void = inbox.refresh()
+            async let notesRefresh: Void = notes.refresh()
+            _ = await (taskRefresh, inboxRefresh, notesRefresh)
+        }
     }
 
     private func perform(_ action: () async throws -> Void) async {
@@ -482,7 +511,6 @@ struct DraftActionsEditor: View {
         do {
             let actions = try viewModel.actions(from: json)
             try await viewModel.update(ingestion, draftActions: actions)
-            DataChangeBus.shared.publish()
             dismiss()
         } catch { errorMessage = error.localizedDescription }
     }

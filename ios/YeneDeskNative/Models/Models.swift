@@ -2,7 +2,7 @@ import Foundation
 
 // MARK: - Shared primitives
 
-enum NoteKind: String, CaseIterable, Identifiable, Codable {
+enum NoteKind: String, CaseIterable, Identifiable, Codable, Sendable {
     case note
     case journal
 
@@ -10,7 +10,7 @@ enum NoteKind: String, CaseIterable, Identifiable, Codable {
     var title: String { rawValue.capitalized }
 }
 
-enum TaskKind: String, CaseIterable, Identifiable, Codable {
+enum TaskKind: String, CaseIterable, Identifiable, Codable, Sendable {
     case reminder
     case focus
     case general
@@ -19,7 +19,7 @@ enum TaskKind: String, CaseIterable, Identifiable, Codable {
     var title: String { rawValue.capitalized }
 }
 
-enum FinanceKind: String, CaseIterable, Identifiable, Codable {
+enum FinanceKind: String, CaseIterable, Identifiable, Codable, Sendable {
     case income
     case expense
 
@@ -27,7 +27,7 @@ enum FinanceKind: String, CaseIterable, Identifiable, Codable {
     var title: String { rawValue.capitalized }
 }
 
-enum MealType: String, CaseIterable, Identifiable, Codable {
+enum MealType: String, CaseIterable, Identifiable, Codable, Sendable {
     case breakfast
     case lunch
     case dinner
@@ -39,25 +39,25 @@ enum MealType: String, CaseIterable, Identifiable, Codable {
 
 // MARK: - Backend status
 
-struct HealthResponse: Decodable, Equatable {
+struct HealthResponse: Decodable, Equatable, Sendable {
     var status: String
     var generatedAt: String?
 }
 
-struct ReadinessResponse: Decodable, Equatable {
+struct ReadinessResponse: Decodable, Equatable, Sendable {
     var status: String
     var generatedAt: String?
     var checks: [String: ReadinessCheck]
 }
 
-struct ReadinessCheck: Decodable, Equatable {
+struct ReadinessCheck: Decodable, Equatable, Sendable {
     var status: String
     var detail: String?
 }
 
 // MARK: - Notes and tasks
 
-struct Note: Identifiable, Codable, Equatable, Hashable {
+struct Note: Identifiable, Codable, Equatable, Hashable, Sendable {
     let id: Int
     var title: String
     var content: String
@@ -123,7 +123,7 @@ struct NotePayload: Encodable {
     }
 }
 
-struct TaskItem: Identifiable, Codable, Equatable, Hashable {
+struct TaskItem: Identifiable, Codable, Equatable, Hashable, Sendable {
     let id: Int
     var content: String
     var isCompleted: Bool
@@ -216,7 +216,7 @@ struct TaskPayload: Encodable {
 
 // MARK: - Finance
 
-struct FinanceCategory: Identifiable, Codable, Equatable, Hashable {
+struct FinanceCategory: Identifiable, Codable, Equatable, Hashable, Sendable {
     let id: Int
     var name: String
     var kind: FinanceKind
@@ -233,7 +233,7 @@ struct CategoryPayload: Encodable {
     var kind: FinanceKind
 }
 
-struct FinanceTransaction: Identifiable, Codable, Equatable, Hashable {
+struct FinanceTransaction: Identifiable, Codable, Equatable, Hashable, Sendable {
     let id: Int
     var categoryId: Int
     var amount: Double
@@ -287,8 +287,8 @@ struct TransactionPayload: Encodable {
     }
 }
 
-struct FinanceBudget: Identifiable, Codable, Equatable, Hashable {
-    var id: String { "\(categoryId)-\(month)" }
+struct FinanceBudget: Identifiable, Codable, Equatable, Hashable, Sendable {
+    var id: String { "\(categoryId)-\(month ?? "unknown")" }
     var categoryId: Int
     var name: String
     var kind: FinanceKind
@@ -305,7 +305,7 @@ struct FinanceBudget: Identifiable, Codable, Equatable, Hashable {
     }
 }
 
-struct FinanceSummaryTotals: Codable, Equatable, Hashable {
+struct FinanceSummaryTotals: Codable, Equatable, Hashable, Sendable {
     var expense: Double = 0
     var income: Double = 0
     var net: Double = 0
@@ -319,7 +319,7 @@ struct FinanceSummaryTotals: Codable, Equatable, Hashable {
     }
 }
 
-struct FinanceSummary: Codable, Equatable, Hashable {
+struct FinanceSummary: Codable, Equatable, Hashable, Sendable {
     var month: String
     var sentence: String
     var totals: FinanceSummaryTotals
@@ -327,7 +327,7 @@ struct FinanceSummary: Codable, Equatable, Hashable {
     var warnings: [FinanceBudget]
 }
 
-struct FinanceRecurring: Identifiable, Codable, Equatable, Hashable {
+struct FinanceRecurring: Identifiable, Codable, Equatable, Hashable, Sendable {
     let id: Int
     var categoryId: Int
     var amount: Double
@@ -370,7 +370,7 @@ struct QuickAddPayload: Encodable {
 
 // MARK: - Fitness
 
-struct Workout: Identifiable, Codable, Equatable, Hashable {
+struct Workout: Identifiable, Codable, Equatable, Hashable, Sendable {
     let id: Int
     var date: String
     var type: String
@@ -405,7 +405,7 @@ struct WorkoutPayload: Encodable {
 
 // MARK: - Meals
 
-struct Recipe: Identifiable, Codable, Equatable, Hashable {
+struct Recipe: Identifiable, Codable, Equatable, Hashable, Sendable {
     let id: Int
     var title: String
     var ingredients: String
@@ -424,7 +424,7 @@ struct RecipePayload: Encodable {
     var steps: String
 }
 
-struct MealPlan: Identifiable, Codable, Equatable, Hashable {
+struct MealPlan: Identifiable, Codable, Equatable, Hashable, Sendable {
     let id: Int
     var date: String
     var type: MealType
@@ -472,7 +472,7 @@ struct MealPlanPayload: Encodable {
 
 // MARK: - Dashboard
 
-struct DashboardContext: Codable, Equatable {
+struct DashboardContext: Codable, Equatable, Sendable {
     var weather: WeatherSummary
     var quote: DailyQuote
 
@@ -490,7 +490,7 @@ struct DashboardContext: Codable, Equatable {
     }
 }
 
-struct WeatherSummary: Codable, Equatable {
+struct WeatherSummary: Codable, Equatable, Sendable {
     var location: String
     var temp: String
     var condition: String
@@ -498,7 +498,7 @@ struct WeatherSummary: Codable, Equatable {
     static let unavailable = WeatherSummary(location: "", temp: "—", condition: "Unavailable")
 }
 
-struct DailyQuote: Codable, Equatable {
+struct DailyQuote: Codable, Equatable, Sendable {
     var text: String
     var author: String
     var source: String?
@@ -512,7 +512,7 @@ struct DailyQuote: Codable, Equatable {
     )
 }
 
-struct SnapshotMeta: Decodable, Equatable {
+struct SnapshotMeta: Decodable, Equatable, Sendable {
     var source: String
     var generatedAt: String?
     var staleAfter: String?
@@ -525,7 +525,7 @@ struct SnapshotMeta: Decodable, Equatable {
     var weekTo: String?
 }
 
-struct AttentionItem: Identifiable, Decodable, Equatable, Hashable {
+struct AttentionItem: Identifiable, Decodable, Equatable, Hashable, Sendable {
     var id: String
     var title: String
     var detail: String?
@@ -534,7 +534,7 @@ struct AttentionItem: Identifiable, Decodable, Equatable, Hashable {
     var module: String?
 }
 
-struct NextActionItem: Identifiable, Decodable, Equatable, Hashable {
+struct NextActionItem: Identifiable, Decodable, Equatable, Hashable, Sendable {
     var id: String
     var title: String
     var detail: String?
@@ -542,7 +542,7 @@ struct NextActionItem: Identifiable, Decodable, Equatable, Hashable {
     var kind: String?
 }
 
-struct RecentChangeItem: Identifiable, Decodable, Equatable, Hashable {
+struct RecentChangeItem: Identifiable, Decodable, Equatable, Hashable, Sendable {
     var id: String
     var title: String
     var detail: String?
@@ -551,7 +551,7 @@ struct RecentChangeItem: Identifiable, Decodable, Equatable, Hashable {
     var changedAt: String?
 }
 
-struct DashboardSummaryResponse: Decodable, Equatable {
+struct DashboardSummaryResponse: Decodable, Equatable, Sendable {
     var meta: SnapshotMeta?
     var context: DashboardContext
     var priority: PrioritySections
@@ -564,23 +564,162 @@ struct DashboardSummaryResponse: Decodable, Equatable {
 
     enum CodingKeys: String, CodingKey {
         case meta, context, priority, recentNotes, inbox, signals, attention, nextActions, recentChanges
+        case weather, quote, focusTasks, openInbox, dailySpend, dailyMealCount, weekly, insights, recentActivity, generatedAt, weekStart
+    }
+
+    init(
+        meta: SnapshotMeta? = nil,
+        context: DashboardContext = DashboardContext(),
+        priority: PrioritySections = PrioritySections(now: [], later: [], done: []),
+        recentNotes: [Note] = [],
+        inbox: InboxResponse = InboxResponse(pending: [], recent: []),
+        signals: DashboardSignals = DashboardSignals(),
+        attention: [AttentionItem] = [],
+        nextActions: [NextActionItem] = [],
+        recentChanges: [RecentChangeItem] = []
+    ) {
+        self.meta = meta
+        self.context = context
+        self.priority = priority
+        self.recentNotes = recentNotes
+        self.inbox = inbox
+        self.signals = signals
+        self.attention = attention
+        self.nextActions = nextActions
+        self.recentChanges = recentChanges
     }
 
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         meta = try? container.decodeIfPresent(SnapshotMeta.self, forKey: .meta)
-        context = (try? container.decodeIfPresent(DashboardContext.self, forKey: .context)) ?? DashboardContext()
-        priority = (try? container.decodeIfPresent(PrioritySections.self, forKey: .priority)) ?? PrioritySections(now: [], later: [], done: [])
+        let generatedAt = (try? container.decodeIfPresent(String.self, forKey: .generatedAt)) ?? nil
+        let weekStart = (try? container.decodeIfPresent(String.self, forKey: .weekStart)) ?? nil
+        if meta == nil, generatedAt != nil || weekStart != nil {
+            meta = SnapshotMeta(
+                source: "dashboard-summary",
+                generatedAt: generatedAt,
+                staleAfter: nil,
+                timezone: nil,
+                lastUpdatedAt: nil,
+                snapshotGeneratedAt: generatedAt,
+                snapshotFormatVersion: nil,
+                cacheable: false,
+                weekFrom: weekStart,
+                weekTo: nil
+            )
+        }
+
+        let topLevelWeather = try? container.decodeIfPresent(WeatherSummary.self, forKey: .weather)
+        let topLevelQuote = try? container.decodeIfPresent(DailyQuote.self, forKey: .quote)
+        context = (try? container.decodeIfPresent(DashboardContext.self, forKey: .context)) ?? DashboardContext(
+            weather: topLevelWeather ?? .unavailable,
+            quote: topLevelQuote ?? .defaultMessage
+        )
+
+        let focusTasks = (try? container.decodeIfPresent([TaskItem].self, forKey: .focusTasks)) ?? []
+        priority = (try? container.decodeIfPresent(PrioritySections.self, forKey: .priority)) ?? PrioritySections(now: focusTasks, later: [], done: [])
         recentNotes = (try? container.decodeIfPresent([Note].self, forKey: .recentNotes)) ?? []
-        inbox = (try? container.decodeIfPresent(InboxResponse.self, forKey: .inbox)) ?? InboxResponse(pending: [], recent: [])
-        signals = (try? container.decodeIfPresent(DashboardSignals.self, forKey: .signals)) ?? DashboardSignals()
+        let openInbox = (try? container.decodeIfPresent([Ingestion].self, forKey: .openInbox)) ?? []
+        inbox = (try? container.decodeIfPresent(InboxResponse.self, forKey: .inbox)) ?? InboxResponse(pending: openInbox, recent: [])
+
+        let rawDailySpend = (try? container.decodeIfPresent([DashboardDailySpendRaw].self, forKey: .dailySpend)) ?? []
+        let rawDailyMealCount = (try? container.decodeIfPresent([DashboardDailyCountRaw].self, forKey: .dailyMealCount)) ?? []
+        let rawWeekly = try? container.decodeIfPresent(DashboardWeeklyRaw.self, forKey: .weekly)
+        let rawInsights = try? container.decodeIfPresent(DashboardInsightsRaw.self, forKey: .insights)
+        signals = (try? container.decodeIfPresent(DashboardSignals.self, forKey: .signals)) ?? DashboardSignals(
+            inboxPending: rawInsights?.inbox?.count ?? openInbox.count,
+            spendThisWeek: rawWeekly?.spend.expense ?? rawInsights?.finance?.spend7d ?? 0,
+            expenseCount: rawWeekly?.spend.transactionCount ?? 0,
+            workoutCount: rawWeekly?.workouts.count ?? rawInsights?.fitness?.sessions7d ?? 0,
+            workoutMinutes: rawWeekly?.workouts.minutes ?? rawInsights?.fitness?.minutes7d ?? 0,
+            plannedMeals: rawWeekly?.mealsLogged ?? rawInsights?.meals?.planned7d ?? 0,
+            dailySpend: rawDailySpend.map { $0.point },
+            mealsByDay: rawDailyMealCount.map { $0.count > 0 },
+            workoutTarget: rawInsights?.fitness?.goalMinutes.map { max(1, $0 / 30) } ?? 5
+        )
         attention = (try? container.decodeIfPresent([AttentionItem].self, forKey: .attention)) ?? []
         nextActions = (try? container.decodeIfPresent([NextActionItem].self, forKey: .nextActions)) ?? []
-        recentChanges = (try? container.decodeIfPresent([RecentChangeItem].self, forKey: .recentChanges)) ?? []
+        let rawRecentActivity = (try? container.decodeIfPresent([DashboardActivityRaw].self, forKey: .recentActivity)) ?? []
+        recentChanges = (try? container.decodeIfPresent([RecentChangeItem].self, forKey: .recentChanges)) ?? rawRecentActivity.map(\.recentChange)
     }
 }
 
-struct ReviewSummaryMetrics: Decodable, Equatable {
+private struct DashboardDailySpendRaw: Decodable, Sendable {
+    var date: String
+    var expense: Double
+    var income: Double
+
+    var point: DailySpendPoint {
+        let label: String
+        if let parsed = DateUtilities.parseDateLike(date) {
+            label = parsed.formatted(.dateTime.weekday(.abbreviated))
+        } else {
+            label = String(date.suffix(5))
+        }
+        return DailySpendPoint(day: label, amount: expense)
+    }
+}
+
+private struct DashboardDailyCountRaw: Decodable, Sendable {
+    var date: String
+    var count: Int
+}
+
+private struct DashboardWeeklyRaw: Decodable, Sendable {
+    var spend: Spend
+    var workouts: Workouts
+    var mealsLogged: Int
+
+    struct Spend: Decodable, Sendable {
+        var expense: Double
+        var income: Double
+        var transactionCount: Int
+    }
+
+    struct Workouts: Decodable, Sendable {
+        var count: Int
+        var minutes: Int
+    }
+}
+
+private struct DashboardInsightsRaw: Decodable, Sendable {
+    var inbox: Inbox?
+    var finance: Finance?
+    var fitness: Fitness?
+    var meals: Meals?
+
+    struct Inbox: Decodable, Sendable {
+        var count: Int
+    }
+
+    struct Finance: Decodable, Sendable {
+        var spend7d: Double
+    }
+
+    struct Fitness: Decodable, Sendable {
+        var minutes7d: Int
+        var sessions7d: Int
+        var goalMinutes: Int?
+    }
+
+    struct Meals: Decodable, Sendable {
+        var planned7d: Int
+    }
+}
+
+private struct DashboardActivityRaw: Decodable, Sendable {
+    var id: String
+    var title: String
+    var module: String?
+    var kind: String?
+    var timestamp: String?
+
+    var recentChange: RecentChangeItem {
+        RecentChangeItem(id: id, title: title, detail: nil, module: module, kind: kind, changedAt: timestamp)
+    }
+}
+
+struct ReviewSummaryMetrics: Decodable, Equatable, Sendable {
     var spendThisWeek: Double = 0
     var workoutCount: Int = 0
     var workoutMinutes: Int = 0
@@ -590,7 +729,7 @@ struct ReviewSummaryMetrics: Decodable, Equatable {
     var carryoverCount: Int = 0
 }
 
-struct ReviewSummaryResponse: Decodable, Equatable {
+struct ReviewSummaryResponse: Decodable, Equatable, Sendable {
     var meta: SnapshotMeta?
     var summary: ReviewSummaryMetrics
     var carryoverTasks: [TaskItem]
@@ -605,6 +744,32 @@ struct ReviewSummaryResponse: Decodable, Equatable {
 
     enum CodingKeys: String, CodingKey {
         case meta, summary, carryoverTasks, completedTasks, recentNotes, transactions, workouts, mealPlans, inboxPending, highlights, gaps
+    }
+
+    init(
+        meta: SnapshotMeta? = nil,
+        summary: ReviewSummaryMetrics = ReviewSummaryMetrics(),
+        carryoverTasks: [TaskItem] = [],
+        completedTasks: [TaskItem] = [],
+        recentNotes: [Note] = [],
+        transactions: [FinanceTransaction] = [],
+        workouts: [Workout] = [],
+        mealPlans: [MealPlan] = [],
+        inboxPending: [Ingestion] = [],
+        highlights: [String] = [],
+        gaps: [String] = []
+    ) {
+        self.meta = meta
+        self.summary = summary
+        self.carryoverTasks = carryoverTasks
+        self.completedTasks = completedTasks
+        self.recentNotes = recentNotes
+        self.transactions = transactions
+        self.workouts = workouts
+        self.mealPlans = mealPlans
+        self.inboxPending = inboxPending
+        self.highlights = highlights
+        self.gaps = gaps
     }
 
     init(from decoder: Decoder) throws {
@@ -627,13 +792,13 @@ struct AskPayload: Encodable {
     var question: String
 }
 
-struct AskResponse: Decodable, Equatable {
+struct AskResponse: Decodable, Equatable, Sendable {
     var mode: String?
     var module: String?
     var reply: String
 }
 
-struct WeatherLocation: Codable, Equatable {
+struct WeatherLocation: Codable, Equatable, Sendable {
     var latitude: Double
     var longitude: Double
     var location: String
@@ -642,7 +807,7 @@ struct WeatherLocation: Codable, Equatable {
 
 // MARK: - Inbox
 
-struct InboxResponse: Decodable, Equatable {
+struct InboxResponse: Decodable, Equatable, Sendable {
     var pending: [Ingestion]
     var recent: [Ingestion]
 
@@ -660,7 +825,7 @@ struct InboxResponse: Decodable, Equatable {
     }
 }
 
-struct Ingestion: Identifiable, Codable, Equatable, Hashable {
+struct Ingestion: Identifiable, Codable, Equatable, Hashable, Sendable {
     let id: Int
     var provider: String
     var providerUserId: String
@@ -723,7 +888,7 @@ struct Ingestion: Identifiable, Codable, Equatable, Hashable {
     }
 }
 
-enum DraftAction: Codable, Equatable, Hashable, Identifiable {
+enum DraftAction: Codable, Equatable, Hashable, Identifiable, Sendable {
     case note(kind: NoteKind, title: String, content: String)
     case reminder(content: String, dueDate: String?)
     case workout(date: String, type: String, durationMinutes: Int, caloriesBurned: Int, steps: Int, note: String)
@@ -863,7 +1028,7 @@ enum DraftAction: Codable, Equatable, Hashable, Identifiable {
 
 // MARK: - Integrations
 
-struct IntegrationConfig: Codable, Equatable {
+struct IntegrationConfig: Codable, Equatable, Sendable {
     var ai: AIConfig
     var telegram: TelegramConfig
 
@@ -881,7 +1046,7 @@ struct IntegrationConfig: Codable, Equatable {
     }
 }
 
-struct AIConfig: Codable, Equatable {
+struct AIConfig: Codable, Equatable, Sendable {
     var provider: String?
     var adapter: String?
     var model: String?
@@ -909,7 +1074,7 @@ struct AIConfig: Codable, Equatable {
     }
 }
 
-struct TelegramConfig: Codable, Equatable {
+struct TelegramConfig: Codable, Equatable, Sendable {
     var allowedUserId: String?
     var appBaseUrl: String?
     var configured: Bool
@@ -943,12 +1108,12 @@ struct TelegramConfig: Codable, Equatable {
     }
 }
 
-struct WebhookEnvelope: Decodable, Equatable {
+struct WebhookEnvelope: Decodable, Equatable, Sendable {
     var webhookUrl: String?
     var webhookInfo: TelegramWebhookInfo?
 }
 
-struct TelegramWebhookInfo: Decodable, Equatable {
+struct TelegramWebhookInfo: Decodable, Equatable, Sendable {
     var url: String?
     var pendingUpdateCount: Int?
     var lastErrorDate: Int?
@@ -964,12 +1129,12 @@ struct TelegramWebhookInfo: Decodable, Equatable {
 
 // MARK: - Sync metadata
 
-enum SyncSource: String, Equatable, Codable {
+enum SyncSource: String, Equatable, Codable, Sendable {
     case live
     case cache
 }
 
-struct APIResponseMetadata: Equatable {
+struct APIResponseMetadata: Equatable, Sendable {
     var path: String
     var source: SyncSource
     var receivedAt: Date
@@ -980,13 +1145,13 @@ struct APIResponseMetadata: Equatable {
     var isCached: Bool { source == .cache }
 }
 
-struct APIResult<Value> {
+struct APIResult<Value: Sendable>: Sendable {
     var value: Value
     var metadata: APIResponseMetadata
 }
 
-struct SyncSectionState: Identifiable, Equatable {
-    enum Status: String, Equatable {
+struct SyncSectionState: Identifiable, Equatable, Sendable {
+    enum Status: String, Equatable, Sendable {
         case live
         case cached
         case failed
@@ -1018,7 +1183,7 @@ struct SyncSectionState: Identifiable, Equatable {
     }
 }
 
-struct SyncSnapshot: Equatable {
+struct SyncSnapshot: Equatable, Sendable {
     var sections: [SyncSectionState] = []
     var lastCompletedAt: Date?
 

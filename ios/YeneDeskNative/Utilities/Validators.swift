@@ -1,6 +1,6 @@
 import Foundation
 
-enum ValidationError: LocalizedError, Equatable {
+enum ValidationError: LocalizedError, Equatable, Sendable {
     case required(String)
     case tooLong(String, Int)
     case positive(String)

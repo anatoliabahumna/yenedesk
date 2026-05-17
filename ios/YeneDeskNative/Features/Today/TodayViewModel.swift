@@ -25,39 +25,34 @@ final class TodayViewModel: ObservableObject {
 
     var showingCachedData: Bool { sync.hasCachedData }
 
-    private let api: APIClient
+    private let api: any APIClientProtocol
     private let captureService: CaptureService
+    private var refreshGate = RefreshGate()
 
-    init(api: APIClient) {
+    init(api: any APIClientProtocol) {
         self.api = api
         self.captureService = CaptureService(api: api)
     }
 
     func refresh() async {
+        let generation = refreshGate.begin()
         isLoading = true
         errorMessage = nil
-        defer { isLoading = false }
+        defer {
+            if refreshGate.isCurrent(generation) { isLoading = false }
+        }
+
+        if let cached: APIResult<DashboardSummaryResponse> = try? await api.cached(APIEndpoints.dashboardSummary) {
+            apply(cached, generation: generation, animated: false)
+        }
 
         await captureService.flushOfflineDrafts()
 
         do {
             let result: APIResult<DashboardSummaryResponse> = try await api.getWithMetadata(APIEndpoints.dashboardSummary)
-            withAnimation(.spring(response: 0.45, dampingFraction: 0.86)) {
-                snapshot = Snapshot(
-                    meta: result.value.meta,
-                    context: result.value.context,
-                    priority: result.value.priority,
-                    recentNotes: result.value.recentNotes,
-                    inbox: result.value.inbox,
-                    signals: result.value.signals,
-                    attention: result.value.attention,
-                    nextActions: result.value.nextActions,
-                    recentChanges: result.value.recentChanges
-                )
-            }
-            sync = SyncSnapshot(sections: [.from(result.metadata, id: "dashboard", title: "Dashboard snapshot")], lastCompletedAt: Date())
-            errorMessage = result.metadata.message
+            apply(result, generation: generation, animated: true)
         } catch {
+            guard refreshGate.isCurrent(generation), !RefreshSupport.isCancellation(error) else { return }
             sync = SyncSnapshot(sections: [.failed("dashboard", title: "Dashboard snapshot", message: error.localizedDescription)], lastCompletedAt: Date())
             errorMessage = error.localizedDescription
         }
@@ -66,8 +61,7 @@ final class TodayViewModel: ObservableObject {
     func toggle(task: TaskItem) async {
         do {
             let _: TaskItem = try await api.put(APIEndpoints.taskToggle(task.id), body: EmptyBody())
-            DataChangeBus.shared.publish()
-            await refresh()
+            DataChangeBus.shared.publish(.tasks)
         } catch {
             errorMessage = error.localizedDescription
         }
@@ -76,8 +70,7 @@ final class TodayViewModel: ObservableObject {
     func delete(task: TaskItem) async {
         do {
             try await api.delete(APIEndpoints.task(task.id))
-            DataChangeBus.shared.publish()
-            await refresh()
+            DataChangeBus.shared.publish(.tasks)
         } catch {
             errorMessage = error.localizedDescription
         }
@@ -86,8 +79,7 @@ final class TodayViewModel: ObservableObject {
     func confirmIngestion(_ ingestion: Ingestion) async {
         do {
             let _: Ingestion = try await api.post(APIEndpoints.inboxConfirm(ingestion.id))
-            DataChangeBus.shared.publish()
-            await refresh()
+            DataChangeBus.shared.publish(.workspace)
         } catch {
             errorMessage = error.localizedDescription
         }
@@ -96,14 +88,37 @@ final class TodayViewModel: ObservableObject {
     func saveCapture(type: CaptureKind, title: String, body: String, dueDate: String?) async throws {
         let outcome = try await captureService.save(type: type, title: title, body: body, dueDate: dueDate)
         lastCaptureMessage = outcome.message
-        DataChangeBus.shared.publish()
-        await refresh()
+        DataChangeBus.shared.publish(outcome.change)
     }
 
     func askDesk(_ question: String) async throws {
         askAnswer = nil
         let response: AskResponse = try await api.post(APIEndpoints.dashboardAsk, body: AskPayload(question: question))
         askAnswer = response.reply
+    }
+
+    private func apply(_ result: APIResult<DashboardSummaryResponse>, generation: Int, animated: Bool) {
+        guard refreshGate.isCurrent(generation) else { return }
+        let nextSnapshot = Snapshot(
+            meta: result.value.meta,
+            context: result.value.context,
+            priority: result.value.priority,
+            recentNotes: result.value.recentNotes,
+            inbox: result.value.inbox,
+            signals: result.value.signals,
+            attention: result.value.attention,
+            nextActions: result.value.nextActions,
+            recentChanges: result.value.recentChanges
+        )
+        if animated {
+            withAnimation(.spring(response: 0.45, dampingFraction: 0.86)) {
+                snapshot = nextSnapshot
+            }
+        } else {
+            snapshot = nextSnapshot
+        }
+        sync = SyncSnapshot(sections: [.from(result.metadata, id: "dashboard", title: "Dashboard snapshot")], lastCompletedAt: Date())
+        errorMessage = result.metadata.message
     }
 }
 
@@ -115,24 +130,28 @@ final class TasksViewModel: ObservableObject {
     @Published var errorMessage: String?
     @Published var sync = SyncSnapshot()
 
-    private let api: APIClient
+    private let api: any APIClientProtocol
+    private var refreshGate = RefreshGate()
 
-    init(api: APIClient) { self.api = api }
+    init(api: any APIClientProtocol) { self.api = api }
 
     func refresh() async {
+        let generation = refreshGate.begin()
         isLoading = true
-        defer { isLoading = false }
+        defer {
+            if refreshGate.isCurrent(generation) { isLoading = false }
+        }
+        if let open: APIResult<[TaskItem]> = try? await api.cached(APIEndpoints.tasks(completed: false, limit: APIEndpoints.maxTaskListLimit)),
+           let completed: APIResult<[TaskItem]> = try? await api.cached(APIEndpoints.tasks(completed: true, limit: APIEndpoints.maxTaskListLimit)) {
+            apply(open: open, completed: completed, generation: generation)
+        }
         do {
-            let open: APIResult<[TaskItem]> = try await api.getWithMetadata(APIEndpoints.tasks(completed: false, limit: 200))
-            let completed: APIResult<[TaskItem]> = try await api.getWithMetadata(APIEndpoints.tasks(completed: true, limit: 200))
-            openTasks = open.value
-            completedTasks = completed.value
-            sync = SyncSnapshot(sections: [
-                .from(open.metadata, id: "openTasks", title: "Open tasks"),
-                .from(completed.metadata, id: "completedTasks", title: "Completed tasks")
-            ], lastCompletedAt: Date())
-            errorMessage = nil
+            async let open: APIResult<[TaskItem]> = api.getWithMetadata(APIEndpoints.tasks(completed: false, limit: APIEndpoints.maxTaskListLimit))
+            async let completed: APIResult<[TaskItem]> = api.getWithMetadata(APIEndpoints.tasks(completed: true, limit: APIEndpoints.maxTaskListLimit))
+            let (openResult, completedResult) = try await (open, completed)
+            apply(open: openResult, completed: completedResult, generation: generation)
         } catch {
+            guard refreshGate.isCurrent(generation), !RefreshSupport.isCancellation(error) else { return }
             errorMessage = error.localizedDescription
             sync = SyncSnapshot(sections: [.failed("tasks", title: "Tasks", message: error.localizedDescription)], lastCompletedAt: Date())
         }
@@ -147,26 +166,34 @@ final class TasksViewModel: ObservableObject {
         } else {
             let _: TaskItem = try await api.post(APIEndpoints.tasks, body: payload)
         }
-        DataChangeBus.shared.publish()
-        await refresh()
+        DataChangeBus.shared.publish(.tasks)
     }
 
     func toggle(_ task: TaskItem) async throws {
         let _: TaskItem = try await api.put(APIEndpoints.taskToggle(task.id), body: EmptyBody())
-        DataChangeBus.shared.publish()
-        await refresh()
+        DataChangeBus.shared.publish(.tasks)
     }
 
     func delete(_ task: TaskItem) async throws {
         try await api.delete(APIEndpoints.task(task.id))
-        DataChangeBus.shared.publish()
-        await refresh()
+        DataChangeBus.shared.publish(.tasks)
+    }
+
+    private func apply(open: APIResult<[TaskItem]>, completed: APIResult<[TaskItem]>, generation: Int) {
+        guard refreshGate.isCurrent(generation) else { return }
+        openTasks = open.value
+        completedTasks = completed.value
+        sync = SyncSnapshot(sections: [
+            .from(open.metadata, id: "openTasks", title: "Open tasks"),
+            .from(completed.metadata, id: "completedTasks", title: "Completed tasks")
+        ], lastCompletedAt: Date())
+        errorMessage = nil
     }
 }
 
 @MainActor
 struct CaptureService {
-    let api: APIClient
+    let api: any APIClientProtocol
 
     func save(type: CaptureKind, title: String, body: String, dueDate: String?) async throws -> CaptureOutcome {
         let trimmedBody = body.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -179,7 +206,7 @@ struct CaptureService {
             return outcome
         } catch let error as APIError where error.isTransportLike {
             OfflineCaptureStore.append(.init(kind: resolvedType, title: title, body: trimmedBody, dueDate: dueDate))
-            return CaptureOutcome(kind: resolvedType, message: "Saved offline draft")
+            return CaptureOutcome(kind: resolvedType, message: "Saved offline draft", change: resolvedType.dataChange)
         }
     }
 
@@ -210,30 +237,30 @@ struct CaptureService {
             guard errors.isEmpty else { throw errors[0] }
             let payload = NotePayload(title: noteTitle, content: RichTextCodec.html(fromPlainText: trimmedBody), kind: resolvedType == .journal ? .journal : .note, isPinned: nil)
             let _: Note = try await api.post(APIEndpoints.notes, body: payload)
-            return CaptureOutcome(kind: resolvedType, message: "Saved note")
+            return CaptureOutcome(kind: resolvedType, message: "Saved note", change: .notes)
         case .reminder, .focus, .task:
             let errors = Validators.validateTask(content: trimmedBody)
             guard errors.isEmpty else { throw errors[0] }
             let taskType: TaskKind = resolvedType == .reminder ? .reminder : resolvedType == .focus ? .focus : .general
             let inferredDue = dueDate?.nilIfBlank ?? CaptureInterpreter.inferDueDate(from: trimmedBody)
             let _: TaskItem = try await api.post(APIEndpoints.tasks, body: TaskPayload(content: trimmedBody, type: taskType, dueDate: inferredDue))
-            return CaptureOutcome(kind: resolvedType, message: inferredDue == nil ? "Added task" : "Added task with due date")
+            return CaptureOutcome(kind: resolvedType, message: inferredDue == nil ? "Added task" : "Added task with due date", change: .tasks)
         case .expense, .income:
             let amount = try CaptureInterpreter.amount(from: trimmedBody)
             let kind: FinanceKind = resolvedType == .income ? .income : .expense
             let category = try await category(named: CaptureInterpreter.categoryName(from: trimmedBody, kind: kind), kind: kind)
             let note = title.nilIfBlank ?? trimmedBody
             let _: FinanceTransaction = try await api.post(APIEndpoints.financeTransactions, body: TransactionPayload(categoryId: category.id, amount: amount, date: DateUtilities.localDateString(), note: note))
-            return CaptureOutcome(kind: resolvedType, message: kind == .income ? "Logged income" : "Logged expense")
+            return CaptureOutcome(kind: resolvedType, message: kind == .income ? "Logged income" : "Logged expense", change: .finance)
         case .workout:
             let minutes = CaptureInterpreter.minutes(from: trimmedBody) ?? 0
             let workoutType = CaptureInterpreter.workoutType(from: trimmedBody)
             let _: Workout = try await api.post(APIEndpoints.fitnessWorkouts, body: WorkoutPayload(date: DateUtilities.localDateString(), type: workoutType, durationMinutes: minutes, caloriesBurned: 0, steps: CaptureInterpreter.steps(from: trimmedBody) ?? 0, note: trimmedBody))
-            return CaptureOutcome(kind: resolvedType, message: "Logged movement")
+            return CaptureOutcome(kind: resolvedType, message: "Logged movement", change: .fitness)
         case .meal:
             let mealType = CaptureInterpreter.mealType(from: trimmedBody)
             let _: MealPlan = try await api.post(APIEndpoints.mealPlans, body: MealPlanPayload(date: DateUtilities.localDateString(), type: mealType, recipeId: nil, note: trimmedBody))
-            return CaptureOutcome(kind: resolvedType, message: "Planned meal")
+            return CaptureOutcome(kind: resolvedType, message: "Planned meal", change: .meals)
         }
     }
 
@@ -250,7 +277,7 @@ struct CaptureService {
     }
 }
 
-struct OfflineCaptureDraft: Codable, Equatable, Identifiable {
+struct OfflineCaptureDraft: Codable, Equatable, Identifiable, Sendable {
     var id = UUID()
     var kind: CaptureKind
     var title: String
@@ -290,12 +317,13 @@ enum OfflineCaptureStore {
     }
 }
 
-struct CaptureOutcome: Equatable {
+struct CaptureOutcome: Equatable, Sendable {
     var kind: CaptureKind
     var message: String
+    var change: DataChange
 }
 
-enum CaptureKind: String, CaseIterable, Identifiable, Codable {
+enum CaptureKind: String, CaseIterable, Identifiable, Codable, Sendable {
     case smart
     case note
     case journal
@@ -336,6 +364,23 @@ enum CaptureKind: String, CaseIterable, Identifiable, Codable {
         case .income: return "arrow.down.circle"
         case .workout: return "figure.run"
         case .meal: return "fork.knife"
+        }
+    }
+
+    var dataChange: DataChange {
+        switch self {
+        case .smart:
+            return .workspace
+        case .note, .journal:
+            return .notes
+        case .reminder, .focus, .task:
+            return .tasks
+        case .expense, .income:
+            return .finance
+        case .workout:
+            return .fitness
+        case .meal:
+            return .meals
         }
     }
 }

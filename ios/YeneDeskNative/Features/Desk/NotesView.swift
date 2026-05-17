@@ -1,10 +1,12 @@
 import SwiftUI
 
 struct NotesView: View {
+    @EnvironmentObject private var dataChangeBus: DataChangeBus
     @StateObject private var viewModel: NotesViewModel
     @State private var editingNote: Note?
     @State private var showEditor = false
     @State private var deleteTarget: Note?
+    @State private var refreshRequest = 0
 
     init(api: APIClient) {
         _viewModel = StateObject(wrappedValue: NotesViewModel(api: api))
@@ -18,7 +20,7 @@ struct NotesView: View {
                 } else {
                     List {
                         ForEach(viewModel.filteredNotes) { note in
-                            NoteRow(note: note) {
+                            NoteRow(note: note, previewText: viewModel.previewText(for: note)) {
                                 editingNote = note
                                 showEditor = true
                             } onTogglePin: {
@@ -50,7 +52,11 @@ struct NotesView: View {
             }
             .overlay { if viewModel.isLoading { LoadingOverlay(label: "Loading notes") } }
             .refreshable { await viewModel.refresh() }
-            .task { await viewModel.refresh() }
+            .task(id: refreshRequest) { await viewModel.refresh() }
+            .onChange(of: dataChangeBus.revision) { _, _ in
+                guard let change = dataChangeBus.lastChange, change == .notes || change == .workspace else { return }
+                refreshRequest += 1
+            }
             .sheet(isPresented: $showEditor) {
                 NoteEditor(note: editingNote) { id, title, text, kind, pinned in
                     try await viewModel.save(id: id, title: title, plainText: text, kind: kind, pinned: pinned)
@@ -81,6 +87,7 @@ struct NotesView: View {
 
 struct NoteRow: View {
     let note: Note
+    var previewText: String? = nil
     var onEdit: () -> Void
     var onTogglePin: () -> Void
     var onDelete: () -> Void
@@ -96,7 +103,7 @@ struct NoteRow: View {
                 Text(DateUtilities.formatDateTime(note.updatedAt)).font(.caption).foregroundStyle(.secondary)
             }
             Text(note.title).font(.headline)
-            Text(RichTextCodec.plainText(fromHTML: note.content))
+            Text(previewText ?? RichTextCodec.plainText(fromHTML: note.content))
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
                 .lineLimit(4)
