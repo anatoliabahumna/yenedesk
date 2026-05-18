@@ -44,6 +44,35 @@ function normalizeDueDate(value) {
   return parsed.toISOString();
 }
 
+function normalizeDateOnly(value) {
+  if (value === null || value === undefined || value === '') {
+    return new Date().toISOString().slice(0, 10);
+  }
+  const text = String(value).trim();
+  const explicitDate = text.match(/^(\d{4}-\d{2}-\d{2})(?:$|[T\s])/);
+  if (explicitDate) return explicitDate[1];
+  const parsed = new Date(text);
+  if (Number.isNaN(parsed.getTime())) return new Date().toISOString().slice(0, 10);
+  return parsed.toISOString().slice(0, 10);
+}
+
+function normalizeFinanceKind(item) {
+  if (item.transactionType === 'income') return 'income';
+  const text = `${item.category || ''} ${item.note || ''}`.toLowerCase();
+  if (/\b(income|salary|revenue|paid me|received|deposit|refund)\b/.test(text)) return 'income';
+  return 'expense';
+}
+
+function normalizeWorkoutType(value) {
+  const text = String(value || '').trim().toLowerCase();
+  if (text.includes('run')) return 'Running';
+  if (text.includes('walk')) return 'Walking';
+  if (text.includes('cycl') || text.includes('bike')) return 'Cycling';
+  if (text.includes('yoga')) return 'Yoga';
+  if (text.includes('sport')) return 'Sports';
+  return 'Gym';
+}
+
 function normalizeParsedItems(payload) {
   const parsed = parsedPayloadSchema.safeParse(payload);
   if (!parsed.success) return [];
@@ -61,6 +90,43 @@ function normalizeParsedItems(payload) {
         return reminder;
       }
 
+      if (item.kind === 'finance') {
+        const categoryKind = normalizeFinanceKind(item);
+        return {
+          kind: 'expense',
+          amount: item.amount,
+          date: normalizeDateOnly(item.occurredAt),
+          category_name: (item.category || '').trim() || undefined,
+          category_kind: categoryKind,
+          note: (item.note || '').trim(),
+        };
+      }
+
+      if (item.kind === 'fitness') {
+        const noteParts = [
+          item.activity,
+          item.distanceKm ? `${item.distanceKm} km` : '',
+        ].filter(Boolean);
+        return {
+          kind: 'workout',
+          date: normalizeDateOnly(item.occurredAt),
+          type: normalizeWorkoutType(item.activity),
+          duration_minutes: item.durationMin || 0,
+          calories_burned: 0,
+          steps: 0,
+          note: noteParts.join(' · '),
+        };
+      }
+
+      if (item.kind === 'meal') {
+        return {
+          kind: 'meal',
+          date: normalizeDateOnly(item.plannedFor),
+          type: item.slot || 'dinner',
+          note: item.title,
+        };
+      }
+
       const note = {
         kind: item.kind,
         title: (item.title || '').trim() || buildFallbackTitle(item.kind, item.content),
@@ -71,6 +137,9 @@ function normalizeParsedItems(payload) {
     })
     .filter((item) => {
       if (item.kind === 'reminder') return Boolean(item.content);
+      if (item.kind === 'expense') return Number(item.amount) > 0;
+      if (item.kind === 'workout') return Boolean(item.date && item.type);
+      if (item.kind === 'meal') return Boolean(item.date && item.type);
       return Boolean(item.title && item.content);
     });
 }

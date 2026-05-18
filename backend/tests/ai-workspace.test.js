@@ -137,6 +137,41 @@ test('returns an empty list for non-actionable payloads', () => {
   assert.deepEqual(items, []);
 });
 
+test('normalizes finance income capture_items without turning them into expenses', () => {
+  const items = normalizeParsedItems({
+    items: [
+      {
+        kind: 'finance',
+        amount: 500,
+        transactionType: 'income',
+        category: 'Salary',
+        note: 'monthly salary received',
+        occurredAt: '2026-05-18T00:30:00+03:00',
+      },
+    ],
+  });
+
+  assert.equal(items.length, 1);
+  assert.equal(items[0].kind, 'expense');
+  assert.equal(items[0].category_kind, 'income');
+  assert.equal(items[0].date, '2026-05-18');
+});
+
+test('normalizes finance datetime dates without UTC day shifts', () => {
+  const items = normalizeParsedItems({
+    items: [
+      {
+        kind: 'finance',
+        amount: 12,
+        category: 'Food',
+        occurredAt: '2026-05-18T00:30:00+03:00',
+      },
+    ],
+  });
+
+  assert.equal(items[0].date, '2026-05-18');
+});
+
 // ---------------------------------------------------------------------------
 // Zod schema validation tests
 // ---------------------------------------------------------------------------

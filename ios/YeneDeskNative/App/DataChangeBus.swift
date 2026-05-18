@@ -1,6 +1,6 @@
 import Foundation
 
-enum DataChange: Equatable, Sendable {
+enum DataChange: Equatable, Hashable, Sendable {
     case tasks
     case notes
     case inbox
@@ -10,19 +10,58 @@ enum DataChange: Equatable, Sendable {
     case settings
     case workspace
 
-    var affectsDashboard: Bool {
+    func affectsDashboard(modules: ModuleFlags) -> Bool {
         switch self {
-        case .tasks, .notes, .inbox, .finance, .fitness, .meals, .settings, .workspace:
+        case .tasks, .notes, .inbox, .settings, .workspace:
             return true
+        case .finance:
+            return modules.finance
+        case .fitness:
+            return modules.fitness
+        case .meals:
+            return modules.meal
         }
     }
 
-    var affectsReview: Bool {
+    func affectsReview(modules: ModuleFlags) -> Bool {
         switch self {
-        case .tasks, .notes, .inbox, .finance, .fitness, .meals, .workspace:
+        case .tasks, .notes, .inbox, .workspace:
             return true
+        case .finance:
+            return modules.finance
+        case .fitness:
+            return modules.fitness
+        case .meals:
+            return modules.meal
         case .settings:
             return false
+        }
+    }
+}
+
+extension Ingestion {
+    var scopedDataChange: DataChange {
+        let changes = Set(draftActions.map(\.scopedDataChange))
+        guard changes.count == 1, let change = changes.first else { return .workspace }
+        return change
+    }
+}
+
+extension DraftAction {
+    var scopedDataChange: DataChange {
+        switch self {
+        case .note:
+            return .notes
+        case .reminder, .task:
+            return .tasks
+        case .workout:
+            return .fitness
+        case .expense:
+            return .finance
+        case .meal:
+            return .meals
+        case .unknown:
+            return .workspace
         }
     }
 }

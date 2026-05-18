@@ -4,16 +4,21 @@ import UIKit
 #endif
 
 enum DeskDesign {
-    static let cornerRadius: CGFloat = 22
-    static let compactCornerRadius: CGFloat = 16
+    static let cornerRadius: CGFloat = 12
+    static let compactCornerRadius: CGFloat = 8
     static let contentPadding: CGFloat = 18
     static let spacing: CGFloat = 16
 
-    static let teal = Color(red: 0.10, green: 0.78, blue: 0.70)
-    static let mint = Color(red: 0.38, green: 0.92, blue: 0.66)
-    static let amber = Color(red: 1.00, green: 0.66, blue: 0.25)
-    static let coral = Color(red: 1.00, green: 0.36, blue: 0.42)
-    static let violet = Color(red: 0.50, green: 0.43, blue: 1.00)
+    static let accent = Color(red: 0.18, green: 0.38, blue: 0.44)
+    static let secondaryAccent = Color(red: 0.38, green: 0.39, blue: 0.47)
+    static let success = Color(red: 0.24, green: 0.48, blue: 0.34)
+    static let warning = Color(red: 0.67, green: 0.49, blue: 0.22)
+    static let danger = Color(red: 0.62, green: 0.24, blue: 0.25)
+    static let teal = accent
+    static let mint = success
+    static let amber = warning
+    static let coral = danger
+    static let violet = secondaryAccent
     static let ink = Color(red: 0.05, green: 0.06, blue: 0.08)
 }
 
@@ -96,7 +101,7 @@ struct MetricCard: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .adaptiveGlassCard(cornerRadius: 18, interactive: false, tint: tint.opacity(0.16))
+        .adaptiveGlassCard(cornerRadius: DeskDesign.cornerRadius, interactive: false, tint: tint.opacity(0.12))
         .accessibilityElement(children: .combine)
     }
 }
@@ -125,7 +130,7 @@ struct SignalCard: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .adaptiveGlassCard(cornerRadius: 18, interactive: action != nil, tint: tint.opacity(0.12))
+        .adaptiveGlassCard(cornerRadius: DeskDesign.cornerRadius, interactive: action != nil, tint: tint.opacity(0.10))
         .accessibilityElement(children: .combine)
     }
 }
@@ -152,7 +157,7 @@ struct EmptyPanel: View {
         ContentUnavailableView(title, systemImage: systemImage, description: Text(subtitle))
             .padding(.vertical, 24)
             .frame(maxWidth: .infinity)
-            .adaptiveGlassCard(cornerRadius: 18, interactive: false, tint: DeskDesign.violet.opacity(0.08))
+            .adaptiveGlassCard(cornerRadius: DeskDesign.cornerRadius, interactive: false, tint: DeskDesign.violet.opacity(0.06))
     }
 }
 
@@ -189,17 +194,7 @@ struct PrimaryActionButton: View {
 
 struct DeskScreenBackground: View {
     var body: some View {
-        LinearGradient(
-            colors: [
-                Color(.systemBackground),
-                DeskDesign.teal.opacity(0.12),
-                DeskDesign.amber.opacity(0.08),
-                DeskDesign.violet.opacity(0.08),
-                Color(.secondarySystemBackground)
-            ],
-            startPoint: .topLeading,
-            endPoint: .bottomTrailing
-        )
+        Color(.systemGroupedBackground)
         .ignoresSafeArea()
     }
 }
@@ -265,13 +260,13 @@ struct QuickActionButton: View {
                 .padding(.vertical, 10)
         }
         .buttonStyle(.plain)
-        .adaptiveGlassCard(cornerRadius: 16, interactive: true, tint: tint.opacity(0.14))
+        .adaptiveGlassCard(cornerRadius: DeskDesign.cornerRadius, interactive: true, tint: tint.opacity(0.10))
     }
 }
 
 extension View {
     @ViewBuilder
-    func adaptiveGlassCard(cornerRadius: CGFloat = 20, interactive: Bool = false, tint: Color? = nil) -> some View {
+    func adaptiveGlassCard(cornerRadius: CGFloat = DeskDesign.cornerRadius, interactive: Bool = false, tint: Color? = nil) -> some View {
         self
             .padding()
             .adaptiveGlass(cornerRadius: cornerRadius, interactive: interactive, tint: tint)

@@ -16,9 +16,21 @@ final class RefreshCoordinationTests: XCTestCase {
     }
 
     func testDomainHelpersKeepUnrelatedReviewRefreshesQuiet() {
-        XCTAssertTrue(DataChange.tasks.affectsReview)
-        XCTAssertTrue(DataChange.finance.affectsReview)
-        XCTAssertFalse(DataChange.settings.affectsReview)
+        XCTAssertTrue(DataChange.tasks.affectsReview(modules: .none))
+        XCTAssertFalse(DataChange.finance.affectsReview(modules: .none))
+        XCTAssertTrue(DataChange.finance.affectsReview(modules: ModuleFlags(finance: true)))
+        XCTAssertFalse(DataChange.settings.affectsReview(modules: .all))
+    }
+
+    func testIngestionConfirmPublishesNarrowestPossibleDomain() {
+        let finance = ingestion(actions: [.expense(amount: 12, date: "2026-05-18", categoryName: "Capture", categoryKind: .expense, note: "Coffee")])
+        let mixed = ingestion(actions: [
+            .expense(amount: 12, date: "2026-05-18", categoryName: "Capture", categoryKind: .expense, note: "Coffee"),
+            .task(content: "Follow up", type: .general, dueDate: nil)
+        ])
+
+        XCTAssertEqual(finance.scopedDataChange, .finance)
+        XCTAssertEqual(mixed.scopedDataChange, .workspace)
     }
 
     func testSlowerStaleRefreshCannotOverwriteNewerNotes() async {
@@ -51,6 +63,10 @@ final class RefreshCoordinationTests: XCTestCase {
 
     private func note(id: Int, title: String) -> Note {
         Note(id: id, title: title, content: "<p>\(title)</p>", kind: .note, isPinned: false, createdAt: "", updatedAt: "")
+    }
+
+    private func ingestion(actions: [DraftAction]) -> Ingestion {
+        Ingestion(id: 1, provider: "capture", providerUserId: "", providerChatId: "", providerMessageId: "", rawText: "", draftActions: actions, status: "pending", previewMessageId: nil, errorMessage: nil, createdAt: nil, expiresAt: nil, appliedAt: nil)
     }
 }
 

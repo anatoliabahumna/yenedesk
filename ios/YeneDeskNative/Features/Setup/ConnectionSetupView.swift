@@ -24,12 +24,12 @@ struct ConnectionSetupView: View {
                                 .foregroundStyle(.secondary)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
-                        .adaptiveGlassCard(cornerRadius: 28, interactive: false, tint: DeskDesign.teal.opacity(0.12))
+                        .adaptiveGlassCard(cornerRadius: DeskDesign.cornerRadius, interactive: false, tint: DeskDesign.accent.opacity(0.08))
 
                         VStack(alignment: .leading, spacing: 16) {
                             Text("Backend Server")
                                 .font(.headline)
-                            TextField("http://localhost:3010", text: $baseURL)
+                            TextField("http://100.121.127.46:3010", text: $baseURL)
                                 .textInputAutocapitalization(.never)
                                 .keyboardType(.URL)
                                 .autocorrectionDisabled()
@@ -41,7 +41,7 @@ struct ConnectionSetupView: View {
                                 .foregroundStyle(.secondary)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
-                        .adaptiveGlassCard(cornerRadius: 22, interactive: false, tint: DeskDesign.violet.opacity(0.08))
+                        .adaptiveGlassCard(cornerRadius: DeskDesign.cornerRadius, interactive: false, tint: DeskDesign.secondaryAccent.opacity(0.06))
 
                         VStack(alignment: .leading, spacing: 10) {
                             StatusPill(title: statusTitle, systemImage: statusIcon, tint: statusTint)
@@ -55,7 +55,7 @@ struct ConnectionSetupView: View {
                                 .foregroundStyle(.secondary)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
-                        .adaptiveGlassCard(cornerRadius: 22, interactive: false, tint: statusTint.opacity(0.08))
+                        .adaptiveGlassCard(cornerRadius: DeskDesign.cornerRadius, interactive: false, tint: statusTint.opacity(0.06))
 
                         if let setupError = workspace.errorMessage ?? errorMessage {
                             ErrorBanner(message: setupError)

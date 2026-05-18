@@ -14,44 +14,20 @@ struct NotesView: View {
 
     var body: some View {
         NavigationStack {
-            Group {
-                if viewModel.filteredNotes.isEmpty && !viewModel.isLoading {
-                    EmptyPanel(title: "No notes", subtitle: "Create a note or journal entry to start your workspace timeline.", systemImage: "note.text")
-                } else {
-                    List {
-                        ForEach(viewModel.filteredNotes) { note in
-                            NoteRow(note: note, previewText: viewModel.previewText(for: note)) {
-                                editingNote = note
-                                showEditor = true
-                            } onTogglePin: {
-                                Task { try? await viewModel.togglePin(note) }
-                            } onDelete: {
-                                deleteTarget = note
-                            }
-                        }
-                    }
-                    .listStyle(.insetGrouped)
-                    .scrollContentBackground(.hidden)
-                }
+            VStack(spacing: 0) {
+                filterBar
+                notesContent
             }
             .background(DeskScreenBackground())
             .tint(DeskDesign.teal)
             .navigationTitle("Notes")
             .searchable(text: $viewModel.searchText, prompt: "Search notes")
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Picker("Filter", selection: $viewModel.filter) {
-                        ForEach(NoteFilter.allCases) { filter in Text(filter.title).tag(filter) }
-                    }
-                    .pickerStyle(.segmented)
-                    .frame(maxWidth: 280)
-                }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button { editingNote = nil; showEditor = true } label: { Label("New Note", systemImage: "plus") }
                 }
             }
             .overlay { if viewModel.isLoading { LoadingOverlay(label: "Loading notes") } }
-            .refreshable { await viewModel.refresh() }
             .task(id: refreshRequest) { await viewModel.refresh() }
             .onChange(of: dataChangeBus.revision) { _, _ in
                 guard let change = dataChangeBus.lastChange, change == .notes || change == .workspace else { return }
@@ -72,6 +48,49 @@ struct NotesView: View {
                 Text("This note will be permanently removed.")
             }
             .taskErrorAlert(message: $viewModel.errorMessage)
+        }
+    }
+
+    private var filterBar: some View {
+        Picker("Filter notes", selection: $viewModel.filter) {
+            ForEach(NoteFilter.allCases) { filter in
+                Text(filter.title).tag(filter)
+            }
+        }
+        .pickerStyle(.segmented)
+        .controlSize(.regular)
+        .padding(.horizontal, DeskDesign.contentPadding)
+        .padding(.top, 8)
+        .padding(.bottom, 6)
+        .background(Color(.systemGroupedBackground))
+        .accessibilityIdentifier("notesFilter")
+    }
+
+    @ViewBuilder
+    private var notesContent: some View {
+        if viewModel.filteredNotes.isEmpty && !viewModel.isLoading {
+            ScrollView {
+                EmptyPanel(title: "No notes", subtitle: "Create a note or journal entry to start your workspace timeline.", systemImage: "note.text")
+                    .padding(.horizontal, DeskDesign.contentPadding)
+                    .padding(.top, DeskDesign.spacing)
+            }
+            .refreshable { await viewModel.refresh() }
+        } else {
+            List {
+                ForEach(viewModel.filteredNotes) { note in
+                    NoteRow(note: note, previewText: viewModel.previewText(for: note)) {
+                        editingNote = note
+                        showEditor = true
+                    } onTogglePin: {
+                        Task { try? await viewModel.togglePin(note) }
+                    } onDelete: {
+                        deleteTarget = note
+                    }
+                }
+            }
+            .listStyle(.insetGrouped)
+            .scrollContentBackground(.hidden)
+            .refreshable { await viewModel.refresh() }
         }
     }
 

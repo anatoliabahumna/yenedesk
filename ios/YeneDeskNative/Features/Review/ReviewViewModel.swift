@@ -44,7 +44,7 @@ final class ReviewViewModel: ObservableObject {
         !transactions.isEmpty
     }
 
-    func refresh() async {
+    func refresh(enabledModules: ModuleFlags = .all) async {
         let generation = refreshGate.begin()
         let shouldBlockUI = !hasContent
         isLoading = shouldBlockUI
@@ -56,7 +56,7 @@ final class ReviewViewModel: ObservableObject {
         let now = Date()
         let endpoints = ReviewEndpointSet(now: now)
 
-        if let cached = try? await cachedSources(now: now) {
+        if let cached = try? await cachedSources(now: now, enabledModules: enabledModules) {
             apply(cached.response, sync: cached.sync, message: cached.message, generation: generation, animated: false)
             if refreshGate.isCurrent(generation) { isLoading = false }
         }
@@ -65,9 +65,9 @@ final class ReviewViewModel: ObservableObject {
             async let open: APIResult<[TaskItem]> = api.getWithMetadata(endpoints.openTasks)
             async let completed: APIResult<[TaskItem]> = api.getWithMetadata(endpoints.completedTasks)
             async let notes: APIResult<[Note]> = api.getWithMetadata(APIEndpoints.notes)
-            async let transactions: APIResult<[FinanceTransaction]> = api.getWithMetadata(endpoints.transactions)
-            async let workouts: APIResult<[Workout]> = api.getWithMetadata(endpoints.workouts)
-            async let meals: APIResult<[MealPlan]> = api.getWithMetadata(endpoints.meals)
+            async let transactions: APIResult<[FinanceTransaction]>? = fetch(endpoints.transactions, enabled: enabledModules.finance)
+            async let workouts: APIResult<[Workout]>? = fetch(endpoints.workouts, enabled: enabledModules.fitness)
+            async let meals: APIResult<[MealPlan]>? = fetch(endpoints.meals, enabled: enabledModules.meal)
             async let inbox: APIResult<InboxResponse> = api.getWithMetadata(APIEndpoints.inbox)
 
             let (openResult, completedResult, notesResult, transactionsResult, workoutsResult, mealsResult, inboxResult) = try await (
@@ -134,27 +134,40 @@ final class ReviewViewModel: ObservableObject {
         gaps = response.gaps
     }
 
-    private func cachedSources(now: Date = Date()) async throws -> ReviewSources? {
+    private func fetch<Response: Decodable & Sendable>(_ endpoint: APIEndpoint, enabled: Bool) async throws -> APIResult<Response>? {
+        guard enabled else { return nil }
+        return try await api.getWithMetadata(endpoint)
+    }
+
+    private func cached<Response: Decodable & Sendable>(_ endpoint: APIEndpoint, enabled: Bool) async throws -> APIResult<Response>? {
+        guard enabled else { return nil }
+        return try await api.cached(endpoint)
+    }
+
+    private func cachedSources(now: Date = Date(), enabledModules: ModuleFlags = .all) async throws -> ReviewSources? {
         let endpoints = ReviewEndpointSet(now: now)
         async let cachedOpen: APIResult<[TaskItem]>? = api.cached(endpoints.openTasks)
         async let cachedCompleted: APIResult<[TaskItem]>? = api.cached(endpoints.completedTasks)
         async let cachedNotes: APIResult<[Note]>? = api.cached(APIEndpoints.notes)
-        async let cachedTransactions: APIResult<[FinanceTransaction]>? = api.cached(endpoints.transactions)
-        async let cachedWorkouts: APIResult<[Workout]>? = api.cached(endpoints.workouts)
-        async let cachedMeals: APIResult<[MealPlan]>? = api.cached(endpoints.meals)
+        async let cachedTransactions: APIResult<[FinanceTransaction]>? = cached(endpoints.transactions, enabled: enabledModules.finance)
+        async let cachedWorkouts: APIResult<[Workout]>? = cached(endpoints.workouts, enabled: enabledModules.fitness)
+        async let cachedMeals: APIResult<[MealPlan]>? = cached(endpoints.meals, enabled: enabledModules.meal)
         async let cachedInbox: APIResult<InboxResponse>? = api.cached(APIEndpoints.inbox)
 
         guard
             let open = try await cachedOpen,
             let completed = try await cachedCompleted,
             let notes = try await cachedNotes,
-            let transactions = try await cachedTransactions,
-            let workouts = try await cachedWorkouts,
-            let meals = try await cachedMeals,
             let inbox = try await cachedInbox
         else {
             return nil
         }
+        let transactions = try await cachedTransactions
+        let workouts = try await cachedWorkouts
+        let meals = try await cachedMeals
+        if enabledModules.finance && transactions == nil { return nil }
+        if enabledModules.fitness && workouts == nil { return nil }
+        if enabledModules.meal && meals == nil { return nil }
         return ReviewSources(
             open: open,
             completed: completed,
@@ -191,9 +204,9 @@ private struct ReviewSources {
     var open: APIResult<[TaskItem]>
     var completed: APIResult<[TaskItem]>
     var notes: APIResult<[Note]>
-    var transactions: APIResult<[FinanceTransaction]>
-    var workouts: APIResult<[Workout]>
-    var meals: APIResult<[MealPlan]>
+    var transactions: APIResult<[FinanceTransaction]>?
+    var workouts: APIResult<[Workout]>?
+    var meals: APIResult<[MealPlan]>?
     var inbox: APIResult<InboxResponse>
     var now: Date
 
@@ -202,29 +215,45 @@ private struct ReviewSources {
             openTasks: open.value,
             completedTasks: completed.value,
             notes: notes.value,
-            transactions: transactions.value,
-            workouts: workouts.value,
-            mealPlans: meals.value,
+            transactions: transactions?.value ?? [],
+            workouts: workouts?.value ?? [],
+            mealPlans: meals?.value ?? [],
             inbox: inbox.value,
             now: now
         )
     }
 
     var sync: SyncSnapshot {
-        SyncSnapshot(sections: [
+        var sections: [SyncSectionState] = [
             .from(open.metadata, id: "openTasks", title: "Open tasks"),
             .from(completed.metadata, id: "completedTasks", title: "Completed tasks"),
             .from(notes.metadata, id: "notes", title: "Notes"),
-            .from(transactions.metadata, id: "transactions", title: "Transactions"),
-            .from(workouts.metadata, id: "workouts", title: "Movement"),
-            .from(meals.metadata, id: "meals", title: "Meals"),
             .from(inbox.metadata, id: "inbox", title: "Inbox")
-        ], lastCompletedAt: Date())
+        ]
+        if let transactions {
+            sections.append(.from(transactions.metadata, id: "transactions", title: "Transactions"))
+        }
+        if let workouts {
+            sections.append(.from(workouts.metadata, id: "workouts", title: "Movement"))
+        }
+        if let meals {
+            sections.append(.from(meals.metadata, id: "meals", title: "Meals"))
+        }
+        return SyncSnapshot(sections: sections, lastCompletedAt: Date())
     }
 
     var message: String? {
-        [open.metadata, completed.metadata, notes.metadata, transactions.metadata, workouts.metadata, meals.metadata, inbox.metadata]
-            .compactMap(\.message)
+        let metadata: [APIResponseMetadata?] = [
+            open.metadata,
+            completed.metadata,
+            notes.metadata,
+            transactions?.metadata,
+            workouts?.metadata,
+            meals?.metadata,
+            inbox.metadata
+        ]
+        return metadata
+            .compactMap { $0?.message }
             .first
     }
 }

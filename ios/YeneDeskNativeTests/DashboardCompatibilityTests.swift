@@ -56,4 +56,35 @@ final class DashboardCompatibilityTests: XCTestCase {
         XCTAssertEqual(response.signals.mealsByDay, [true])
         XCTAssertEqual(response.recentChanges.first?.title, "Ship native plan")
     }
+
+    func testDecodesDashboardSummaryWithOnlyFinanceModuleEnabled() throws {
+        let json = """
+        {
+          "weather": { "location": "Warsaw, PL", "temp": "18°C", "condition": "Clear" },
+          "quote": { "text": "Stay close.", "author": "Yene Desk" },
+          "focusTasks": [],
+          "openInbox": [],
+          "dailySpend": [
+            { "date": "2026-05-11", "expense": 12.5, "income": 0 }
+          ],
+          "weekly": {
+            "spend": { "expense": 12.5, "income": 0, "transactionCount": 1 }
+          },
+          "insights": {
+            "inbox": { "count": 0 },
+            "finance": { "spend7d": 12.5 }
+          },
+          "recentActivity": [],
+          "weekStart": "2026-05-11",
+          "generatedAt": "2026-05-17T10:00:00Z"
+        }
+        """
+
+        let response = try JSONDecoder().decode(DashboardSummaryResponse.self, from: Data(json.utf8))
+
+        XCTAssertEqual(response.signals.spendThisWeek, 12.5)
+        XCTAssertEqual(response.signals.expenseCount, 1)
+        XCTAssertEqual(response.signals.workoutCount, 0)
+        XCTAssertEqual(response.signals.plannedMeals, 0)
+    }
 }

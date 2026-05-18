@@ -20,6 +20,7 @@ enum APIEndpoints {
     static let dashboardSummary = APIEndpoint("/api/dashboard/summary")
     static let dashboardAsk = APIEndpoint("/api/dashboard/ask")
     static let weatherLocation = APIEndpoint("/api/dashboard/weather-location")
+    static let settings = APIEndpoint("/api/settings")
     static let integrationStatus = APIEndpoint("/api/integrations/status")
     static let telegramWebhook = APIEndpoint("/api/integrations/telegram/webhook")
 

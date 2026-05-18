@@ -3,7 +3,10 @@ import SwiftUI
 struct SettingsView: View {
     @EnvironmentObject private var workspace: WorkspaceStore
     @EnvironmentObject private var configuration: AppConfiguration
+    @EnvironmentObject private var modules: ModulesState
     @StateObject private var viewModel: SettingsViewModel
+    private let api: APIClient
+    private let embedsInNavigationStack: Bool
 
     @State private var baseURL = ""
     @State private var allowLocalNetworkHTTP = true
@@ -12,34 +15,81 @@ struct SettingsView: View {
     @State private var longitude = ""
     @State private var timezone = ""
     @State private var errorMessage: String?
+    @State private var financeEnabled = false
+    @State private var fitnessEnabled = false
+    @State private var mealEnabled = false
+    @State private var savingModules: Set<ModuleKind> = []
 
-    init(api: APIClient) {
+    init(api: APIClient, embedsInNavigationStack: Bool = true) {
+        self.api = api
+        self.embedsInNavigationStack = embedsInNavigationStack
         _viewModel = StateObject(wrappedValue: SettingsViewModel(api: api))
     }
 
     var body: some View {
-        NavigationStack {
-            Form {
-                serverSection
-                weatherSection
-                integrationSection
-                webhookSection
-                localDataSection
-                if let message = viewModel.errorMessage ?? workspace.errorMessage ?? errorMessage { Section { ErrorBanner(message: message) } }
-            }
-            .scrollContentBackground(.hidden)
-            .background(DeskScreenBackground())
-            .tint(DeskDesign.teal)
-            .navigationTitle("Settings")
-            .toolbar { Button { Task { await refresh() } } label: { Label("Refresh", systemImage: "arrow.clockwise") } }
-            .overlay { if viewModel.isLoading { LoadingOverlay(label: "Loading settings") } }
-            .task { await refresh() }
+        if embedsInNavigationStack {
+            NavigationStack { content }
+        } else {
+            content
         }
+    }
+
+    private var content: some View {
+        Form {
+            modulesSection
+            serverSection
+            weatherSection
+            integrationSection
+            webhookSection
+            localDataSection
+            if let message = viewModel.errorMessage ?? workspace.errorMessage ?? modules.errorMessage ?? errorMessage { Section { ErrorBanner(message: message) } }
+        }
+        .scrollContentBackground(.hidden)
+        .background(DeskScreenBackground())
+        .tint(DeskDesign.accent)
+        .navigationTitle("Settings")
+        .toolbar { Button { Task { await refresh() } } label: { Label("Refresh", systemImage: "arrow.clockwise") } }
+        .overlay { if viewModel.isLoading || modules.isRefreshing { LoadingOverlay(label: "Loading settings") } }
+        .onAppear { syncModuleControls(from: modules.snapshot) }
+        .onChange(of: modules.snapshot) { _, snapshot in syncModuleControls(from: snapshot) }
+        .task { await refresh() }
+    }
+
+    private var modulesSection: some View {
+        Section {
+            moduleToggle(.finance, isOn: $financeEnabled)
+            moduleToggle(.fitness, isOn: $fitnessEnabled)
+            moduleToggle(.meal, isOn: $mealEnabled)
+        } header: {
+            Text("Modules")
+        } footer: {
+            Text("Disabled modules stay hidden from Today, Review, and More. Existing data is preserved.")
+        }
+    }
+
+    private func moduleToggle(_ kind: ModuleKind, isOn: Binding<Bool>) -> some View {
+        Toggle(isOn: Binding(
+            get: { isOn.wrappedValue },
+            set: { value in
+                isOn.wrappedValue = value
+                Task { await updateModule(kind, enabled: value) }
+            }
+        )) {
+            HStack(spacing: 8) {
+                Text(kind.title)
+                if savingModules.contains(kind) {
+                    ProgressView()
+                        .controlSize(.small)
+                        .accessibilityLabel("Saving \(kind.title)")
+                }
+            }
+        }
+        .accessibilityIdentifier("settings.module.\(kind.rawValue)")
     }
 
     private var serverSection: some View {
         Section {
-            TextField("http://localhost:3010", text: $baseURL)
+            TextField("http://100.121.127.46:3010", text: $baseURL)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
                 .keyboardType(.URL)
@@ -151,10 +201,10 @@ struct SettingsView: View {
 
     private var statusTint: Color {
         switch workspace.backendStatus.state {
-        case .connected: return DeskDesign.mint
-        case .warning: return DeskDesign.amber
-        case .unavailable: return DeskDesign.coral
-        case .checking, .unknown: return DeskDesign.teal
+        case .connected: return DeskDesign.success
+        case .warning: return DeskDesign.warning
+        case .unavailable: return DeskDesign.danger
+        case .checking, .unknown: return DeskDesign.accent
         }
     }
 
@@ -165,9 +215,11 @@ struct SettingsView: View {
 
     private func refresh() async {
         await viewModel.refresh()
+        await modules.refresh(api: api)
         await workspace.refreshBackendStatus()
         baseURL = configuration.baseURLString
         allowLocalNetworkHTTP = configuration.allowLocalNetworkHTTP
+        syncModuleControls(from: modules.snapshot)
         if let weather = viewModel.weatherLocation {
             weatherLocationName = weather.location
             latitude = String(weather.latitude)
@@ -196,5 +248,18 @@ struct SettingsView: View {
     private func perform(_ action: () async throws -> Void) async {
         do { try await action(); errorMessage = nil }
         catch { errorMessage = error.localizedDescription }
+    }
+
+    private func updateModule(_ kind: ModuleKind, enabled: Bool) async {
+        savingModules.insert(kind)
+        await modules.setEnabled(kind, enabled, api: api)
+        syncModuleControls(from: modules.snapshot)
+        savingModules.remove(kind)
+    }
+
+    private func syncModuleControls(from flags: ModuleFlags) {
+        financeEnabled = flags.finance
+        fitnessEnabled = flags.fitness
+        mealEnabled = flags.meal
     }
 }

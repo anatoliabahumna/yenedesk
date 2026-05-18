@@ -49,6 +49,9 @@
 		000000000000000000000069 /* YeneDeskNativeTests/APIClientTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000006E /* YeneDeskNativeTests/APIClientTests.swift */; };
 		00000000000000000000006A /* YeneDeskNativeTests/RefreshCoordinationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000006F /* YeneDeskNativeTests/RefreshCoordinationTests.swift */; };
 		00000000000000000000006B /* YeneDeskNativeTests/OfflineCacheTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000070 /* YeneDeskNativeTests/OfflineCacheTests.swift */; };
+		000000000000000000000071 /* YeneDeskNative/App/ModulesState.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000073 /* YeneDeskNative/App/ModulesState.swift */; };
+		000000000000000000000072 /* YeneDeskNative/Features/More/MoreView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000074 /* YeneDeskNative/Features/More/MoreView.swift */; };
+		000000000000000000000075 /* YeneDeskNativeTests/RedesignFlowTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000076 /* YeneDeskNativeTests/RedesignFlowTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -107,6 +110,9 @@
 		00000000000000000000006E /* YeneDeskNativeTests/APIClientTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = YeneDeskNativeTests/APIClientTests.swift; sourceTree = SOURCE_ROOT; };
 		00000000000000000000006F /* YeneDeskNativeTests/RefreshCoordinationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = YeneDeskNativeTests/RefreshCoordinationTests.swift; sourceTree = SOURCE_ROOT; };
 		000000000000000000000070 /* YeneDeskNativeTests/OfflineCacheTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = YeneDeskNativeTests/OfflineCacheTests.swift; sourceTree = SOURCE_ROOT; };
+		000000000000000000000073 /* YeneDeskNative/App/ModulesState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = YeneDeskNative/App/ModulesState.swift; sourceTree = SOURCE_ROOT; };
+		000000000000000000000074 /* YeneDeskNative/Features/More/MoreView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = YeneDeskNative/Features/More/MoreView.swift; sourceTree = SOURCE_ROOT; };
+		000000000000000000000076 /* YeneDeskNativeTests/RedesignFlowTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = YeneDeskNativeTests/RedesignFlowTests.swift; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -144,6 +150,7 @@
 				000000000000000000000023 /* YeneDeskNative/App/RootView.swift */,
 				000000000000000000000025 /* YeneDeskNative/App/WorkspaceStore.swift */,
 				000000000000000000000065 /* YeneDeskNative/App/DataChangeBus.swift */,
+				000000000000000000000073 /* YeneDeskNative/App/ModulesState.swift */,
 				000000000000000000000027 /* YeneDeskNative/Models/Models.swift */,
 				000000000000000000000029 /* YeneDeskNative/Networking/APIClient.swift */,
 				00000000000000000000002B /* YeneDeskNative/Networking/APIError.swift */,
@@ -166,6 +173,7 @@
 				00000000000000000000004D /* YeneDeskNative/Features/Desk/NotesView.swift */,
 				00000000000000000000004F /* YeneDeskNative/Features/Review/ReviewView.swift */,
 				000000000000000000000051 /* YeneDeskNative/Features/Settings/SettingsView.swift */,
+				000000000000000000000074 /* YeneDeskNative/Features/More/MoreView.swift */,
 				000000000000000000000053 /* YeneDeskNative/SharedUI/Components.swift */,
 				000000000000000000000055 /* YeneDeskNative/Features/Today/AskDeskSheet.swift */,
 				000000000000000000000057 /* YeneDeskNative/Features/Today/CaptureSheet.swift */,
@@ -189,6 +197,7 @@
 				00000000000000000000006E /* YeneDeskNativeTests/APIClientTests.swift */,
 				00000000000000000000006F /* YeneDeskNativeTests/RefreshCoordinationTests.swift */,
 				000000000000000000000070 /* YeneDeskNativeTests/OfflineCacheTests.swift */,
+				000000000000000000000076 /* YeneDeskNativeTests/RedesignFlowTests.swift */,
 			);
 			path = YeneDeskNativeTests;
 			sourceTree = "<group>";
@@ -314,6 +323,7 @@
 				000000000000000000000024 /* YeneDeskNative/App/RootView.swift in Sources */,
 				000000000000000000000026 /* YeneDeskNative/App/WorkspaceStore.swift in Sources */,
 				000000000000000000000066 /* YeneDeskNative/App/DataChangeBus.swift in Sources */,
+				000000000000000000000071 /* YeneDeskNative/App/ModulesState.swift in Sources */,
 				000000000000000000000028 /* YeneDeskNative/Models/Models.swift in Sources */,
 				00000000000000000000002A /* YeneDeskNative/Networking/APIClient.swift in Sources */,
 				00000000000000000000002C /* YeneDeskNative/Networking/APIError.swift in Sources */,
@@ -336,6 +346,7 @@
 				00000000000000000000004E /* YeneDeskNative/Features/Desk/NotesView.swift in Sources */,
 				000000000000000000000050 /* YeneDeskNative/Features/Review/ReviewView.swift in Sources */,
 				000000000000000000000052 /* YeneDeskNative/Features/Settings/SettingsView.swift in Sources */,
+				000000000000000000000072 /* YeneDeskNative/Features/More/MoreView.swift in Sources */,
 				000000000000000000000054 /* YeneDeskNative/SharedUI/Components.swift in Sources */,
 				000000000000000000000056 /* YeneDeskNative/Features/Today/AskDeskSheet.swift in Sources */,
 				000000000000000000000058 /* YeneDeskNative/Features/Today/CaptureSheet.swift in Sources */,
@@ -357,6 +368,7 @@
 				000000000000000000000069 /* YeneDeskNativeTests/APIClientTests.swift in Sources */,
 				00000000000000000000006A /* YeneDeskNativeTests/RefreshCoordinationTests.swift in Sources */,
 				00000000000000000000006B /* YeneDeskNativeTests/OfflineCacheTests.swift in Sources */,
+				000000000000000000000075 /* YeneDeskNativeTests/RedesignFlowTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

@@ -27,6 +27,7 @@ const {
   upsertBudgetSchema,
 } = require('../validators/finance');
 const { parseUserDate } = require('../lib/datetime');
+const { enableModuleSetting } = require('../lib/module-settings');
 
 const uploadLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
@@ -330,10 +331,14 @@ router.post('/quick-add', validate(quickAddSchema), (req, res) => {
 
   if (!req.body.confirm || parsed.uncertain) return res.json({ parsed });
 
-  const result = db.prepare(`
-    INSERT INTO finance_transactions (category_id, amount, date, note, created_at, updated_at)
-    VALUES (?, ?, ?, ?, datetime('now'), datetime('now'))
-  `).run(parsed.category_id, parsed.amount, parsed.date, parsed.note);
+  const result = db.transaction(() => {
+    const inserted = db.prepare(`
+      INSERT INTO finance_transactions (category_id, amount, date, note, created_at, updated_at)
+      VALUES (?, ?, ?, ?, datetime('now'), datetime('now'))
+    `).run(parsed.category_id, parsed.amount, parsed.date, parsed.note);
+    enableModuleSetting(db, 'finance');
+    return inserted;
+  })();
 
   return res.status(201).json({
     parsed,
@@ -462,6 +467,7 @@ router.post('/import/commit', uploadLimiter, validate(importCommitSchema), (req,
     });
 
     db.prepare('UPDATE finance_import_batches SET count = ? WHERE id = ?').run(inserted, batchId);
+    if (inserted > 0) enableModuleSetting(db, 'finance');
     return { batchId, inserted };
   });
 
@@ -566,10 +572,14 @@ router.get('/transactions', (req, res, next) => {
 
 router.post('/transactions', validate(createTransactionSchema), (req, res) => {
   const { category_id, amount, date, note, import_batch_id } = req.body;
-  const result = db.prepare(`
-    INSERT INTO finance_transactions (category_id, amount, date, note, import_batch_id, created_at, updated_at)
-    VALUES (?, ?, ?, ?, ?, datetime('now'), datetime('now'))
-  `).run(category_id, amount, date, note || '', import_batch_id || null);
+  const result = db.transaction(() => {
+    const inserted = db.prepare(`
+      INSERT INTO finance_transactions (category_id, amount, date, note, import_batch_id, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, datetime('now'), datetime('now'))
+    `).run(category_id, amount, date, note || '', import_batch_id || null);
+    enableModuleSetting(db, 'finance');
+    return inserted;
+  })();
   const transaction = db.prepare(`
     SELECT t.*, c.name AS category_name, c.kind AS category_kind
     FROM finance_transactions t

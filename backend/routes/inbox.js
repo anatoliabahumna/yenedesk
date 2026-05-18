@@ -64,7 +64,11 @@ router.post('/:id/confirm', validate(ingestionIdParamsSchema), (req, res) => {
 
   try {
     const result = applyIngestion(ingestion.id);
-    return res.json(result.ingestion);
+    return res.json({
+      ...result.ingestion,
+      enabledModule: result.enabledModule || null,
+      enabledModules: result.enabledModules || [],
+    });
   } catch (error) {
     const failed = markIngestionStatus(ingestion.id, 'failed', error.message);
     return res.status(422).json({

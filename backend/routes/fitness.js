@@ -6,6 +6,7 @@ const { createWorkoutSchema, updateWorkoutSchema, deleteWorkoutSchema } = requir
 const { getLocalDateString } = require('../lib/dates');
 const { z } = require('zod');
 const { dateRangeQuerySchema } = require('../validators/common');
+const { enableModuleSetting } = require('../lib/module-settings');
 
 const listWorkoutsSchema = z.object({ query: dateRangeQuerySchema });
 
@@ -66,7 +67,11 @@ router.post('/workouts', validate(createWorkoutSchema), (req, res) => {
     VALUES (?, ?, ?, ?, ?, ?)
   `);
 
-  const result = stmt.run(date, type, duration_minutes, calories_burned, steps, note);
+  const result = db.transaction(() => {
+    const inserted = stmt.run(date, type, duration_minutes, calories_burned, steps, note);
+    enableModuleSetting(db, 'fitness');
+    return inserted;
+  })();
   
   const workout = db.prepare('SELECT * FROM fitness_workouts WHERE id = ?').get(result.lastInsertRowid);
   res.status(201).json(workout);

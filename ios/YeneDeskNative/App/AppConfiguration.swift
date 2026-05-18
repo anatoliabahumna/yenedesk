@@ -18,9 +18,14 @@ final class AppConfiguration: ObservableObject {
         didSet { defaults.set(allowLocalNetworkHTTP, forKey: Keys.allowLocalNetworkHTTP) }
     }
 
-    init(defaultBaseURL: String = "http://localhost:3010", defaults: UserDefaults = .standard) {
+    init(defaultBaseURL: String = "http://100.121.127.46:3010", defaults: UserDefaults = .standard) {
         self.defaults = defaults
-        self.baseURLString = defaults.string(forKey: Keys.baseURL) ?? defaultBaseURL
+        let savedBaseURL = defaults.string(forKey: Keys.baseURL)
+        let resolvedBaseURL = Self.migratedBaseURL(savedBaseURL ?? defaultBaseURL, fallback: defaultBaseURL)
+        if savedBaseURL != resolvedBaseURL {
+            defaults.set(resolvedBaseURL, forKey: Keys.baseURL)
+        }
+        self.baseURLString = resolvedBaseURL
         self.allowLocalNetworkHTTP = defaults.object(forKey: Keys.allowLocalNetworkHTTP) as? Bool ?? true
     }
 
@@ -36,11 +41,11 @@ final class AppConfiguration: ObservableObject {
               let scheme = url.scheme?.lowercased(),
               let host = url.host,
               !host.isEmpty else {
-            throw APIError.invalidConfiguration("Enter a valid local backend URL, for example http://localhost:3010.")
+            throw APIError.invalidConfiguration("Enter a valid local backend URL, for example http://100.121.127.46:3010.")
         }
 
         guard scheme == "https" || isAllowedDevelopmentHTTP(host: host, scheme: scheme, allowLocalNetworkHTTPOverride: allowLocalNetworkHTTPOverride) else {
-            throw APIError.invalidConfiguration("Use HTTPS for remote servers, or enable Local Development for localhost, .local, or private LAN addresses.")
+            throw APIError.invalidConfiguration("Use HTTPS for remote servers, or enable Local Development for localhost, .local, private LAN, or Tailscale addresses.")
         }
 
         return url
@@ -71,11 +76,28 @@ final class AppConfiguration: ObservableObject {
             .trimmingCharacters(in: CharacterSet(charactersIn: "/"))
     }
 
+    private static func migratedBaseURL(_ value: String, fallback: String) -> String {
+        let trimmed = value
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        guard let url = URL(string: trimmed),
+              let scheme = url.scheme?.lowercased(),
+              let host = url.host?.lowercased() else {
+            return trimmed
+        }
+        if host == "anatolis-macbook-pro.tailb8b5c1.ts.net" {
+            if scheme == "https", url.port == 8443 { return fallback }
+            if scheme == "http", url.port == 3010 || url.port == 3011 { return fallback }
+        }
+        if host == "100.121.127.46", scheme == "http", url.port == 3010 { return fallback }
+        return trimmed
+    }
+
     private func isAllowedDevelopmentHTTP(host: String, scheme: String, allowLocalNetworkHTTPOverride: Bool? = nil) -> Bool {
         guard scheme == "http" else { return false }
         if host == "localhost" || host == "127.0.0.1" || host == "::1" { return true }
         guard allowLocalNetworkHTTPOverride ?? allowLocalNetworkHTTP else { return false }
-        return host.isPrivateIPv4Address || host.hasSuffix(".local")
+        return host.isPrivateIPv4Address || host.isTailscaleIPv4Address || host.isAllowedTailnetHost || host.hasSuffix(".local")
     }
 }
 
@@ -92,5 +114,15 @@ extension String {
         if parts[0] == 192 && parts[1] == 168 { return true }
         if parts[0] == 172 && (16...31).contains(parts[1]) { return true }
         return false
+    }
+
+    var isTailscaleIPv4Address: Bool {
+        let parts = split(separator: ".").compactMap { Int($0) }
+        guard parts.count == 4, parts.allSatisfy({ (0...255).contains($0) }) else { return false }
+        return parts[0] == 100 && (64...127).contains(parts[1])
+    }
+
+    var isAllowedTailnetHost: Bool {
+        lowercased() == "anatolis-macbook-pro.tailb8b5c1.ts.net"
     }
 }

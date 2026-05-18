@@ -37,6 +37,55 @@ enum MealType: String, CaseIterable, Identifiable, Codable, Sendable {
     var title: String { rawValue.capitalized }
 }
 
+enum ModuleKind: String, CaseIterable, Identifiable, Codable, Sendable {
+    case finance
+    case fitness
+    case meal
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .finance: return "Finance"
+        case .fitness: return "Movement"
+        case .meal: return "Meals"
+        }
+    }
+
+    var settingKey: String {
+        switch self {
+        case .finance: return "modules.finance.enabled"
+        case .fitness: return "modules.fitness.enabled"
+        case .meal: return "modules.meal.enabled"
+        }
+    }
+
+    var dataChange: DataChange {
+        switch self {
+        case .finance: return .finance
+        case .fitness: return .fitness
+        case .meal: return .meals
+        }
+    }
+}
+
+struct ModuleFlags: Equatable, Sendable {
+    var finance: Bool = false
+    var fitness: Bool = false
+    var meal: Bool = false
+
+    static let none = ModuleFlags()
+    static let all = ModuleFlags(finance: true, fitness: true, meal: true)
+
+    func isEnabled(_ kind: ModuleKind) -> Bool {
+        switch kind {
+        case .finance: return finance
+        case .fitness: return fitness
+        case .meal: return meal
+        }
+    }
+}
+
 // MARK: - Backend status
 
 struct HealthResponse: Decodable, Equatable, Sendable {
@@ -628,10 +677,10 @@ struct DashboardSummaryResponse: Decodable, Equatable, Sendable {
         let rawInsights = try? container.decodeIfPresent(DashboardInsightsRaw.self, forKey: .insights)
         signals = (try? container.decodeIfPresent(DashboardSignals.self, forKey: .signals)) ?? DashboardSignals(
             inboxPending: rawInsights?.inbox?.count ?? openInbox.count,
-            spendThisWeek: rawWeekly?.spend.expense ?? rawInsights?.finance?.spend7d ?? 0,
-            expenseCount: rawWeekly?.spend.transactionCount ?? 0,
-            workoutCount: rawWeekly?.workouts.count ?? rawInsights?.fitness?.sessions7d ?? 0,
-            workoutMinutes: rawWeekly?.workouts.minutes ?? rawInsights?.fitness?.minutes7d ?? 0,
+            spendThisWeek: rawWeekly?.spend?.expense ?? rawInsights?.finance?.spend7d ?? 0,
+            expenseCount: rawWeekly?.spend?.transactionCount ?? 0,
+            workoutCount: rawWeekly?.workouts?.count ?? rawInsights?.fitness?.sessions7d ?? 0,
+            workoutMinutes: rawWeekly?.workouts?.minutes ?? rawInsights?.fitness?.minutes7d ?? 0,
             plannedMeals: rawWeekly?.mealsLogged ?? rawInsights?.meals?.planned7d ?? 0,
             dailySpend: rawDailySpend.map { $0.point },
             mealsByDay: rawDailyMealCount.map { $0.count > 0 },
@@ -666,9 +715,9 @@ private struct DashboardDailyCountRaw: Decodable, Sendable {
 }
 
 private struct DashboardWeeklyRaw: Decodable, Sendable {
-    var spend: Spend
-    var workouts: Workouts
-    var mealsLogged: Int
+    var spend: Spend?
+    var workouts: Workouts?
+    var mealsLogged: Int?
 
     struct Spend: Decodable, Sendable {
         var expense: Double
@@ -805,6 +854,50 @@ struct WeatherLocation: Codable, Equatable, Sendable {
     var timezone: String
 }
 
+enum SettingValue: Decodable, Equatable, Sendable {
+    case string(String)
+    case bool(Bool)
+    case number(Double)
+    case null
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        if container.decodeNil() {
+            self = .null
+        } else if let value = try? container.decode(Bool.self) {
+            self = .bool(value)
+        } else if let value = try? container.decode(Double.self) {
+            self = .number(value)
+        } else {
+            self = .string((try? container.decode(String.self)) ?? "")
+        }
+    }
+
+    var boolValue: Bool? {
+        switch self {
+        case .bool(let value):
+            return value
+        case .number(let value):
+            return value != 0
+        case .string(let value):
+            let normalized = value.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            if ["true", "1", "yes", "on"].contains(normalized) { return true }
+            if ["false", "0", "no", "off", ""].contains(normalized) { return false }
+            return nil
+        case .null:
+            return nil
+        }
+    }
+}
+
+struct SettingsResponse: Decodable, Equatable, Sendable {
+    var values: [String: SettingValue]
+}
+
+struct SettingsPayload: Encodable {
+    var values: [String: Bool]
+}
+
 // MARK: - Inbox
 
 struct InboxResponse: Decodable, Equatable, Sendable {
@@ -836,6 +929,8 @@ struct Ingestion: Identifiable, Codable, Equatable, Hashable, Sendable {
     var status: String
     var previewMessageId: String?
     var errorMessage: String?
+    var enabledModule: ModuleKind?
+    var enabledModules: [ModuleKind]
     var createdAt: String?
     var expiresAt: String?
     var appliedAt: String?
@@ -849,12 +944,14 @@ struct Ingestion: Identifiable, Codable, Equatable, Hashable, Sendable {
         case draftActions = "draft_actions"
         case previewMessageId = "preview_message_id"
         case errorMessage = "error_message"
+        case enabledModule
+        case enabledModules
         case createdAt = "created_at"
         case expiresAt = "expires_at"
         case appliedAt = "applied_at"
     }
 
-    init(id: Int, provider: String, providerUserId: String, providerChatId: String, providerMessageId: String, rawText: String, draftActions: [DraftAction], status: String, previewMessageId: String?, errorMessage: String?, createdAt: String?, expiresAt: String?, appliedAt: String?) {
+    init(id: Int, provider: String, providerUserId: String, providerChatId: String, providerMessageId: String, rawText: String, draftActions: [DraftAction], status: String, previewMessageId: String?, errorMessage: String?, enabledModule: ModuleKind? = nil, enabledModules: [ModuleKind] = [], createdAt: String?, expiresAt: String?, appliedAt: String?) {
         self.id = id
         self.provider = provider
         self.providerUserId = providerUserId
@@ -865,6 +962,8 @@ struct Ingestion: Identifiable, Codable, Equatable, Hashable, Sendable {
         self.status = status
         self.previewMessageId = previewMessageId
         self.errorMessage = errorMessage
+        self.enabledModule = enabledModule
+        self.enabledModules = enabledModules.isEmpty ? enabledModule.map { [$0] } ?? [] : enabledModules
         self.createdAt = createdAt
         self.expiresAt = expiresAt
         self.appliedAt = appliedAt
@@ -882,6 +981,9 @@ struct Ingestion: Identifiable, Codable, Equatable, Hashable, Sendable {
         status = (try? container.decodeIfPresent(String.self, forKey: .status)) ?? "pending"
         previewMessageId = try? container.decodeIfPresent(String.self, forKey: .previewMessageId)
         errorMessage = try? container.decodeIfPresent(String.self, forKey: .errorMessage)
+        enabledModule = try? container.decodeIfPresent(ModuleKind.self, forKey: .enabledModule)
+        let decodedEnabledModules = (try? container.decodeIfPresent([ModuleKind].self, forKey: .enabledModules)) ?? []
+        enabledModules = decodedEnabledModules.isEmpty ? enabledModule.map { [$0] } ?? [] : decodedEnabledModules
         createdAt = try? container.decodeIfPresent(String.self, forKey: .createdAt)
         expiresAt = try? container.decodeIfPresent(String.self, forKey: .expiresAt)
         appliedAt = try? container.decodeIfPresent(String.self, forKey: .appliedAt)
@@ -1003,7 +1105,7 @@ enum DraftAction: Codable, Equatable, Hashable, Identifiable, Sendable {
             try container.encode(steps, forKey: .steps)
             try container.encode(note, forKey: .note)
         case .expense(let amount, let date, let categoryName, let categoryKind, let note):
-            try container.encode(categoryKind.rawValue, forKey: .kind)
+            try container.encode("expense", forKey: .kind)
             try container.encode(amount, forKey: .amount)
             try container.encode(date, forKey: .date)
             try container.encode(categoryName, forKey: .categoryName)

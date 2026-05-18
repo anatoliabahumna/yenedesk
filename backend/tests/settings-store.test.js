@@ -40,4 +40,46 @@ describe('settings-store', () => {
     assert.equal(response.status, 200);
     assert.equal(response.body.values['backup.cloud_provider'], null);
   });
+
+  it('roundtrips module enabled settings', async () => {
+    const { request } = setupTestApp();
+
+    const update = await request.put('/api/settings', {
+      body: {
+        values: {
+          'modules.finance.enabled': true,
+          'modules.fitness.enabled': false,
+          'modules.meal.enabled': true,
+        },
+      },
+    });
+    const response = await request.get('/api/settings');
+
+    assert.equal(update.status, 200);
+    assert.equal(update.body.values['modules.finance.enabled'], 'true');
+    assert.equal(update.body.values['modules.fitness.enabled'], 'false');
+    assert.equal(update.body.values['modules.meal.enabled'], 'true');
+    assert.equal(response.body.values['modules.finance.enabled'], 'true');
+    assert.equal(response.body.values['modules.fitness.enabled'], 'false');
+    assert.equal(response.body.values['modules.meal.enabled'], 'true');
+  });
+
+  it('parses string false module settings as false', async () => {
+    const { request } = setupTestApp();
+
+    const update = await request.put('/api/settings', {
+      body: {
+        values: {
+          'modules.finance.enabled': 'false',
+          'modules.fitness.enabled': '0',
+          'modules.meal.enabled': 'true',
+        },
+      },
+    });
+
+    assert.equal(update.status, 200);
+    assert.equal(update.body.values['modules.finance.enabled'], 'false');
+    assert.equal(update.body.values['modules.fitness.enabled'], 'false');
+    assert.equal(update.body.values['modules.meal.enabled'], 'true');
+  });
 });

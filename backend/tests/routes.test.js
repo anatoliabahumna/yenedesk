@@ -500,6 +500,34 @@ describe('route validation', () => {
     );
   });
 
+  it('auto-enables finance when import commit inserts transactions', async () => {
+    const { request, db } = setupTestApp();
+    db.prepare("UPDATE app_settings SET value = 'false' WHERE key = 'modules.finance.enabled'").run();
+    const preview = await request.post('/api/finance/import/preview', {
+      body: {
+        file_name: 'bank.csv',
+        content: 'Date,Amount,Category\n2026-05-18,-12.50,Coffee',
+      },
+    });
+
+    const response = await request.post('/api/finance/import/commit', {
+      body: {
+        file_id: preview.body.file_id,
+        mapping: {
+          date: 'Date',
+          amount: 'Amount',
+          category: 'Category',
+        },
+      },
+    });
+
+    const setting = db.prepare("SELECT value FROM app_settings WHERE key = 'modules.finance.enabled'").get();
+    assert.equal(response.status, 200);
+    assert.equal(response.body.inserted, 1);
+    assert.equal(setting.value, 'true');
+  });
+
+
   it('keeps finance import file paths inside the upload directory', () => {
     const { resolveUploadFilePath } = require('../routes/finance');
 
@@ -756,6 +784,13 @@ describe('dashboard configuration', () => {
       `INSERT INTO app_settings (key, value, updated_at)
        VALUES (?, ?, datetime('now'))`,
     ).run('user.timezone', 'UTC');
+    for (const key of ['modules.finance.enabled', 'modules.fitness.enabled', 'modules.meal.enabled']) {
+      db.prepare(
+        `INSERT INTO app_settings (key, value, updated_at)
+         VALUES (?, 'true', datetime('now'))
+         ON CONFLICT(key) DO UPDATE SET value = 'true', updated_at = datetime('now')`,
+      ).run(key);
+    }
 
     const expenseCategory = db
       .prepare("INSERT INTO finance_categories (name, kind) VALUES (?, ?)")
@@ -847,6 +882,34 @@ describe('dashboard configuration', () => {
     assert.equal(response.body.moduleArtifacts.finance.budgetCap, 100);
     assert.equal(Array.isArray(response.body.recentActivity), true);
     assert.equal(response.body.recentActivity.some((activity) => activity.module === 'inbox'), true);
+  });
+
+  it('omits disabled module dashboard payloads', async () => {
+    const restoreFetch = mockDashboardFetch();
+    cleanups.push(restoreFetch);
+
+    const { request, db } = setupTestApp();
+    db.prepare("INSERT INTO finance_categories (name, kind) VALUES (?, ?)").run('Food', 'expense');
+    db.prepare(`
+      INSERT INTO finance_transactions (category_id, amount, date, note)
+      SELECT id, 12.5, '2025-01-03', 'Lunch' FROM finance_categories WHERE name = 'Food'
+    `).run();
+    db.prepare("INSERT INTO fitness_workouts (date, type, duration_minutes) VALUES (?, ?, ?)")
+      .run('2025-01-05', 'Run', 30);
+    db.prepare("INSERT INTO meal_plans (date, type, note) VALUES (?, ?, ?)")
+      .run('2025-01-06', 'lunch', 'Soup');
+
+    const response = await withMockedNow('2025-01-08T12:00:00.000Z', () => request.get('/api/dashboard/summary'));
+
+    assert.equal(response.status, 200);
+    assert.equal(response.body.dailySpend, undefined);
+    assert.equal(response.body.dailyWorkouts, undefined);
+    assert.equal(response.body.dailyMealCount, undefined);
+    assert.equal(response.body.insights.finance, undefined);
+    assert.equal(response.body.insights.fitness, undefined);
+    assert.equal(response.body.insights.meals, undefined);
+    assert.equal(response.body.modules.finance, undefined);
+    assert.equal(response.body.recentActivity.some((activity) => ['finance', 'fitness', 'meals'].includes(activity.module)), false);
   });
 
   it('persists AI ask messages by device id', async () => {
@@ -1131,6 +1194,86 @@ describe('inbox workflows', () => {
     assert.equal(task.type, 'reminder');
     assert.equal(task.due_date, '2026-04-08');
     assert.equal(note.content, 'Policy 8842');
+  });
+
+  it('auto-enables a disabled module when a capture applies into it', async () => {
+    const { request, db } = setupTestApp();
+    const { createIngestion } = require('../lib/integrations/message-ingestions');
+    db.prepare("UPDATE app_settings SET value = 'false' WHERE key = 'modules.finance.enabled'").run();
+
+    const ingestion = createIngestion({
+      provider: 'telegram',
+      providerUserId: '123',
+      providerChatId: '555',
+      providerMessageId: '1003-finance',
+      rawText: 'spent 12 on coffee',
+      draftActions: [
+        { kind: 'expense', amount: 12, date: '2026-05-18', category_name: 'Food', category_kind: 'expense' },
+      ],
+    });
+
+    const response = await request.post(`/api/inbox/${ingestion.id}/confirm`);
+
+    const setting = db.prepare("SELECT value FROM app_settings WHERE key = 'modules.finance.enabled'").get();
+    assert.equal(response.status, 200);
+    assert.equal(response.body.enabledModule, 'finance');
+    assert.deepEqual(response.body.enabledModules, ['finance']);
+    assert.equal(setting.value, 'true');
+  });
+
+  it('reports every module enabled by a mixed capture confirmation', async () => {
+    const { request, db } = setupTestApp();
+    const { createIngestion } = require('../lib/integrations/message-ingestions');
+    for (const key of ['modules.finance.enabled', 'modules.fitness.enabled', 'modules.meal.enabled']) {
+      db.prepare("UPDATE app_settings SET value = 'false' WHERE key = ?").run(key);
+    }
+
+    const ingestion = createIngestion({
+      provider: 'telegram',
+      providerUserId: '123',
+      providerChatId: '555',
+      providerMessageId: '1003-mixed-modules',
+      rawText: 'spent on coffee, ran, and planned lunch',
+      draftActions: [
+        { kind: 'expense', amount: 12, date: '2026-05-18', category_name: 'Food', category_kind: 'expense' },
+        { kind: 'workout', date: '2026-05-18', type: 'Running', duration_minutes: 20, calories_burned: 0, steps: 2500 },
+        { kind: 'meal', date: '2026-05-18', type: 'lunch', note: 'Bowl' },
+      ],
+    });
+
+    const response = await request.post(`/api/inbox/${ingestion.id}/confirm`);
+
+    const settings = Object.fromEntries(db
+      .prepare("SELECT key, value FROM app_settings WHERE key LIKE 'modules.%'")
+      .all()
+      .map((row) => [row.key, row.value]));
+    assert.equal(response.status, 200);
+    assert.equal(response.body.enabledModule, 'finance');
+    assert.deepEqual(response.body.enabledModules, ['finance', 'fitness', 'meal']);
+    assert.equal(settings['modules.finance.enabled'], 'true');
+    assert.equal(settings['modules.fitness.enabled'], 'true');
+    assert.equal(settings['modules.meal.enabled'], 'true');
+  });
+
+  it('auto-enables a disabled module when native capture writes through module routes', async () => {
+    const { request, db } = setupTestApp();
+    db.prepare("UPDATE app_settings SET value = 'false' WHERE key = 'modules.finance.enabled'").run();
+    const category = db
+      .prepare("INSERT INTO finance_categories (name, kind) VALUES (?, ?) RETURNING id")
+      .get('Capture', 'expense');
+
+    const response = await request.post('/api/finance/transactions', {
+      body: {
+        category_id: category.id,
+        amount: 12,
+        date: '2026-05-18',
+        note: 'Coffee',
+      },
+    });
+
+    const setting = db.prepare("SELECT value FROM app_settings WHERE key = 'modules.finance.enabled'").get();
+    assert.equal(response.status, 201);
+    assert.equal(setting.value, 'true');
   });
 
   it('reuses recent synonym finance categories during expense ingestion', async () => {

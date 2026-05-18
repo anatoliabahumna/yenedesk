@@ -30,7 +30,7 @@ struct CaptureSheet: View {
                                 .font(.subheadline)
                                 .foregroundStyle(.secondary)
                         }
-                        .adaptiveGlassCard(cornerRadius: 28, interactive: false, tint: DeskDesign.teal.opacity(0.12))
+                        .adaptiveGlassCard(cornerRadius: DeskDesign.cornerRadius, interactive: false, tint: DeskDesign.accent.opacity(0.08))
 
                         typeChooser
 
@@ -58,7 +58,7 @@ struct CaptureSheet: View {
                                 }
                                 .accessibilityLabel("Capture text")
                         }
-                        .adaptiveGlassCard(cornerRadius: 22, interactive: false, tint: DeskDesign.violet.opacity(0.08))
+                        .adaptiveGlassCard(cornerRadius: DeskDesign.cornerRadius, interactive: false, tint: DeskDesign.secondaryAccent.opacity(0.06))
 
                         if showsDueDate {
                             VStack(alignment: .leading, spacing: 10) {
@@ -67,7 +67,7 @@ struct CaptureSheet: View {
                                     DatePicker("Due", selection: $dueDate, displayedComponents: .date)
                                 }
                             }
-                            .adaptiveGlassCard(cornerRadius: 18, interactive: false, tint: DeskDesign.amber.opacity(0.10))
+                            .adaptiveGlassCard(cornerRadius: DeskDesign.cornerRadius, interactive: false, tint: DeskDesign.warning.opacity(0.08))
                         }
 
                         if kind == .smart {
@@ -126,7 +126,7 @@ struct CaptureSheet: View {
                 }
             }
         }
-        .adaptiveGlassCard(cornerRadius: 22, interactive: false, tint: DeskDesign.teal.opacity(0.08))
+        .adaptiveGlassCard(cornerRadius: DeskDesign.cornerRadius, interactive: false, tint: DeskDesign.accent.opacity(0.06))
     }
 
     private var shouldShowTitle: Bool {

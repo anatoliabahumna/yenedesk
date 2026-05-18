@@ -22,8 +22,9 @@ final class TodayViewModel: ObservableObject {
     @Published var sync = SyncSnapshot()
     @Published var askAnswer: String?
     @Published var lastCaptureMessage: String?
+    private var replayedEnabledModules: [ModuleKind] = []
 
-    var showingCachedData: Bool { sync.hasCachedData }
+    var showingCachedData: Bool { sync.hasCachedData && !isLoading }
 
     private let api: any APIClientProtocol
     private let captureService: CaptureService
@@ -33,6 +34,8 @@ final class TodayViewModel: ObservableObject {
         self.api = api
         self.captureService = CaptureService(api: api)
     }
+
+    var apiClient: any APIClientProtocol { api }
 
     func refresh() async {
         let generation = refreshGate.begin()
@@ -46,7 +49,7 @@ final class TodayViewModel: ObservableObject {
             apply(cached, generation: generation, animated: false)
         }
 
-        await captureService.flushOfflineDrafts()
+        appendReplayedEnabledModules(await captureService.flushOfflineDrafts())
 
         do {
             let result: APIResult<DashboardSummaryResponse> = try await api.getWithMetadata(APIEndpoints.dashboardSummary)
@@ -78,17 +81,42 @@ final class TodayViewModel: ObservableObject {
 
     func confirmIngestion(_ ingestion: Ingestion) async {
         do {
-            let _: Ingestion = try await api.post(APIEndpoints.inboxConfirm(ingestion.id))
-            DataChangeBus.shared.publish(.workspace)
+            let confirmed: Ingestion = try await api.post(APIEndpoints.inboxConfirm(ingestion.id))
+            DataChangeBus.shared.publish(confirmed.scopedDataChange)
         } catch {
             errorMessage = error.localizedDescription
         }
     }
 
-    func saveCapture(type: CaptureKind, title: String, body: String, dueDate: String?) async throws {
+    func saveCapture(type: CaptureKind, title: String, body: String, dueDate: String?) async throws -> CaptureOutcome {
         let outcome = try await captureService.save(type: type, title: title, body: body, dueDate: dueDate)
         lastCaptureMessage = outcome.message
         DataChangeBus.shared.publish(outcome.change)
+        return outcome
+    }
+
+    func showModuleEnabledToast(_ module: ModuleKind) {
+        let message = "\(module.title) added · manage in Settings"
+        lastCaptureMessage = message
+        Task {
+            try? await Task.sleep(nanoseconds: 3_000_000_000)
+            await MainActor.run {
+                if self.lastCaptureMessage == message {
+                    withAnimation { self.lastCaptureMessage = nil }
+                }
+            }
+        }
+    }
+
+    func consumeReplayedEnabledModules() -> [ModuleKind] {
+        defer { replayedEnabledModules.removeAll() }
+        return replayedEnabledModules
+    }
+
+    private func appendReplayedEnabledModules(_ modules: [ModuleKind]) {
+        for module in modules where !replayedEnabledModules.contains(module) {
+            replayedEnabledModules.append(module)
+        }
     }
 
     func askDesk(_ question: String) async throws {
@@ -194,6 +222,7 @@ final class TasksViewModel: ObservableObject {
 @MainActor
 struct CaptureService {
     let api: any APIClientProtocol
+    private static var offlineReplayTask: Task<[ModuleKind], Never>?
 
     func save(type: CaptureKind, title: String, body: String, dueDate: String?) async throws -> CaptureOutcome {
         let trimmedBody = body.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -201,29 +230,50 @@ struct CaptureService {
         let resolvedType = type == .smart ? CaptureInterpreter.inferKind(from: trimmedBody) : type
 
         do {
-            let outcome = try await saveOnline(type: resolvedType, title: title, body: trimmedBody, dueDate: dueDate)
-            await flushOfflineDrafts()
+            var outcome = try await saveOnline(type: resolvedType, title: title, body: trimmedBody, dueDate: dueDate)
+            outcome.replayedEnabledModules = await flushOfflineDrafts()
             return outcome
         } catch let error as APIError where error.isTransportLike {
             OfflineCaptureStore.append(.init(kind: resolvedType, title: title, body: trimmedBody, dueDate: dueDate))
-            return CaptureOutcome(kind: resolvedType, message: "Saved offline draft", change: resolvedType.dataChange)
+            return CaptureOutcome(kind: resolvedType, message: "Saved offline draft", change: resolvedType.dataChange, enabledModule: nil)
         }
     }
 
-    func flushOfflineDrafts() async {
+    func flushOfflineDrafts() async -> [ModuleKind] {
+        if let offlineReplayTask = Self.offlineReplayTask {
+            _ = await offlineReplayTask.value
+            return []
+        }
+        let task = Task { @MainActor in
+            await replayOfflineDrafts()
+        }
+        Self.offlineReplayTask = task
+        let enabledModules = await task.value
+        Self.offlineReplayTask = nil
+        return enabledModules
+    }
+
+    private func replayOfflineDrafts() async -> [ModuleKind] {
         let drafts = OfflineCaptureStore.load()
-        guard !drafts.isEmpty else { return }
-        var remaining: [OfflineCaptureDraft] = []
+        guard !drafts.isEmpty else { return [] }
+        var replayedIDs = Set<UUID>()
+        var enabledModules: [ModuleKind] = []
         for draft in drafts {
             do {
-                _ = try await saveOnline(type: draft.kind, title: draft.title, body: draft.body, dueDate: draft.dueDate)
+                let outcome = try await saveOnline(type: draft.kind, title: draft.title, body: draft.body, dueDate: draft.dueDate)
+                if let module = outcome.enabledModule, !enabledModules.contains(module) {
+                    enabledModules.append(module)
+                }
+                replayedIDs.insert(draft.id)
             } catch let error as APIError where error.isTransportLike {
-                remaining.append(draft)
+                continue
             } catch {
-                remaining.append(draft)
+                continue
             }
         }
+        let remaining = OfflineCaptureStore.load().filter { !replayedIDs.contains($0.id) }
         OfflineCaptureStore.replace(remaining)
+        return enabledModules
     }
 
     private func saveOnline(type resolvedType: CaptureKind, title: String, body trimmedBody: String, dueDate: String?) async throws -> CaptureOutcome {
@@ -237,30 +287,30 @@ struct CaptureService {
             guard errors.isEmpty else { throw errors[0] }
             let payload = NotePayload(title: noteTitle, content: RichTextCodec.html(fromPlainText: trimmedBody), kind: resolvedType == .journal ? .journal : .note, isPinned: nil)
             let _: Note = try await api.post(APIEndpoints.notes, body: payload)
-            return CaptureOutcome(kind: resolvedType, message: "Saved note", change: .notes)
+            return CaptureOutcome(kind: resolvedType, message: "Saved note", change: .notes, enabledModule: nil)
         case .reminder, .focus, .task:
             let errors = Validators.validateTask(content: trimmedBody)
             guard errors.isEmpty else { throw errors[0] }
             let taskType: TaskKind = resolvedType == .reminder ? .reminder : resolvedType == .focus ? .focus : .general
             let inferredDue = dueDate?.nilIfBlank ?? CaptureInterpreter.inferDueDate(from: trimmedBody)
             let _: TaskItem = try await api.post(APIEndpoints.tasks, body: TaskPayload(content: trimmedBody, type: taskType, dueDate: inferredDue))
-            return CaptureOutcome(kind: resolvedType, message: inferredDue == nil ? "Added task" : "Added task with due date", change: .tasks)
+            return CaptureOutcome(kind: resolvedType, message: inferredDue == nil ? "Added task" : "Added task with due date", change: .tasks, enabledModule: nil)
         case .expense, .income:
             let amount = try CaptureInterpreter.amount(from: trimmedBody)
             let kind: FinanceKind = resolvedType == .income ? .income : .expense
             let category = try await category(named: CaptureInterpreter.categoryName(from: trimmedBody, kind: kind), kind: kind)
             let note = title.nilIfBlank ?? trimmedBody
             let _: FinanceTransaction = try await api.post(APIEndpoints.financeTransactions, body: TransactionPayload(categoryId: category.id, amount: amount, date: DateUtilities.localDateString(), note: note))
-            return CaptureOutcome(kind: resolvedType, message: kind == .income ? "Logged income" : "Logged expense", change: .finance)
+            return CaptureOutcome(kind: resolvedType, message: kind == .income ? "Logged income" : "Logged expense", change: .finance, enabledModule: .finance)
         case .workout:
             let minutes = CaptureInterpreter.minutes(from: trimmedBody) ?? 0
             let workoutType = CaptureInterpreter.workoutType(from: trimmedBody)
             let _: Workout = try await api.post(APIEndpoints.fitnessWorkouts, body: WorkoutPayload(date: DateUtilities.localDateString(), type: workoutType, durationMinutes: minutes, caloriesBurned: 0, steps: CaptureInterpreter.steps(from: trimmedBody) ?? 0, note: trimmedBody))
-            return CaptureOutcome(kind: resolvedType, message: "Logged movement", change: .fitness)
+            return CaptureOutcome(kind: resolvedType, message: "Logged movement", change: .fitness, enabledModule: .fitness)
         case .meal:
             let mealType = CaptureInterpreter.mealType(from: trimmedBody)
             let _: MealPlan = try await api.post(APIEndpoints.mealPlans, body: MealPlanPayload(date: DateUtilities.localDateString(), type: mealType, recipeId: nil, note: trimmedBody))
-            return CaptureOutcome(kind: resolvedType, message: "Planned meal", change: .meals)
+            return CaptureOutcome(kind: resolvedType, message: "Planned meal", change: .meals, enabledModule: .meal)
         }
     }
 
@@ -321,6 +371,8 @@ struct CaptureOutcome: Equatable, Sendable {
     var kind: CaptureKind
     var message: String
     var change: DataChange
+    var enabledModule: ModuleKind? = nil
+    var replayedEnabledModules: [ModuleKind] = []
 }
 
 enum CaptureKind: String, CaseIterable, Identifiable, Codable, Sendable {

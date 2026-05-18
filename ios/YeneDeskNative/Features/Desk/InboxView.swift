@@ -12,9 +12,11 @@ struct DeskView: View {
     }
 
     @EnvironmentObject private var dataChangeBus: DataChangeBus
+    @EnvironmentObject private var modules: ModulesState
     @StateObject private var tasks: TasksViewModel
     @StateObject private var inbox: InboxViewModel
     @StateObject private var notes: NotesViewModel
+    private let api: APIClient
 
     @State private var mode: Mode = .open
     @State private var editingTask: TaskItem?
@@ -28,6 +30,7 @@ struct DeskView: View {
     @State private var pendingRefreshChange: DataChange?
 
     init(api: APIClient) {
+        self.api = api
         _tasks = StateObject(wrappedValue: TasksViewModel(api: api))
         _inbox = StateObject(wrappedValue: InboxViewModel(api: api))
         _notes = StateObject(wrappedValue: NotesViewModel(api: api))
@@ -163,7 +166,7 @@ struct DeskView: View {
             } else {
                 ForEach(inbox.pending.prefix(3)) { ingestion in
                     IngestionRow(ingestion: ingestion, isPending: true) {
-                        Task { await perform { try await inbox.confirm(ingestion) } }
+                        Task { await confirm(ingestion) }
                     } onCancel: {
                         Task { await perform { try await inbox.cancel(ingestion) } }
                     } onEdit: {
@@ -182,7 +185,7 @@ struct DeskView: View {
                 } else {
                     ForEach(inbox.pending) { ingestion in
                         IngestionRow(ingestion: ingestion, isPending: true) {
-                            Task { await perform { try await inbox.confirm(ingestion) } }
+                            Task { await confirm(ingestion) }
                         } onCancel: {
                             Task { await perform { try await inbox.cancel(ingestion) } }
                         } onEdit: {
@@ -293,6 +296,18 @@ struct DeskView: View {
     private func perform(_ action: () async throws -> Void) async {
         do { try await action(); errorMessage = nil }
         catch { errorMessage = error.localizedDescription }
+    }
+
+    private func confirm(_ ingestion: Ingestion) async {
+        do {
+            let confirmed = try await inbox.confirmAndReturn(ingestion)
+            for module in confirmed.enabledModules {
+                await modules.enableAfterCaptureIfNeeded(module, api: api)
+            }
+            errorMessage = nil
+        } catch {
+            errorMessage = error.localizedDescription
+        }
     }
 }
 

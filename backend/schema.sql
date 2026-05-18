@@ -34,6 +34,12 @@ CREATE TABLE IF NOT EXISTS app_settings (
   updated_at TEXT DEFAULT (datetime('now'))
 );
 
+INSERT OR IGNORE INTO app_settings (key, value, updated_at)
+VALUES
+  ('modules.finance.enabled', 'false', datetime('now')),
+  ('modules.fitness.enabled', 'false', datetime('now')),
+  ('modules.meal.enabled', 'false', datetime('now'));
+
 -- Per-call AI observability
 CREATE TABLE IF NOT EXISTS ai_calls (
   id INTEGER PRIMARY KEY AUTOINCREMENT,

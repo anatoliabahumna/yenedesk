@@ -180,6 +180,49 @@ function dropLegacyTelegramQueryContext(db) {
   db.exec(`DROP TABLE IF EXISTS ${table}`);
 }
 
+function countRows(db, table, where = '') {
+  if (!tableExists(db, table)) return 0;
+  const row = db.prepare(`SELECT COUNT(*) AS count FROM ${table} ${where}`).get();
+  return Number(row?.count) || 0;
+}
+
+function seedModuleEnabledSettings(db) {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS app_settings (
+      key TEXT PRIMARY KEY,
+      value TEXT NOT NULL,
+      updated_at TEXT DEFAULT (datetime('now'))
+    )
+  `);
+
+  const insertDefault = db.prepare(`
+    INSERT OR IGNORE INTO app_settings (key, value, updated_at)
+    VALUES (?, 'false', datetime('now'))
+  `);
+  const enable = db.prepare(`
+    INSERT INTO app_settings (key, value, updated_at)
+    VALUES (?, 'true', datetime('now'))
+    ON CONFLICT(key) DO UPDATE SET
+      value = 'true',
+      updated_at = datetime('now')
+  `);
+  const seed = (key, hasRows) => {
+    if (hasRows) enable.run(key);
+    else insertDefault.run(key);
+  };
+
+  seed('modules.finance.enabled', (
+    countRows(db, 'finance_transactions', 'WHERE deleted_at IS NULL') > 0 ||
+    countRows(db, 'finance_budgets') > 0 ||
+    countRows(db, 'finance_recurring', 'WHERE active = 1') > 0
+  ));
+  seed('modules.fitness.enabled', countRows(db, 'fitness_workouts') > 0);
+  seed('modules.meal.enabled', (
+    countRows(db, 'meal_plans', 'WHERE deleted_at IS NULL') > 0 ||
+    countRows(db, 'meal_recipes', 'WHERE deleted_at IS NULL') > 0
+  ));
+}
+
 const MIGRATIONS = [
   {
     id: 1,
@@ -468,6 +511,13 @@ const MIGRATIONS = [
     name: 'drop_telegram_query_context',
     up(db) {
       dropLegacyTelegramQueryContext(db);
+    },
+  },
+  {
+    id: 16,
+    name: 'module_enabled_settings',
+    up(db) {
+      seedModuleEnabledSettings(db);
     },
   },
 ];

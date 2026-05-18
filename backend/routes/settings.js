@@ -7,6 +7,20 @@ const { saveSettings } = require('../lib/settings-store');
 const router = express.Router();
 
 const currencyCodes = ['USD', 'EUR', 'GBP', 'ETB', 'PLN', 'CAD', 'AUD', 'JPY', 'CHF'];
+const booleanSetting = z.preprocess((value) => {
+  if (typeof value === 'boolean') return value;
+  if (typeof value === 'number') {
+    if (value === 1) return true;
+    if (value === 0) return false;
+    return value;
+  }
+  if (typeof value === 'string') {
+    const normalized = value.trim().toLowerCase();
+    if (['true', '1', 'yes', 'on'].includes(normalized)) return true;
+    if (['false', '0', 'no', 'off'].includes(normalized)) return false;
+  }
+  return value;
+}, z.boolean());
 const settingsSchema = z.object({
   body: z.object({
     values: z.record(z.string(), z.union([z.string(), z.number(), z.boolean(), z.null()])),
@@ -16,6 +30,9 @@ const settingsSchema = z.object({
 const settingValidators = {
   'user.timezone': z.string().trim().min(1),
   'user.locale': z.string().trim().min(2).max(20),
+  'modules.finance.enabled': booleanSetting,
+  'modules.fitness.enabled': booleanSetting,
+  'modules.meal.enabled': booleanSetting,
   'finance.currency': z.enum(currencyCodes),
   'finance.default_quick_add_category_id': z.union([z.number().int().positive(), z.null()]),
   'journal.prompt': z.string().trim().max(200),
@@ -32,6 +49,9 @@ function defaultSettings() {
   return {
     'user.timezone': process.env.TZ || 'UTC',
     'user.locale': 'en',
+    'modules.finance.enabled': false,
+    'modules.fitness.enabled': false,
+    'modules.meal.enabled': false,
     'finance.currency': 'USD',
     'finance.default_quick_add_category_id': null,
     'journal.prompt': 'What happened today? What did you learn?',
@@ -67,7 +87,12 @@ router.put('/', validate(settingsSchema), (req, res) => {
   }
 
   saveSettings(next);
-  res.json({ values: { ...defaultSettings(), ...next } });
+  const saved = db.prepare('SELECT key, value FROM app_settings').all();
+  const values = defaultSettings();
+  for (const row of saved) {
+    values[row.key] = row.value;
+  }
+  res.json({ values });
 });
 
 module.exports = router;

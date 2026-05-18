@@ -8,6 +8,7 @@ const {
 } = require('../validators/meals');
 const { z } = require('zod');
 const { dateRangeQuerySchema } = require('../validators/common');
+const { enableModuleSetting } = require('../lib/module-settings');
 
 const listPlansSchema = z.object({ query: dateRangeQuerySchema });
 
@@ -106,7 +107,11 @@ router.get('/plans', validate(listPlansSchema), (req, res) => {
 router.post('/plans', validate(createPlanSchema), (req, res) => {
   const { date, type, recipe_id, note } = req.body;
   const stmt = db.prepare('INSERT INTO meal_plans (date, type, recipe_id, note) VALUES (?, ?, ?, ?)');
-  const result = stmt.run(date, type || 'dinner', recipe_id || null, note || '');
+  const result = db.transaction(() => {
+    const inserted = stmt.run(date, type || 'dinner', recipe_id || null, note || '');
+    enableModuleSetting(db, 'meal');
+    return inserted;
+  })();
   const plan = db.prepare('SELECT * FROM meal_plans WHERE id = ?').get(result.lastInsertRowid);
   res.status(201).json(plan);
 });

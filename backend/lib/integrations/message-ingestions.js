@@ -302,6 +302,30 @@ function replaceNoteTags(noteId, tags) {
   }
 }
 
+const MODULE_SETTING_KEYS = Object.freeze({
+  finance: 'modules.finance.enabled',
+  fitness: 'modules.fitness.enabled',
+  meal: 'modules.meal.enabled',
+});
+
+function enableModuleSetting(module) {
+  const key = MODULE_SETTING_KEYS[module];
+  if (!key) return null;
+
+  const current = db.prepare('SELECT value FROM app_settings WHERE key = ?').get(key);
+  if (String(current?.value || '').trim().toLowerCase() === 'true') return null;
+
+  db.prepare(`
+    INSERT INTO app_settings (key, value, updated_at)
+    VALUES (?, 'true', datetime('now'))
+    ON CONFLICT(key) DO UPDATE SET
+      value = 'true',
+      updated_at = datetime('now')
+  `).run(key);
+
+  return module;
+}
+
 // ---------------------------------------------------------------------------
 // Apply ingestion — transactionally insert records into the workspace
 // ---------------------------------------------------------------------------
@@ -327,6 +351,14 @@ const applyIngestionTransaction = db.transaction((id) => {
     transactions: [],
     meals: [],
   };
+  const newlyEnabledModules = [];
+
+  function noteEnabledModule(module) {
+    const enabled = enableModuleSetting(module);
+    if (enabled && !newlyEnabledModules.includes(enabled)) {
+      newlyEnabledModules.push(enabled);
+    }
+  }
 
   const draftActions = validateDraftActions(ingestion.draft_actions);
 
@@ -391,6 +423,7 @@ const applyIngestionTransaction = db.transaction((id) => {
       created.workouts.push(
         db.prepare('SELECT * FROM fitness_workouts WHERE id = ?').get(workoutResult.lastInsertRowid),
       );
+      noteEnabledModule('fitness');
       continue;
     }
 
@@ -417,6 +450,7 @@ const applyIngestionTransaction = db.transaction((id) => {
       created.transactions.push(
         db.prepare('SELECT * FROM finance_transactions WHERE id = ?').get(txnResult.lastInsertRowid),
       );
+      noteEnabledModule('finance');
       continue;
     }
 
@@ -430,6 +464,7 @@ const applyIngestionTransaction = db.transaction((id) => {
           amount = excluded.amount,
           updated_at = datetime('now')
       `).run(categoryId, month, action.amount);
+      noteEnabledModule('finance');
       continue;
     }
 
@@ -486,6 +521,7 @@ const applyIngestionTransaction = db.transaction((id) => {
         .prepare(`UPDATE finance_transactions SET ${fields.join(', ')} WHERE id = ? AND deleted_at IS NULL`)
         .run(...values, action.target_id);
       requireChangedRow(result, 'Transaction');
+      noteEnabledModule('finance');
       continue;
     }
 
@@ -494,6 +530,7 @@ const applyIngestionTransaction = db.transaction((id) => {
         .prepare("UPDATE finance_transactions SET deleted_at = datetime('now'), updated_at = datetime('now') WHERE id = ? AND deleted_at IS NULL")
         .run(action.target_id);
       requireChangedRow(result, 'Transaction');
+      noteEnabledModule('finance');
       continue;
     }
 
@@ -508,6 +545,7 @@ const applyIngestionTransaction = db.transaction((id) => {
         .prepare(`UPDATE fitness_workouts SET ${fields.join(', ')} WHERE id = ?`)
         .run(...values, action.target_id);
       requireChangedRow(result, 'Workout');
+      noteEnabledModule('fitness');
       continue;
     }
 
@@ -516,6 +554,7 @@ const applyIngestionTransaction = db.transaction((id) => {
         .prepare("UPDATE meal_plans SET deleted_at = datetime('now') WHERE id = ? AND deleted_at IS NULL")
         .run(action.target_id);
       requireChangedRow(result, 'Meal');
+      noteEnabledModule('meal');
       continue;
     }
 
@@ -529,6 +568,7 @@ const applyIngestionTransaction = db.transaction((id) => {
       created.meals.push(
         db.prepare('SELECT * FROM meal_plans WHERE id = ?').get(mealResult.lastInsertRowid),
       );
+      noteEnabledModule('meal');
       continue;
     }
 
@@ -567,6 +607,8 @@ const applyIngestionTransaction = db.transaction((id) => {
   return {
     ingestion: getIngestionById(id),
     created,
+    enabledModule: newlyEnabledModules[0] || null,
+    enabledModules: newlyEnabledModules,
   };
 });
 

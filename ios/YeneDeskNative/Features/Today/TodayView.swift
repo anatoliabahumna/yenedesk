@@ -2,16 +2,20 @@ import SwiftUI
 
 struct TodayView: View {
     @EnvironmentObject private var dataChangeBus: DataChangeBus
+    @EnvironmentObject private var modules: ModulesState
     @StateObject private var viewModel: TodayViewModel
+    @StateObject private var inboxViewModel: InboxViewModel
     @State private var showCapture = false
     @State private var showAskDesk = false
     @State private var showDailyClose = false
+    @State private var editingIngestion: Ingestion?
     @State private var refreshRequest = 0
     let onOpenSettings: () -> Void
     let onOpenModule: (String) -> Void
 
     init(api: APIClient, onOpenSettings: @escaping () -> Void = {}, onOpenModule: @escaping (String) -> Void = { _ in }) {
         _viewModel = StateObject(wrappedValue: TodayViewModel(api: api))
+        _inboxViewModel = StateObject(wrappedValue: InboxViewModel(api: api))
         self.onOpenSettings = onOpenSettings
         self.onOpenModule = onOpenModule
     }
@@ -23,14 +27,15 @@ struct TodayView: View {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 22) {
                         if let message = viewModel.errorMessage { ErrorBanner(message: message) }
+                        if let message = viewModel.lastCaptureMessage {
+                            StatusPill(title: message, systemImage: "checkmark.circle.fill", tint: DeskDesign.success)
+                        }
                         if viewModel.showingCachedData { StaleSnapshotBanner(metadata: viewModel.snapshot.meta, sync: viewModel.sync) }
                         hero
                         attentionSection
                         focusStack
                         nextActionsSection
-                        signalsSection
                         contextStrip
-                        notesSection
                         recentChangesSection
                         laterSection
                     }
@@ -47,20 +52,24 @@ struct TodayView: View {
                     Button(action: onOpenSettings) { Label("Settings", systemImage: "gearshape") }
                 }
             }
-            .overlay { if viewModel.isLoading && viewModel.snapshot.recentNotes.isEmpty { LoadingOverlay(label: "Loading workspace") } }
-            .refreshable { await viewModel.refresh() }
-            .task(id: refreshRequest) { await viewModel.refresh() }
+            .overlay { if viewModel.isLoading && isCold { LoadingOverlay(label: "Loading workspace") } }
+            .refreshable { await refresh() }
+            .task(id: refreshRequest) { await refresh() }
             .onChange(of: dataChangeBus.revision) { _, _ in
-                guard dataChangeBus.lastChange?.affectsDashboard ?? true else { return }
+                guard dataChangeBus.lastChange?.affectsDashboard(modules: modules.snapshot) ?? true else { return }
                 refreshRequest += 1
             }
             .sheet(isPresented: $showCapture) {
                 CaptureSheet { kind, title, body, dueDate in
-                    try await viewModel.saveCapture(type: kind, title: title, body: body, dueDate: dueDate)
+                    let outcome = try await viewModel.saveCapture(type: kind, title: title, body: body, dueDate: dueDate)
+                    await reconcileModules(after: outcome)
                 }
             }
             .sheet(isPresented: $showAskDesk) { AskDeskSheet(viewModel: viewModel) }
             .sheet(isPresented: $showDailyClose) { DailyCloseSheet(snapshot: viewModel.snapshot) }
+            .sheet(item: $editingIngestion) { ingestion in
+                DraftActionsEditor(ingestion: ingestion, viewModel: inboxViewModel)
+            }
         }
     }
 
@@ -68,7 +77,7 @@ struct TodayView: View {
         VStack(alignment: .leading, spacing: 16) {
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 8) {
-                    StatusPill(title: "Desk Brief", systemImage: "command", tint: DeskDesign.teal)
+                    StatusPill(title: "Today", systemImage: "command", tint: DeskDesign.accent)
                     Text(greeting)
                         .font(.largeTitle.weight(.bold))
                         .minimumScaleFactor(0.7)
@@ -97,7 +106,7 @@ struct TodayView: View {
             }
             .controlSize(.regular)
         }
-        .adaptiveGlassCard(cornerRadius: 28, interactive: false, tint: DeskDesign.teal.opacity(0.12))
+        .adaptiveGlassCard(cornerRadius: DeskDesign.cornerRadius, interactive: false, tint: DeskDesign.accent.opacity(0.08))
     }
 
     private var weatherBadge: some View {
@@ -115,23 +124,27 @@ struct TodayView: View {
             }
         }
         .padding(12)
-        .adaptiveGlass(cornerRadius: 18, interactive: false, tint: DeskDesign.amber.opacity(0.12))
+            .adaptiveGlass(cornerRadius: DeskDesign.cornerRadius, interactive: false, tint: DeskDesign.warning.opacity(0.06))
         .accessibilityElement(children: .combine)
     }
 
     private var greeting: String {
-        if viewModel.snapshot.priority.now.isEmpty && viewModel.snapshot.inbox.pending.isEmpty {
-            return "Your desk is calm."
+        let attentionCount = viewModel.snapshot.attention.count + viewModel.snapshot.inbox.pending.count
+        if attentionCount > 0 {
+            return "\(attentionCount) things need attention."
         }
-        let count = viewModel.snapshot.priority.now.count + viewModel.snapshot.inbox.pending.count
-        return "\(count) things need attention."
+        let focusCount = viewModel.snapshot.priority.now.count
+        if focusCount > 0 {
+            return focusCount == 1 ? "1 focus task queued." : "\(focusCount) focus tasks queued."
+        }
+        return "Your desk is calm."
     }
 
     private var focusStack: some View {
         VStack(alignment: .leading, spacing: 12) {
             SectionHeader(title: "Focus Stack", subtitle: "The few actions worth attention now")
             if viewModel.snapshot.priority.now.isEmpty {
-                EmptyPanel(title: "No focus tasks", subtitle: "Capture a task or promote one from Desk when it matters.", systemImage: "target")
+                EmptyPanel(title: "No focus tasks", subtitle: "Capture a task or mark one as focus when it matters.", systemImage: "target")
             } else {
                 ForEach(viewModel.snapshot.priority.now.prefix(3)) { task in
                     TaskFocusRow(task: task) {
@@ -141,54 +154,10 @@ struct TodayView: View {
                     }
                 }
                 if viewModel.snapshot.priority.now.count > 3 {
-                    Text("\(viewModel.snapshot.priority.now.count - 3) more focus items in Desk")
+                    Text("\(viewModel.snapshot.priority.now.count - 3) more focus items")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
-            }
-        }
-    }
-
-    private var signalsSection: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            SectionHeader(title: "Signals", subtitle: "Gentle nudges from your operations")
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 158), spacing: 12)], spacing: 12) {
-                Button { onOpenModule("inbox") } label: {
-                    SignalCard(
-                        title: "Inbox",
-                        message: viewModel.snapshot.signals.inboxPending == 0 ? "Nothing waiting." : "\(viewModel.snapshot.signals.inboxPending) captures need triage.",
-                        systemImage: "tray.full",
-                        tint: DeskDesign.teal
-                    )
-                }
-                .buttonStyle(.plain)
-                Button { onOpenModule("finance") } label: {
-                    SignalCard(
-                        title: "Spend",
-                        message: "\(DisplayFormatters.currency(viewModel.snapshot.signals.spendThisWeek)) this week across \(viewModel.snapshot.signals.expenseCount) expenses.",
-                        systemImage: "creditcard",
-                        tint: DeskDesign.amber
-                    )
-                }
-                .buttonStyle(.plain)
-                Button { onOpenModule("fitness") } label: {
-                    SignalCard(
-                        title: "Movement",
-                        message: "\(viewModel.snapshot.signals.workoutMinutes) minutes logged this week.",
-                        systemImage: "figure.run",
-                        tint: DeskDesign.mint
-                    )
-                }
-                .buttonStyle(.plain)
-                Button { onOpenModule("meals") } label: {
-                    SignalCard(
-                        title: "Meals",
-                        message: "\(viewModel.snapshot.signals.plannedMeals) meals planned in the next week.",
-                        systemImage: "fork.knife",
-                        tint: DeskDesign.violet
-                    )
-                }
-                .buttonStyle(.plain)
             }
         }
     }
@@ -198,33 +167,13 @@ struct TodayView: View {
             SectionHeader(title: "Quick Actions", subtitle: "Fast paths into the daily loop")
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 140), spacing: 10)], spacing: 10) {
                 QuickActionButton(title: "Capture", systemImage: "plus") { showCapture = true }
-                QuickActionButton(title: "Ask Desk", systemImage: "sparkles", tint: DeskDesign.violet) { showAskDesk = true }
-                QuickActionButton(title: "Close Day", systemImage: "checkmark.seal", tint: DeskDesign.amber) { showDailyClose = true }
+                QuickActionButton(title: "Ask", systemImage: "sparkles", tint: DeskDesign.secondaryAccent) { showAskDesk = true }
+                QuickActionButton(title: "Close Day", systemImage: "checkmark.seal", tint: DeskDesign.warning) { showDailyClose = true }
             }
-        }
-    }
-
-    private var notesSection: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            SectionHeader(title: "Recent Notes", subtitle: "Ideas and journal entries worth keeping visible")
-            if viewModel.snapshot.recentNotes.isEmpty {
-                EmptyPanel(title: "No notes yet", subtitle: "Capture a thought and it will appear here.", systemImage: "note.text")
-            } else {
-                ForEach(viewModel.snapshot.recentNotes.prefix(3)) { note in
-                    VStack(alignment: .leading, spacing: 8) {
-                        HStack {
-                            Text(note.title).font(.headline)
-                            if note.isPinned { Image(systemName: "pin.fill").foregroundStyle(.tint) }
-                            Spacer()
-                        }
-                        Text(RichTextCodec.plainText(fromHTML: note.content))
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(3)
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .adaptiveGlassCard(cornerRadius: 18, interactive: false, tint: DeskDesign.violet.opacity(0.08))
-                }
+            if capturedToday {
+                Label("Captured something today", systemImage: "checkmark.circle.fill")
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(DeskDesign.success)
             }
         }
     }
@@ -232,19 +181,39 @@ struct TodayView: View {
     private var attentionSection: some View {
         VStack(alignment: .leading, spacing: 12) {
             SectionHeader(title: "What needs attention?", subtitle: "Overdue, stale, or waiting items surfaced from the whole desk")
-            if viewModel.snapshot.attention.isEmpty {
-                EmptyPanel(title: "Nothing urgent", subtitle: "The command center will surface overdue tasks, stale loops, inbox captures, money, movement, and meal gaps here.", systemImage: "checkmark.seal")
+            if viewModel.snapshot.attention.isEmpty && viewModel.snapshot.inbox.pending.isEmpty {
+                EmptyPanel(title: "Nothing urgent", subtitle: "Overdue tasks, stale loops, and inbox captures will appear here.", systemImage: "checkmark.seal")
             } else {
+                pendingCapturesPreview
                 ForEach(viewModel.snapshot.attention.prefix(4)) { item in
-                    Button { onOpenModule(item.module ?? "desk") } label: {
+                    Button { onOpenModule(item.module ?? "today") } label: {
                         DashboardCueRow(
                             title: item.title,
-                            detail: item.detail ?? "Open \(item.module ?? "desk")",
+                            detail: item.detail ?? "Open \(item.module ?? "today")",
                             systemImage: icon(for: item.kind ?? item.module),
                             tint: tint(for: item.severity ?? item.module)
                         )
                     }
                     .buttonStyle(.plain)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var pendingCapturesPreview: some View {
+        if !viewModel.snapshot.inbox.pending.isEmpty {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("Pending Captures")
+                    .font(.subheadline.weight(.semibold))
+                ForEach(viewModel.snapshot.inbox.pending.prefix(3)) { ingestion in
+                    IngestionRow(ingestion: ingestion, isPending: true) {
+                        confirm(ingestion)
+                    } onCancel: {
+                        cancel(ingestion)
+                    } onEdit: {
+                        editingIngestion = ingestion
+                    }
                 }
             }
         }
@@ -257,7 +226,7 @@ struct TodayView: View {
                 EmptyPanel(title: "No recommended action", subtitle: "Add a focus task or inbox capture and YeneDesk will suggest a next move.", systemImage: "sparkles")
             } else {
                 ForEach(viewModel.snapshot.nextActions.prefix(4)) { item in
-                    Button { onOpenModule(item.module ?? "desk") } label: {
+                    Button { onOpenModule(item.module ?? "today") } label: {
                         DashboardCueRow(
                             title: item.title,
                             detail: item.detail ?? "Tap into \(item.module ?? "the module")",
@@ -274,11 +243,11 @@ struct TodayView: View {
     private var recentChangesSection: some View {
         VStack(alignment: .leading, spacing: 12) {
             SectionHeader(title: "Recently Changed", subtitle: "A lightweight memory of what moved")
-            if viewModel.snapshot.recentChanges.isEmpty {
-                EmptyPanel(title: "No recent changes", subtitle: "Saved notes, tasks, logs, meals, and inbox decisions will appear here.", systemImage: "clock.arrow.circlepath")
+            if visibleRecentChanges.isEmpty {
+                EmptyPanel(title: "No recent changes", subtitle: "Tasks, reminders, and inbox decisions will appear here.", systemImage: "clock.arrow.circlepath")
             } else {
-                ForEach(viewModel.snapshot.recentChanges.prefix(5)) { item in
-                    Button { onOpenModule(item.module ?? "desk") } label: {
+                ForEach(visibleRecentChanges.prefix(5)) { item in
+                    Button { onOpenModule(item.module ?? "today") } label: {
                         DashboardCueRow(
                             title: item.title,
                             detail: [item.detail?.nilIfBlank, item.changedAt.map { DateUtilities.formatDateTime($0) }].compactMap { $0 }.joined(separator: " · "),
@@ -331,6 +300,87 @@ struct TodayView: View {
             }
         }
     }
+
+    private var isCold: Bool {
+        viewModel.snapshot.priority.now.isEmpty &&
+            viewModel.snapshot.priority.later.isEmpty &&
+            viewModel.snapshot.inbox.pending.isEmpty &&
+            viewModel.snapshot.recentChanges.isEmpty
+    }
+
+    private var visibleRecentChanges: [RecentChangeItem] {
+        viewModel.snapshot.recentChanges.filter { item in
+            switch item.module ?? item.kind {
+            case "note", "notes", "finance", "fitness", "meal", "meals":
+                return false
+            default:
+                return true
+            }
+        }
+    }
+
+    private var capturedToday: Bool {
+        viewModel.snapshot.recentChanges.contains { item in
+            guard let changedAt = item.changedAt else { return false }
+            return String(changedAt.prefix(10)) == DateUtilities.localDateString()
+        }
+    }
+
+    private func confirm(_ ingestion: Ingestion) {
+        Task {
+            do {
+                let confirmed = try await inboxViewModel.confirmAndReturn(ingestion)
+                for module in confirmed.enabledModules {
+                    await reconcileEnabledModule(module)
+                }
+                refreshRequest += 1
+            } catch {
+                viewModel.errorMessage = error.localizedDescription
+            }
+        }
+    }
+
+    private func cancel(_ ingestion: Ingestion) {
+        Task {
+            do {
+                try await inboxViewModel.cancel(ingestion)
+                refreshRequest += 1
+            } catch {
+                viewModel.errorMessage = error.localizedDescription
+            }
+        }
+    }
+
+    private func refresh() async {
+        await viewModel.refresh()
+        let replayedModules = viewModel.consumeReplayedEnabledModules()
+        guard !replayedModules.isEmpty else { return }
+        await modules.refresh(api: viewModel.apiClient)
+        if let module = replayedModules.first(where: { modules.isEnabled($0) }) {
+            viewModel.showModuleEnabledToast(module)
+        }
+    }
+
+    private func reconcileModules(after outcome: CaptureOutcome) async {
+        var toastModule: ModuleKind?
+        if let module = outcome.enabledModule,
+           await modules.enableAfterCaptureIfNeeded(module, api: viewModel.apiClient) {
+            toastModule = module
+        }
+        if !outcome.replayedEnabledModules.isEmpty {
+            await modules.refresh(api: viewModel.apiClient)
+            toastModule = toastModule ?? outcome.replayedEnabledModules.first(where: { modules.isEnabled($0) })
+        }
+        if let toastModule {
+            viewModel.showModuleEnabledToast(toastModule)
+        }
+    }
+
+    private func reconcileEnabledModule(_ module: ModuleKind) async {
+        if await modules.enableAfterCaptureIfNeeded(module, api: viewModel.apiClient) {
+            viewModel.showModuleEnabledToast(module)
+        }
+    }
 }
 
 struct StaleSnapshotBanner: View {
@@ -352,7 +402,7 @@ struct StaleSnapshotBanner: View {
             }
             Spacer()
         }
-        .adaptiveGlassCard(cornerRadius: 18, interactive: false, tint: DeskDesign.amber.opacity(0.12))
+        .adaptiveGlassCard(cornerRadius: DeskDesign.cornerRadius, interactive: false, tint: DeskDesign.warning.opacity(0.08))
         .accessibilityElement(children: .combine)
     }
 
@@ -393,7 +443,7 @@ struct DashboardCueRow: View {
             Spacer()
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .adaptiveGlassCard(cornerRadius: 16, interactive: false, tint: tint.opacity(0.10))
+        .adaptiveGlassCard(cornerRadius: DeskDesign.cornerRadius, interactive: false, tint: tint.opacity(0.08))
         .accessibilityElement(children: .combine)
     }
 }
@@ -426,7 +476,7 @@ struct TaskFocusRow: View {
             .accessibilityLabel("Delete task")
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .adaptiveGlassCard(cornerRadius: 16, interactive: true, tint: task.isCompleted ? DeskDesign.mint.opacity(0.10) : DeskDesign.teal.opacity(0.10))
+        .adaptiveGlassCard(cornerRadius: DeskDesign.cornerRadius, interactive: true, tint: task.isCompleted ? DeskDesign.success.opacity(0.08) : DeskDesign.accent.opacity(0.08))
         .accessibilityElement(children: .combine)
         .accessibilityLabel("Task \(task.content)")
     }
@@ -451,9 +501,9 @@ struct DailyCloseSheet: View {
                         .foregroundStyle(.secondary)
 
                     DailyCloseCard(title: "Completed", value: "\(snapshot.priority.done.count)", detail: snapshot.priority.done.isEmpty ? "No completed tasks in the latest snapshot." : snapshot.priority.done.map(\.content).joined(separator: "\n"), systemImage: "checkmark.circle")
-                    DailyCloseCard(title: "Still open", value: "\(snapshot.priority.now.count + snapshot.priority.later.count)", detail: "Pick tomorrow’s top three from Desk when you are ready.", systemImage: "target")
+                    DailyCloseCard(title: "Still open", value: "\(snapshot.priority.now.count + snapshot.priority.later.count)", detail: "Pick tomorrow's top three when you are ready.", systemImage: "target")
                     DailyCloseCard(title: "Inbox", value: "\(snapshot.inbox.pending.count)", detail: snapshot.inbox.pending.isEmpty ? "Inbox is clear." : "Process pending captures before they become stale.", systemImage: "tray.full")
-                    DailyCloseCard(title: "Rhythm", value: "\(snapshot.signals.workoutMinutes)m", detail: "Spend \(DisplayFormatters.currency(snapshot.signals.spendThisWeek)) · \(snapshot.signals.plannedMeals) meals planned", systemImage: "waveform.path.ecg")
+                    DailyCloseCard(title: "Recent movement", value: "\(snapshot.recentChanges.count)", detail: "Use these changes to decide what should carry into tomorrow.", systemImage: "clock.arrow.circlepath")
                 }
                 .padding()
             }
@@ -491,6 +541,6 @@ struct DailyCloseCard: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
-        .adaptiveGlassCard(cornerRadius: 18, interactive: false, tint: DeskDesign.teal.opacity(0.10))
+        .adaptiveGlassCard(cornerRadius: DeskDesign.cornerRadius, interactive: false, tint: DeskDesign.accent.opacity(0.08))
     }
 }

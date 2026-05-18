@@ -35,8 +35,14 @@ final class InboxViewModel: ObservableObject {
     }
 
     func confirm(_ ingestion: Ingestion) async throws {
-        let _: Ingestion = try await api.post(APIEndpoints.inboxConfirm(ingestion.id))
-        DataChangeBus.shared.publish(.workspace)
+        _ = try await confirmAndReturn(ingestion)
+    }
+
+    func confirmAndReturn(_ ingestion: Ingestion) async throws -> Ingestion {
+        let confirmed: Ingestion = try await api.post(APIEndpoints.inboxConfirm(ingestion.id))
+        DataChangeBus.shared.publish(confirmed.scopedDataChange)
+        await refresh()
+        return confirmed
     }
 
     func cancel(_ ingestion: Ingestion) async throws {

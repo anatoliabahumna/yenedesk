@@ -5,6 +5,7 @@ struct RootView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.scenePhase) private var scenePhase
     @EnvironmentObject private var workspace: WorkspaceStore
+    @EnvironmentObject private var modules: ModulesState
 
     var body: some View {
         Group {
@@ -15,6 +16,9 @@ struct RootView: View {
                 ConnectionSetupView()
             case .ready:
                 MainTabView(api: workspace.client)
+                    .task {
+                        await modules.refresh(api: workspace.client)
+                    }
             }
         }
         .task {
@@ -23,7 +27,12 @@ struct RootView: View {
         }
         .onChange(of: scenePhase) { _, newPhase in
             guard newPhase == .active else { return }
-            Task { await workspace.refreshBackendStatus() }
+            Task {
+                await workspace.refreshBackendStatus()
+                if workspace.phase == .ready {
+                    await modules.refresh(api: workspace.client)
+                }
+            }
         }
     }
 }

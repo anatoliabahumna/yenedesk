@@ -170,6 +170,50 @@ describe('core module migrations', () => {
     assert.equal(versionAfter, versionBefore);
   });
 
+  it('seeds module visibility from existing data when migrating old databases', () => {
+    const { db } = setupTestApp();
+    db.prepare("INSERT INTO finance_categories (name, kind) VALUES (?, ?)").run('Food', 'expense');
+    db.prepare(`
+      INSERT INTO finance_transactions (category_id, amount, date, note)
+      SELECT id, 9, '2026-05-18', 'Coffee' FROM finance_categories WHERE name = 'Food'
+    `).run();
+    db.prepare("INSERT INTO fitness_workouts (date, type, duration_minutes) VALUES (?, ?, ?)")
+      .run('2026-05-18', 'Running', 25);
+    db.pragma('user_version = 15');
+
+    runMigrations(db);
+
+    const rows = db.prepare("SELECT key, value FROM app_settings WHERE key LIKE 'modules.%'").all();
+    const values = Object.fromEntries(rows.map((row) => [row.key, row.value]));
+    assert.equal(values['modules.finance.enabled'], 'true');
+    assert.equal(values['modules.fitness.enabled'], 'true');
+    assert.equal(values['modules.meal.enabled'], 'false');
+  });
+
+  it('seeds module visibility from existing budgets, recurring finance, and recipes', () => {
+    const { db } = setupTestApp();
+    const category = db
+      .prepare("INSERT INTO finance_categories (name, kind) VALUES (?, ?) RETURNING id")
+      .get('Utilities', 'expense');
+    db.prepare("INSERT INTO finance_budgets (category_id, month, amount) VALUES (?, ?, ?)")
+      .run(category.id, '2026-05', 200);
+    db.prepare(`
+      INSERT INTO finance_recurring (category_id, amount, recurrence_rule, next_due_date, active)
+      VALUES (?, ?, ?, ?, 1)
+    `).run(category.id, 40, 'monthly@09:00', '2026-05-20');
+    db.prepare("INSERT INTO meal_recipes (title, ingredients, steps) VALUES (?, ?, ?)")
+      .run('Lentil soup', 'Lentils', 'Cook');
+    db.pragma('user_version = 15');
+
+    runMigrations(db);
+
+    const rows = db.prepare("SELECT key, value FROM app_settings WHERE key LIKE 'modules.%'").all();
+    const values = Object.fromEntries(rows.map((row) => [row.key, row.value]));
+    assert.equal(values['modules.finance.enabled'], 'true');
+    assert.equal(values['modules.fitness.enabled'], 'false');
+    assert.equal(values['modules.meal.enabled'], 'true');
+  });
+
   it('migrates old Telegram query context into conversations and drops the table', () => {
     const { db } = setupTestApp();
     const table = oldTelegramQueryTableName();
@@ -214,7 +258,7 @@ describe('core module migrations', () => {
     runMigrations(db);
 
     assert.equal(sqliteObject(db, 'table', table), undefined);
-    assert.equal(Number(db.pragma('user_version', { simple: true })), 15);
+    assert.equal(Number(db.pragma('user_version', { simple: true })), 16);
 
     const copiedConversation = db
       .prepare("SELECT id FROM ai_conversations WHERE surface = 'telegram' AND external_key = ?")
