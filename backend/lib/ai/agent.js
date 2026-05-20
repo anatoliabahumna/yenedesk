@@ -222,10 +222,17 @@ async function runAgent({
   const text = inputText(input);
   const attachments = Array.isArray(inputValue(input, 'attachments')) ? inputValue(input, 'attachments') : [];
   const today = inputValue(input, 'today') || options.today || getLocalDateString();
-  const messages = [
+  const messages = [];
+  if (options.scope) {
+    messages.push({
+      role: 'system',
+      content: `[Active module: ${options.scope.module}] [Current route: ${options.scope.route}]`,
+    });
+  }
+  messages.push(
     ...loadThread(conversationId).map(messageFromRow),
-    { role: 'user', content: `${parsePrompt.todaySuffix(today)}\n\n${text}` },
-  ];
+    { role: 'user', content: `${parsePrompt.todaySuffix(today)}\n\n${text}` }
+  );
   const calls = [];
   let requiredRetryUsed = false;
 

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Loader2, Pencil, RefreshCcw, XCircle, CheckCircle2 } from 'lucide-react'
+import { Loader2, Pencil, RefreshCcw, XCircle, CheckCircle2, Sparkles } from 'lucide-react'
 import { Masthead } from '@/components/app/Masthead'
 import { SectionCard } from '@/components/app/SectionCard'
 import { Badge } from '@/components/ui/badge'
@@ -14,6 +14,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { useToast } from '@/components/ui/use-toast'
 import { useInboxData } from '@/hooks/useInboxData'
 import { formatDateTime } from '@/lib/formatters'
+import { useDeskChatContext } from '@/contexts/DeskChatContext'
 
 function formatActionSummary(action) {
   if (action.kind === 'note' || action.kind === 'journal') {
@@ -165,6 +166,14 @@ export default function InboxPage() {
   const [draftActions, setDraftActions] = useState([])
   const [isSavingEdit, setIsSavingEdit] = useState(false)
   const [selectedId, setSelectedId] = useState(null)
+
+  let openWithSeed = null
+  try {
+    const context = useDeskChatContext()
+    openWithSeed = context?.openWithSeed
+  } catch (e) {
+    // Ignored in test environment
+  }
 
   const hasItems = useMemo(() => pending.length > 0 || recent.length > 0, [pending.length, recent.length])
   const selectedIndex = useMemo(() => {
@@ -325,6 +334,24 @@ export default function InboxPage() {
                   title={ingestion.raw_text || 'Pending capture'}
                   subtitle={`${ingestion.provider} · ${formatDateTime(ingestion.created_at)}`}
                   meta={`${ingestion.draft_actions?.length || 0} action${ingestion.draft_actions?.length === 1 ? '' : 's'}`}
+                  trailing={openWithSeed ? (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      className="h-8 w-8 text-primary hover:text-primary hover:bg-primary/5 rounded-full"
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        openWithSeed({
+                          ref: { module: 'inbox', id: ingestion.id, title: ingestion.raw_text || 'Pending capture', raw: ingestion },
+                          prompt: `About capture "${ingestion.raw_text || 'Pending capture'}": `
+                        })
+                      }}
+                      aria-label={`Ask about ${ingestion.raw_text || 'Pending capture'}`}
+                    >
+                      <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+                    </Button>
+                  ) : null}
                 />
               ))}
             </div>
@@ -356,6 +383,18 @@ export default function InboxPage() {
                   </div>
 
                   <div className="flex flex-wrap gap-2 border-t border-border pt-4">
+                    {openWithSeed && (
+                      <Button
+                        variant="outline"
+                        onClick={() => openWithSeed({
+                          ref: { module: 'inbox', id: selectedIngestion.id, title: selectedIngestion.raw_text || 'Pending capture', raw: selectedIngestion },
+                          prompt: `About capture "${selectedIngestion.raw_text || 'Pending capture'}": `
+                        })}
+                      >
+                        <Sparkles className="h-4 w-4 text-primary" aria-hidden="true" />
+                        Ask about this
+                      </Button>
+                    )}
                     <Button variant="outline" onClick={() => openEditor(selectedIngestion)}>
                       <Pencil className="h-4 w-4" aria-hidden="true" />
                       Edit

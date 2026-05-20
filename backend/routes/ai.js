@@ -1,16 +1,28 @@
 const express = require('express');
 const rateLimit = require('express-rate-limit');
+const crypto = require('crypto');
 const db = require('../database');
 const { asyncRoute } = require('../lib/http-errors');
 const {
   appendMessage,
   getOrCreateConversation,
+  listConversations,
+  getMessages,
+  createConversation,
+  renameConversation,
 } = require('../lib/ai/conversations');
+const { getAskConversationExternalKey, getBaseExternalKey } = require('../lib/ai/external-key');
 const { chatComplete: defaultChatComplete } = require('../lib/ai/client');
 const { runAgent } = require('../lib/ai/agent');
 const { validate } = require('../validators/middleware');
 const { askQuestionSchema } = require('../validators/dashboard');
-const { aiCallsQuerySchema } = require('../validators/ai');
+const {
+  aiCallsQuerySchema,
+  listConversationsQuerySchema,
+  messagePaginationSchema,
+  createConversationBodySchema,
+  renameConversationSchema,
+} = require('../validators/ai');
 
 const router = express.Router();
 
@@ -21,17 +33,6 @@ const askLimiter = rateLimit({
   standardHeaders: true,
   legacyHeaders: false,
 });
-
-function getAskConversationExternalKey(req) {
-  const explicitKey = req.get('X-YeneDesk-Device-Id') || req.get('X-Device-Id') || req.get('X-Session-Id');
-  if (explicitKey && explicitKey.trim()) return `device:${explicitKey.trim()}`;
-
-  if (req.auth?.type === 'session' && req.auth.csrf) {
-    return `session:${req.auth.csrf}`;
-  }
-
-  return `${req.auth?.type || 'web'}:default`;
-}
 
 function hasAgentTool(result, name) {
   return (result.calls || []).some((call) => (call.tool_calls || []).includes(name));
@@ -98,10 +99,19 @@ function createStreamingChatComplete(writeEvent) {
 
 async function runAsk(req, { stream = false, writeEvent } = {}) {
   const question = req.body.question;
+  const scope = req.body.scope;
+  const contextRef = req.body.contextRef;
   const conversation = getOrCreateConversation({
     surface: 'web',
     externalKey: getAskConversationExternalKey(req),
   });
+
+  if (contextRef) {
+    appendMessage(conversation.id, {
+      role: 'user',
+      content: `Tool result for context: ${JSON.stringify(contextRef)}`,
+    });
+  }
 
   appendMessage(conversation.id, {
     role: 'user',
@@ -115,6 +125,8 @@ async function runAsk(req, { stream = false, writeEvent } = {}) {
     options: {
       requestId: `web:${conversation.id}:${Date.now()}`,
       chatComplete: stream ? createStreamingChatComplete(writeEvent) : undefined,
+      scope,
+      contextRef,
     },
   });
   const payload = responsePayload(result);
@@ -122,6 +134,7 @@ async function runAsk(req, { stream = false, writeEvent } = {}) {
   appendMessage(conversation.id, {
     role: 'assistant',
     content: payload.reply,
+    ingestion_id: payload.ingestionId,
   });
 
   return payload;
@@ -219,6 +232,66 @@ router.post('/ask', askLimiter, validate(askQuestionSchema), asyncRoute(async (r
   });
   writeSseEvent(res, 'done', payload);
   return res.end();
+}));
+
+router.get('/conversations', validate(listConversationsQuerySchema), asyncRoute(async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  const baseKey = getBaseExternalKey(req);
+  const conversations = listConversations({
+    surface: 'web',
+    externalKeyPrefix: baseKey,
+    limit: req.query.limit,
+    offset: req.query.offset,
+  });
+  res.json({ conversations });
+}));
+
+router.get('/conversations/:id/messages', validate(messagePaginationSchema), asyncRoute(async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  const conversationId = req.params.id;
+  const conversation = db.prepare('SELECT * FROM ai_conversations WHERE id = ?').get(conversationId);
+  if (!conversation) {
+    return res.status(404).json({ error: 'Conversation not found' });
+  }
+  const baseKey = getBaseExternalKey(req);
+  if (conversation.surface !== 'web' || !conversation.external_key || !conversation.external_key.startsWith(baseKey)) {
+    return res.status(404).json({ error: 'Conversation not found' });
+  }
+  const messages = getMessages({
+    conversationId,
+    before: req.query.before,
+    limit: req.query.limit,
+  }).filter((msg) => !(msg.role === 'user' && msg.content && msg.content.startsWith('Tool result for context:')));
+  res.json({ messages });
+}));
+
+router.post('/conversations', validate(createConversationBodySchema), asyncRoute(async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  const baseKey = getBaseExternalKey(req);
+  const subConvUuid = crypto.randomUUID();
+  const externalKey = `${baseKey}-${subConvUuid}`;
+  const title = req.body.title || null;
+  const conversation = createConversation({
+    surface: 'web',
+    externalKey,
+    title,
+  });
+  res.json({ conversation });
+}));
+
+router.patch('/conversations/:id', validate(renameConversationSchema), asyncRoute(async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  const conversationId = req.params.id;
+  const conversation = db.prepare('SELECT * FROM ai_conversations WHERE id = ?').get(conversationId);
+  if (!conversation) {
+    return res.status(404).json({ error: 'Conversation not found' });
+  }
+  const baseKey = getBaseExternalKey(req);
+  if (conversation.surface !== 'web' || !conversation.external_key || !conversation.external_key.startsWith(baseKey)) {
+    return res.status(404).json({ error: 'Conversation not found' });
+  }
+  const updated = renameConversation({ id: conversationId, title: req.body.title });
+  res.json({ conversation: updated });
 }));
 
 module.exports = router;

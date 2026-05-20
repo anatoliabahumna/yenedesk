@@ -1340,3 +1340,96 @@ extension KeyedDecodingContainer {
     }
 
 }
+
+// MARK: - Desk Chat Models
+
+struct DeskChatMessage: Codable, Identifiable, Equatable, Hashable, Sendable {
+    let id: Int
+    var role: String
+    var content: String
+    var toolCallsJson: String?
+    var ingestionId: Int?
+    var createdAt: String
+
+    enum CodingKeys: String, CodingKey {
+        case id, role, content
+        case toolCallsJson = "tool_calls_json"
+        case ingestionId = "ingestion_id"
+        case createdAt = "created_at"
+    }
+    
+    // Derived properties to parse tool_calls_json if needed
+    var isAssistant: Bool { role == "assistant" }
+    var isUser: Bool { role == "user" }
+}
+
+struct ConversationSummary: Codable, Identifiable, Equatable, Hashable, Sendable {
+    let id: Int
+    var title: String?
+    var externalKey: String
+    var messageCount: Int
+    var updatedAt: String
+
+    enum CodingKeys: String, CodingKey {
+        case id, title
+        case externalKey = "external_key"
+        case messageCount = "message_count"
+        case updatedAt = "updated_at"
+    }
+}
+
+struct DeskChatSSEEvent: Equatable, Sendable {
+    enum EventKind: Equatable, Sendable {
+        case token(String)
+        case toolCall(name: String)
+        case done(DonePayload)
+        case error(String)
+    }
+    let kind: EventKind
+}
+
+struct DonePayload: Codable, Equatable, Sendable {
+    var mode: String
+    var reply: String
+    var ingestionId: Int?
+    
+    enum CodingKeys: String, CodingKey {
+        case mode, reply
+        case ingestionId = "ingestionId"
+    }
+}
+
+struct AskScope: Codable, Equatable, Sendable {
+    var module: String
+    var route: String
+}
+
+struct AskContextRef: Codable, Equatable, Sendable {
+    var module: String
+    var id: Int
+    var title: String
+}
+
+struct AskPayload: Encodable, Sendable {
+    var question: String
+    var scope: AskScope?
+    var contextRef: AskContextRef?
+    
+    enum CodingKeys: String, CodingKey {
+        case question, scope
+        case contextRef = "contextRef"
+    }
+}
+
+struct ConversationListResponse: Decodable, Equatable, Sendable {
+    var conversations: [ConversationSummary]
+}
+
+struct MessageListResponse: Decodable, Equatable, Sendable {
+    var messages: [DeskChatMessage]
+}
+
+struct ConversationCreateResponse: Decodable, Equatable, Sendable {
+    var conversation: ConversationSummary
+}
+

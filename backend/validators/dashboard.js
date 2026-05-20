@@ -19,6 +19,11 @@ const weatherLocationSchema = z.object({
   }),
 });
 
+const askScopeSchema = z.object({
+  module: z.enum(['tasks', 'notes', 'inbox', 'finance', 'fitness', 'meals', 'review', 'today']),
+  route: z.string().trim(),
+});
+
 const askQuestionSchema = z.object({
   body: z.object({
     question: z
@@ -26,10 +31,21 @@ const askQuestionSchema = z.object({
       .trim()
       .min(1, 'question is required')
       .max(2000, 'question is too long'),
+    scope: askScopeSchema.optional().nullable(),
+    contextRef: z
+      .object({
+        module: z.string(),
+        id: z.union([z.string(), z.number()]),
+        title: z.string().optional(),
+        raw: z.any().optional(),
+      })
+      .optional()
+      .nullable(),
   }),
 });
 
 module.exports = {
   askQuestionSchema,
+  askScopeSchema,
   weatherLocationSchema,
 };

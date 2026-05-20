@@ -20,7 +20,6 @@ final class TodayViewModel: ObservableObject {
     @Published var isLoading = false
     @Published var errorMessage: String?
     @Published var sync = SyncSnapshot()
-    @Published var askAnswer: String?
     @Published var lastCaptureMessage: String?
     private var replayedEnabledModules: [ModuleKind] = []
 
@@ -119,11 +118,7 @@ final class TodayViewModel: ObservableObject {
         }
     }
 
-    func askDesk(_ question: String) async throws {
-        askAnswer = nil
-        let response: AskResponse = try await api.post(APIEndpoints.dashboardAsk, body: AskPayload(question: question))
-        askAnswer = response.reply
-    }
+
 
     private func apply(_ result: APIResult<DashboardSummaryResponse>, generation: Int, animated: Bool) {
         guard refreshGate.isCurrent(generation) else { return }

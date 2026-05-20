@@ -160,6 +160,7 @@ describe('core module migrations', () => {
       'tool_result_json',
       'prompt_tokens',
       'completion_tokens',
+      'ingestion_id',
       'created_at',
     ]);
 
@@ -258,7 +259,7 @@ describe('core module migrations', () => {
     runMigrations(db);
 
     assert.equal(sqliteObject(db, 'table', table), undefined);
-    assert.equal(Number(db.pragma('user_version', { simple: true })), 16);
+    assert.equal(Number(db.pragma('user_version', { simple: true })), 17);
 
     const copiedConversation = db
       .prepare("SELECT id FROM ai_conversations WHERE surface = 'telegram' AND external_key = ?")

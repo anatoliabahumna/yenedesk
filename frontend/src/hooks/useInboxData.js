@@ -16,10 +16,22 @@ export function useInboxData() {
     [queryClient],
   )
 
+  const invalidateWorkspace = useCallback(async () => {
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ['inbox'] }),
+      queryClient.invalidateQueries({ queryKey: ['dashboard'] }),
+      queryClient.invalidateQueries({ queryKey: ['tasks'] }),
+      queryClient.invalidateQueries({ queryKey: ['finance'] }),
+      queryClient.invalidateQueries({ queryKey: ['fitness'] }),
+      queryClient.invalidateQueries({ queryKey: ['meals'] }),
+      queryClient.invalidateQueries({ queryKey: ['notes'] }),
+    ])
+  }, [queryClient])
+
   const confirmMutation = useMutation({
     mutationFn: (ingestionId) =>
       apiJsonRequest(`/api/inbox/${ingestionId}/confirm`, { method: 'POST' }, 'Failed to confirm capture'),
-    onSuccess: invalidateInbox,
+    onSuccess: invalidateWorkspace,
   })
 
   const cancelMutation = useMutation({

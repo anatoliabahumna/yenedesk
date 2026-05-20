@@ -10,8 +10,10 @@ import {
   Plus,
   Repeat2,
   Search,
+  Sparkles,
   Trash2,
 } from 'lucide-react'
+import { useDeskChatContext } from '@/contexts/DeskChatContext'
 import { Masthead } from '@/components/app/Masthead'
 import { SegmentedControl } from '@/components/app/SegmentedControl'
 import { WeekRibbon } from '@/components/data/WeekRibbon'
@@ -186,6 +188,14 @@ function TaskRow({
   const completed = Boolean(task.is_completed)
   const hintId = `task-${task.id}-reorder-hint`
 
+  let openWithSeed = null
+  try {
+    const context = useDeskChatContext()
+    openWithSeed = context.openWithSeed
+  } catch (e) {
+    // Ignored in test environment without provider
+  }
+
   return (
     <ListRow
       className={`items-start p-4 outline-none ${taskAccentClass(task)} ${selected ? 'border-sky/50 bg-sky-soft/70' : ''} ${isDragging ? 'border-primary/60 bg-primary/5' : ''}`}
@@ -311,6 +321,21 @@ function TaskRow({
         </div>
 
         <div className="flex shrink-0 flex-col gap-1">
+          {openWithSeed && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              className="h-8 w-8 text-primary hover:text-primary hover:bg-primary/5 rounded-full"
+              onClick={() => openWithSeed({
+                ref: { module: 'tasks', id: task.id, title: task.content, raw: task },
+                prompt: `About task "${task.content}": `
+              })}
+              aria-label={`Ask about ${task.content}`}
+            >
+              <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+            </Button>
+          )}
           <Button type="button" variant="ghost" size="icon" className="h-8 w-8" onClick={() => onMove(index, -1)} disabled={!canReorder || index === 0} aria-label={`Move ${task.content} up`}>
             <ChevronUp className="h-4 w-4" aria-hidden="true" />
           </Button>

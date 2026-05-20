@@ -1518,3 +1518,64 @@ describe('integrations status safety', () => {
     assert.equal(response.body.ai.configured, false);
   });
 });
+
+describe('desk chat conversations and messages routes', () => {
+  it('performs CRUD and paginated access on conversations and messages', async () => {
+    const { request, db } = setupTestApp();
+
+    // Create a sub-conversation
+    const createRes = await request.post('/api/ai/conversations', {
+      headers: { 'X-YeneDesk-Device-Id': 'test-uuid-device' },
+      body: { title: 'First Sub-Chat' },
+    });
+    assert.equal(createRes.status, 200);
+    assert.ok(createRes.body.conversation.id);
+    assert.equal(createRes.body.conversation.title, 'First Sub-Chat');
+    const convId = createRes.body.conversation.id;
+
+    // List conversations
+    const listRes = await request.get('/api/ai/conversations', {
+      headers: { 'X-YeneDesk-Device-Id': 'test-uuid-device' },
+    });
+    assert.equal(listRes.status, 200);
+    assert.equal(listRes.body.conversations.length, 1);
+    assert.equal(listRes.body.conversations[0].id, convId);
+
+    // List conversations with different device-id should return empty
+    const listResEmpty = await request.get('/api/ai/conversations', {
+      headers: { 'X-YeneDesk-Device-Id': 'different-device' },
+    });
+    assert.equal(listResEmpty.status, 200);
+    assert.equal(listResEmpty.body.conversations.length, 0);
+
+    // Add some messages to the conversation
+    db.prepare('INSERT INTO ai_messages (conversation_id, role, content) VALUES (?, ?, ?)')
+      .run(convId, 'user', 'Hello there');
+    db.prepare('INSERT INTO ai_messages (conversation_id, role, content) VALUES (?, ?, ?)')
+      .run(convId, 'assistant', 'How can I help you today?');
+
+    // Get messages for the conversation
+    const messagesRes = await request.get(`/api/ai/conversations/${convId}/messages`, {
+      headers: { 'X-YeneDesk-Device-Id': 'test-uuid-device' },
+    });
+    assert.equal(messagesRes.status, 200);
+    assert.equal(messagesRes.body.messages.length, 2);
+    assert.equal(messagesRes.body.messages[0].content, 'Hello there');
+    assert.equal(messagesRes.body.messages[1].content, 'How can I help you today?');
+
+    // Get messages for mismatched device-id should return 404
+    const messagesRes404 = await request.get(`/api/ai/conversations/${convId}/messages`, {
+      headers: { 'X-YeneDesk-Device-Id': 'different-device' },
+    });
+    assert.equal(messagesRes404.status, 404);
+
+    // Rename conversation
+    const renameRes = await request.patch(`/api/ai/conversations/${convId}`, {
+      headers: { 'X-YeneDesk-Device-Id': 'test-uuid-device' },
+      body: { title: 'Renamed Sub-Chat' },
+    });
+    assert.equal(renameRes.status, 200);
+    assert.equal(renameRes.body.conversation.title, 'Renamed Sub-Chat');
+  });
+});
+

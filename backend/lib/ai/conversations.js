@@ -10,6 +10,7 @@ const MESSAGE_COLUMNS = `
   tool_result_json,
   prompt_tokens,
   completion_tokens,
+  ingestion_id,
   created_at
 `;
 
@@ -61,9 +62,10 @@ function appendMessage(conversationId, message = {}) {
         tool_name,
         tool_result_json,
         prompt_tokens,
-        completion_tokens
+        completion_tokens,
+        ingestion_id
       )
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
     `)
     .run(
       conversationId,
@@ -74,6 +76,7 @@ function appendMessage(conversationId, message = {}) {
       jsonOrNull(message.tool_result_json),
       numericOrNull(message.prompt_tokens),
       numericOrNull(message.completion_tokens),
+      numericOrNull(message.ingestion_id ?? message.ingestionId),
     );
 
   db.prepare("UPDATE ai_conversations SET updated_at = datetime('now') WHERE id = ?").run(conversationId);
@@ -120,8 +123,116 @@ function loadThread(conversationId, { tokenBudget = 4000, maxTurns = 12 } = {}) 
   return selected.reverse();
 }
 
+function listConversations({ surface = 'system', externalKeyPrefix, limit = 25, offset = 0 } = {}) {
+  const normalizedSurface = String(surface || 'system');
+  const limitNum = Math.max(1, Number.isInteger(limit) ? limit : 25);
+  const offsetNum = Math.max(0, Number.isInteger(offset) ? offset : 0);
+
+  const query = `
+    SELECT 
+      c.id,
+      c.surface,
+      c.external_key,
+      c.title,
+      c.created_at,
+      c.updated_at,
+      (SELECT COUNT(*) FROM ai_messages m WHERE m.conversation_id = c.id) as message_count,
+      (
+        SELECT m.content 
+        FROM ai_messages m 
+        WHERE m.conversation_id = c.id AND m.role = 'user' AND m.content IS NOT NULL AND m.content != ''
+        ORDER BY m.id DESC 
+        LIMIT 1
+      ) as last_user_message
+    FROM ai_conversations c
+    WHERE c.surface = ? 
+      AND (
+        c.external_key = ? 
+        OR c.external_key LIKE ? || '-%'
+      )
+    ORDER BY c.updated_at DESC, c.id DESC
+    LIMIT ? OFFSET ?
+  `;
+  
+  return db.prepare(query).all(
+    normalizedSurface,
+    externalKeyPrefix,
+    externalKeyPrefix,
+    limitNum,
+    offsetNum
+  );
+}
+
+function getMessages({ conversationId, before, limit = 50 } = {}) {
+  const limitNum = Math.max(1, Number.isInteger(limit) ? limit : 50);
+  let query = `
+    SELECT 
+      m.id,
+      m.conversation_id,
+      m.role,
+      m.content,
+      m.tool_calls_json,
+      m.tool_name,
+      m.tool_result_json,
+      m.prompt_tokens,
+      m.completion_tokens,
+      m.ingestion_id,
+      m.created_at,
+      i.draft_actions_json
+    FROM ai_messages m
+    LEFT JOIN message_ingestions i ON m.ingestion_id = i.id
+    WHERE m.conversation_id = ?
+  `;
+  const params = [conversationId];
+
+  if (before) {
+    query += ` AND m.id < ?`;
+    params.push(Number(before));
+  }
+
+  query += ` ORDER BY m.id DESC LIMIT ?`;
+  params.push(limitNum);
+
+  const messages = db.prepare(query).all(...params);
+  return messages.map((msg) => {
+    let draftActions = [];
+    if (msg.draft_actions_json) {
+      try {
+        draftActions = JSON.parse(msg.draft_actions_json);
+      } catch (e) {
+        console.error('Error parsing draft_actions_json:', e);
+      }
+    }
+    return {
+      ...msg,
+      draftActions,
+    };
+  }).reverse();
+}
+
+function createConversation({ surface = 'system', externalKey, title = null } = {}) {
+  const normalizedSurface = String(surface || 'system');
+  const normalizedExternalKey = normalizeExternalKey(externalKey);
+
+  const inserted = db
+    .prepare('INSERT INTO ai_conversations (surface, external_key, title) VALUES (?, ?, ?)')
+    .run(normalizedSurface, normalizedExternalKey, title);
+
+  return getConversation(inserted.lastInsertRowid);
+}
+
+function renameConversation({ id, title }) {
+  db.prepare('UPDATE ai_conversations SET title = ?, updated_at = datetime(\'now\') WHERE id = ?').run(title, id);
+  return getConversation(id);
+}
+
 module.exports = {
+  getConversation,
   getOrCreateConversation,
   appendMessage,
   loadThread,
+  listConversations,
+  getMessages,
+  createConversation,
+  renameConversation,
 };

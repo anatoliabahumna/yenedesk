@@ -12,8 +12,10 @@ struct TodayView: View {
     @State private var refreshRequest = 0
     let onOpenSettings: () -> Void
     let onOpenModule: (String) -> Void
+    private let api: APIClient
 
     init(api: APIClient, onOpenSettings: @escaping () -> Void = {}, onOpenModule: @escaping (String) -> Void = { _ in }) {
+        self.api = api
         _viewModel = StateObject(wrappedValue: TodayViewModel(api: api))
         _inboxViewModel = StateObject(wrappedValue: InboxViewModel(api: api))
         self.onOpenSettings = onOpenSettings
@@ -65,7 +67,7 @@ struct TodayView: View {
                     await reconcileModules(after: outcome)
                 }
             }
-            .sheet(isPresented: $showAskDesk) { AskDeskSheet(viewModel: viewModel) }
+            .sheet(isPresented: $showAskDesk) { DeskChatView(api: api) }
             .sheet(isPresented: $showDailyClose) { DailyCloseSheet(snapshot: viewModel.snapshot) }
             .sheet(item: $editingIngestion) { ingestion in
                 DraftActionsEditor(ingestion: ingestion, viewModel: inboxViewModel)

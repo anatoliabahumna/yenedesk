@@ -520,6 +520,15 @@ const MIGRATIONS = [
       seedModuleEnabledSettings(db);
     },
   },
+  {
+    id: 17,
+    name: 'add_ai_messages_ingestion_id',
+    up(db) {
+      if (!tableExists(db, 'ai_messages')) return;
+      if (columnNames(db, 'ai_messages').includes('ingestion_id')) return;
+      db.exec('ALTER TABLE ai_messages ADD COLUMN ingestion_id INTEGER REFERENCES message_ingestions(id)');
+    },
+  },
 ];
 
 function getUserVersion(db) {

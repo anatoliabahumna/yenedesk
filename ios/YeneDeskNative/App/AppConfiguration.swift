@@ -33,6 +33,20 @@ final class AppConfiguration: ObservableObject {
         (try? normalizedBaseURL()) != nil
     }
 
+    var deviceId: String {
+        if let cached = defaults.string(forKey: "yenedesk_device_id") {
+            return cached
+        }
+        let id = UUID().uuidString.lowercased()
+        defaults.set(id, forKey: "yenedesk_device_id")
+        return id
+    }
+
+    var activeConversationId: String? {
+        get { defaults.string(forKey: "yenedesk_active_conv") }
+        set { defaults.set(newValue, forKey: "yenedesk_active_conv") }
+    }
+
     func normalizedBaseURL(from override: String? = nil, allowLocalNetworkHTTPOverride: Bool? = nil) throws -> URL {
         let candidate = sanitizedBaseURL(override ?? baseURLString)
 

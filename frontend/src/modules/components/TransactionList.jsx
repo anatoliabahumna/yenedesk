@@ -1,5 +1,5 @@
 import { Fragment, useMemo, useState } from 'react'
-import { Edit, Plus, Search, Trash2, Wallet } from 'lucide-react'
+import { Edit, Plus, Search, Trash2, Wallet, Sparkles } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -7,9 +7,18 @@ import { ListRow } from '@/components/ui/list-row'
 import { DateGroupHeader, TableShell } from '@/components/ui/table'
 import { EmptyState } from '@/components/app/EmptyState'
 import { formatCurrency, formatMonthYear, formatShortDate } from '@/lib/formatters'
+import { useDeskChatContext } from '@/contexts/DeskChatContext'
 
 export function TransactionList({ transactions, onEdit, onDelete, onNew }) {
   const [search, setSearch] = useState('')
+
+  let openWithSeed = null
+  try {
+    const context = useDeskChatContext()
+    openWithSeed = context?.openWithSeed
+  } catch (e) {
+    // Ignored in test environment
+  }
 
   const filteredTransactions = useMemo(() => {
     const query = search.trim().toLowerCase()
@@ -74,6 +83,20 @@ export function TransactionList({ transactions, onEdit, onDelete, onNew }) {
                       <span className={`font-data text-sm font-semibold ${t.category_kind === 'income' ? 'text-success' : 'text-danger'}`}>
                         {formatAmount(t.amount, t.category_kind)}
                       </span>
+                      {openWithSeed && (
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="h-8 w-8 text-primary hover:text-primary hover:bg-primary/5 rounded-full animate-pulse-once"
+                          onClick={() => openWithSeed({
+                            ref: { module: 'finance', id: t.id, title: t.note || t.category_name, raw: t },
+                            prompt: `About transaction "${t.note || t.category_name}": `
+                          })}
+                          aria-label={`Ask about transaction ${t.note || t.category_name}`}
+                        >
+                          <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+                        </Button>
+                      )}
                       <Button variant="secondary" size="icon" className="h-8 w-8 bg-background" onClick={() => onEdit(t)} aria-label="Edit transaction">
                         <Edit className="h-3.5 w-3.5" />
                       </Button>

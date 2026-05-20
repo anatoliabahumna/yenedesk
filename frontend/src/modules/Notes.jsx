@@ -11,11 +11,13 @@ import {
   PinOff,
   Plus,
   Search,
+  Sparkles,
   StickyNote,
   Tags,
   Trash2,
   X,
 } from 'lucide-react'
+import { useDeskChatContext } from '@/contexts/DeskChatContext'
 import { Masthead } from '@/components/app/Masthead'
 import { SegmentedControl } from '@/components/app/SegmentedControl'
 import { Badge } from '@/components/ui/badge'
@@ -57,6 +59,14 @@ function rollbackNoteQueries(queryClient, snapshot) {
 }
 
 export default function Notes() {
+  let openWithSeed = null
+  try {
+    const context = useDeskChatContext()
+    openWithSeed = context.openWithSeed
+  } catch (e) {
+    // Ignored in test environment without provider
+  }
+
   const [searchQuery, setSearchQuery] = useState('')
   const [kindFilter, setKindFilter] = useState('all')
   const [tagFilter, setTagFilter] = useState('')
@@ -409,6 +419,20 @@ export default function Notes() {
         leading={<Badge tone={isJournal ? 'accent' : 'neutral'}>{isJournal ? 'Journal' : 'Note'}</Badge>}
         trailing={(
           <div className="flex items-center gap-0.5">
+            {openWithSeed && (
+              <Button
+                variant="ghost"
+                size="icon"
+                className="h-7 w-7 text-primary hover:text-primary hover:bg-primary/5 rounded-full"
+                onClick={() => openWithSeed({
+                  ref: { module: 'notes', id: note.id, title: note.title, raw: note },
+                  prompt: `About note "${note.title}": `
+                })}
+                aria-label={`Ask about ${note.title}`}
+              >
+                <Sparkles className="h-3.5 w-3.5" />
+              </Button>
+            )}
             <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => handleToggleDashboardPin(note)} aria-label={note.is_dashboard_pinned ? 'Remove from dashboard' : 'Pin to dashboard'}>
               <LayoutDashboard className={`h-3.5 w-3.5 ${note.is_dashboard_pinned ? 'text-primary' : ''}`} />
             </Button>

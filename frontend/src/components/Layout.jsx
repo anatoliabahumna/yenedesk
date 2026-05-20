@@ -1,23 +1,26 @@
 import { useLocation, useOutlet } from 'react-router-dom'
-import { LogOut, Menu, Search } from 'lucide-react'
+import { LogOut, Menu, Search, Sparkles } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import { useNavigate } from 'react-router-dom'
 import { Sidebar } from './Sidebar'
 import { CommandPalette } from './CommandPalette'
+import { DeskChatDrawer } from './DeskChatDrawer'
 import { Button } from './ui/button'
 import { useToast } from './ui/use-toast'
 import { useAuth } from './AuthProvider'
 import { appRoutes } from '@/lib/routes'
+import { DeskChatProvider, useDeskChatContext } from '@/contexts/DeskChatContext'
 
 const MotionDiv = motion.div
 
-export default function Layout() {
+function LayoutContent() {
   const location = useLocation()
   const outlet = useOutlet()
   const navigate = useNavigate()
   const [isSidebarOpen, setSidebarOpen] = useState(false)
   const [isCommandOpen, setCommandOpen] = useState(false)
+  const { isOpen: isDeskChatOpen, setIsOpen: setDeskChatOpen } = useDeskChatContext()
   const [isMobile, setIsMobile] = useState(false)
   const goKeyRef = useRef(null)
   const goKeyTimerRef = useRef(null)
@@ -31,6 +34,24 @@ export default function Layout() {
     window.addEventListener('resize', checkMobile)
     return () => window.removeEventListener('resize', checkMobile)
   }, [])
+
+  useEffect(() => {
+    const handleGlobalShortcuts = (event) => {
+      const isEditableTarget = (target) =>
+        target instanceof HTMLElement && target.closest('input, textarea, select, [contenteditable="true"]')
+
+      if (isEditableTarget(event.target)) return
+
+      const key = event.key.toLowerCase()
+      if (key === 'a' && (event.metaKey || event.ctrlKey) && event.shiftKey) {
+        event.preventDefault()
+        setDeskChatOpen((prev) => !prev)
+      }
+    }
+
+    document.addEventListener('keydown', handleGlobalShortcuts)
+    return () => document.removeEventListener('keydown', handleGlobalShortcuts)
+  }, [setDeskChatOpen])
 
   useEffect(() => {
     const isEditableTarget = (target) =>
@@ -74,6 +95,8 @@ export default function Layout() {
       <Sidebar isOpen={isSidebarOpen} setIsOpen={setSidebarOpen} isMobile={isMobile} />
 
       <CommandPalette open={isCommandOpen} setOpen={setCommandOpen} />
+      
+      <DeskChatDrawer open={isDeskChatOpen} onOpenChange={setDeskChatOpen} />
 
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="sticky top-0 z-20 border-b border-border/70 bg-background/80 backdrop-blur-xl">
@@ -93,6 +116,29 @@ export default function Layout() {
             <div className="min-w-0 flex-1" />
 
             <div className="flex items-center gap-1.5">
+              <Button
+                variant="outline"
+                className="h-9 gap-1.5 border-primary/20 bg-primary/5 text-primary hover:bg-primary/10 hover:text-primary-foreground hidden md:inline-flex rounded-full text-xs font-medium"
+                onClick={() => setDeskChatOpen(true)}
+                aria-label="Open Desk Chat"
+              >
+                <Sparkles className="h-3.5 w-3.5 text-primary shrink-0" />
+                Desk Chat
+                <kbd className="pointer-events-none hidden h-5 select-none items-center gap-0.5 rounded border border-primary/20 bg-background px-1.5 font-mono text-[9px] font-medium text-foreground sm:flex">
+                  <span>⇧⌘</span>A
+                </kbd>
+              </Button>
+
+              <Button
+                variant="ghost"
+                size="icon"
+                className="h-9 w-9 text-primary md:hidden"
+                onClick={() => setDeskChatOpen(true)}
+                aria-label="Open Desk Chat"
+              >
+                <Sparkles className="h-5 w-5" />
+              </Button>
+
               <div className="relative hidden md:block">
                 <Button
                   variant="outline"
@@ -154,5 +200,13 @@ export default function Layout() {
         </main>
       </div>
     </div>
+  )
+}
+
+export default function Layout() {
+  return (
+    <DeskChatProvider>
+      <LayoutContent />
+    </DeskChatProvider>
   )
 }

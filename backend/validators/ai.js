@@ -50,4 +50,55 @@ const aiCallsQuerySchema = z.object({
 
 module.exports = {
   aiCallsQuerySchema,
+  listConversationsQuerySchema: z.object({
+    query: z.object({
+      limit: z
+        .string()
+        .trim()
+        .regex(/^\d+$/, 'limit must be an integer')
+        .transform(Number)
+        .pipe(z.number().int().min(1).max(100))
+        .default('25'),
+      offset: z
+        .string()
+        .trim()
+        .regex(/^\d+$/, 'offset must be an integer')
+        .transform(Number)
+        .pipe(z.number().int().min(0))
+        .default('0'),
+    }),
+  }),
+  messagePaginationSchema: z.object({
+    params: z.object({
+      id: z.string().trim().regex(/^\d+$/, 'id must be an integer').transform(Number),
+    }),
+    query: z.object({
+      before: z
+        .string()
+        .trim()
+        .regex(/^\d+$/, 'before must be an integer')
+        .transform(Number)
+        .optional(),
+      limit: z
+        .string()
+        .trim()
+        .regex(/^\d+$/, 'limit must be an integer')
+        .transform(Number)
+        .pipe(z.number().int().min(1).max(100))
+        .default('50'),
+    }),
+  }),
+  createConversationBodySchema: z.object({
+    body: z.object({
+      title: z.string().trim().min(1).max(200).optional().nullable(),
+    }),
+  }),
+  renameConversationSchema: z.object({
+    params: z.object({
+      id: z.string().trim().regex(/^\d+$/, 'id must be an integer').transform(Number),
+    }),
+    body: z.object({
+      title: z.string().trim().min(1).max(200),
+    }),
+  }),
 };

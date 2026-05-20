@@ -5,6 +5,7 @@ enum MoreRoute: String, Identifiable, Hashable {
     case finance
     case fitness
     case meal
+    case deskChat
 
     var id: String { rawValue }
 }
@@ -21,6 +22,9 @@ struct MoreView: View {
                 Section {
                     NavigationLink(value: MoreRoute.settings) {
                         Label("Settings", systemImage: "gearshape")
+                    }
+                    NavigationLink(value: MoreRoute.deskChat) {
+                        Label("Desk Chat", systemImage: "sparkles")
                     }
                 }
 
@@ -80,6 +84,8 @@ struct MoreView: View {
         case .meal:
             MealsLogView(api: api)
                 .navigationTitle("Meals")
+        case .deskChat:
+            DeskChatView(api: api)
         }
     }
 
@@ -93,6 +99,8 @@ struct MoreView: View {
             return modules.fitness ? .fitness : .settings
         case .meal:
             return modules.meal ? .meal : .settings
+        case .deskChat:
+            return .deskChat
         }
     }
 

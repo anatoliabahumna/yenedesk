@@ -18,7 +18,16 @@ enum APIEndpoints {
     static let ready = APIEndpoint("/api/ready")
     static let health = APIEndpoint("/api/health")
     static let dashboardSummary = APIEndpoint("/api/dashboard/summary")
-    static let dashboardAsk = APIEndpoint("/api/dashboard/ask")
+    static let aiAsk = APIEndpoint("/api/ai/ask")
+    static let aiConversations = APIEndpoint("/api/ai/conversations")
+    static func aiConversationMessages(_ id: Int, before: Int? = nil, limit: Int = 50) -> APIEndpoint {
+        var query = [URLQueryItem(name: "limit", value: String(limit))]
+        if let before {
+            query.append(URLQueryItem(name: "before", value: String(before)))
+        }
+        return APIEndpoint("/api/ai/conversations/\(id)/messages", query: query)
+    }
+    static let aiNewConversation = APIEndpoint("/api/ai/conversations")
     static let weatherLocation = APIEndpoint("/api/dashboard/weather-location")
     static let settings = APIEndpoint("/api/settings")
     static let integrationStatus = APIEndpoint("/api/integrations/status")
@@ -126,6 +135,12 @@ protocol APIClientProtocol: AnyObject, Sendable {
     func put<Response: Decodable & Sendable, Body: Encodable>(_ endpoint: APIEndpoint, body: Body) async throws -> Response
     func patch<Response: Decodable & Sendable, Body: Encodable>(_ endpoint: APIEndpoint, body: Body) async throws -> Response
     func delete(_ endpoint: APIEndpoint) async throws
+
+    // MARK: - Desk Chat
+    func streamAsk(_ payload: AskPayload) -> AsyncThrowingStream<DeskChatSSEEvent, Error>
+    func listConversations() async throws -> [ConversationSummary]
+    func getMessages(conversationId: Int, before: Int?, limit: Int) async throws -> [DeskChatMessage]
+    func createConversation(title: String?) async throws -> ConversationSummary
 }
 
 extension APIClientProtocol {
@@ -265,6 +280,10 @@ final class APIClient: ObservableObject, APIClientProtocol {
         request.httpMethod = method.rawValue
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         request.setValue("YeneDesk-Native-Local", forHTTPHeaderField: "X-YeneDesk-Client")
+        request.setValue(configuration.deviceId, forHTTPHeaderField: "X-YeneDesk-Device-Id")
+        if let activeConvId = configuration.activeConversationId {
+            request.setValue(activeConvId, forHTTPHeaderField: "X-YeneDesk-Conversation-Id")
+        }
         if let body {
             request.httpBody = body
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -436,6 +455,95 @@ final class APIClient: ObservableObject, APIClientProtocol {
 
         guard let finalURL = components.url else { throw APIError.invalidURL }
         return finalURL
+    }
+
+    // MARK: - Desk Chat Implementation
+
+    private struct TokenDelta: Codable {
+        var delta: String
+    }
+    
+    private struct ToolCallDelta: Codable {
+        var toolCall: ToolCallDetail
+        
+        enum CodingKeys: String, CodingKey {
+            case toolCall = "tool_call"
+        }
+    }
+    
+    private struct ToolCallDetail: Codable {
+        var name: String
+    }
+
+    func streamAsk(_ payload: AskPayload) -> AsyncThrowingStream<DeskChatSSEEvent, Error> {
+        AsyncThrowingStream { continuation in
+            Task {
+                do {
+                    let url = try makeURL(path: "/api/ai/ask", query: [])
+                    var request = URLRequest(url: url)
+                    request.httpMethod = "POST"
+                    request.setValue("text/event-stream", forHTTPHeaderField: "Accept")
+                    request.setValue("YeneDesk-Native-Local", forHTTPHeaderField: "X-YeneDesk-Client")
+                    request.setValue(configuration.deviceId, forHTTPHeaderField: "X-YeneDesk-Device-Id")
+                    if let activeConvId = configuration.activeConversationId {
+                        request.setValue(activeConvId, forHTTPHeaderField: "X-YeneDesk-Conversation-Id")
+                    }
+                    request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+                    request.httpBody = try encoder.encode(payload)
+                    
+                    let (bytes, response) = try await URLSession.shared.bytes(for: request)
+                    
+                    guard let httpResponse = response as? HTTPURLResponse else {
+                        throw APIError.transport("Invalid response type")
+                    }
+                    
+                    guard httpResponse.statusCode == 200 else {
+                        throw APIError.server(status: httpResponse.statusCode, message: "SSE connection failed")
+                    }
+                    
+                    for try await line in bytes.lines {
+                        let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
+                        if trimmed.isEmpty { continue }
+                        
+                        if trimmed.hasPrefix("data:") {
+                            let dataString = trimmed.dropFirst(5).trimmingCharacters(in: .whitespacesAndNewlines)
+                            if let data = dataString.data(using: .utf8) {
+                                if let tokenData = try? JSONDecoder().decode(TokenDelta.self, from: data) {
+                                    continuation.yield(DeskChatSSEEvent(kind: .token(tokenData.delta)))
+                                } else if let toolData = try? JSONDecoder().decode(ToolCallDelta.self, from: data) {
+                                    continuation.yield(DeskChatSSEEvent(kind: .toolCall(name: toolData.toolCall.name)))
+                                } else if let donePayload = try? JSONDecoder().decode(DonePayload.self, from: data) {
+                                    continuation.yield(DeskChatSSEEvent(kind: .done(donePayload)))
+                                    break
+                                }
+                            }
+                        }
+                    }
+                    continuation.finish()
+                } catch {
+                    continuation.yield(DeskChatSSEEvent(kind: .error(error.localizedDescription)))
+                    continuation.finish(throwing: error)
+                }
+            }
+        }
+    }
+
+    func listConversations() async throws -> [ConversationSummary] {
+        let res: ConversationListResponse = try await get(APIEndpoints.aiConversations)
+        return res.conversations
+    }
+
+    func getMessages(conversationId: Int, before: Int? = nil, limit: Int = 50) async throws -> [DeskChatMessage] {
+        let res: MessageListResponse = try await get(APIEndpoints.aiConversationMessages(conversationId, before: before, limit: limit))
+        return res.messages
+    }
+
+    func createConversation(title: String? = nil) async throws -> ConversationSummary {
+        struct CreateBody: Encodable {
+            var title: String?
+        }
+        let res: ConversationCreateResponse = try await post(APIEndpoints.aiNewConversation, body: CreateBody(title: title))
+        return res.conversation
     }
 }
 

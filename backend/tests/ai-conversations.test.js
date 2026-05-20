@@ -104,3 +104,41 @@ test('loadThread returns an empty thread when a conversation has no messages', (
     context.cleanup();
   }
 });
+
+test('listConversations, getMessages, createConversation, and renameConversation work as expected', () => {
+  const context = createTestApp();
+  try {
+    const conversations = require('../lib/ai/conversations');
+
+    // Create conversations
+    const baseKey = 'device:test-uuid';
+    const c1 = conversations.getOrCreateConversation({ surface: 'web', externalKey: baseKey });
+    const c2 = conversations.createConversation({ surface: 'web', externalKey: `${baseKey}-conv-1`, title: 'Finance Chat' });
+    const c3 = conversations.createConversation({ surface: 'web', externalKey: `${baseKey}-conv-2`, title: 'Tasks Chat' });
+
+    // listConversations should return all 3 since they match the baseKey or start with it
+    const list = conversations.listConversations({ surface: 'web', externalKeyPrefix: baseKey });
+    assert.equal(list.length, 3);
+    assert.equal(list[0].id, c3.id); // Ordered DESC by updated_at / creation
+    assert.equal(list[1].title, 'Finance Chat');
+
+    // Add messages to c2
+    conversations.appendMessage(c2.id, { role: 'user', content: 'hello' });
+    conversations.appendMessage(c2.id, { role: 'assistant', content: 'hi' });
+
+    // getMessages should return messages in ASC order
+    const msgs = conversations.getMessages({ conversationId: c2.id });
+    assert.equal(msgs.length, 2);
+    assert.equal(msgs[0].role, 'user');
+    assert.equal(msgs[0].content, 'hello');
+    assert.equal(msgs[1].role, 'assistant');
+    assert.equal(msgs[1].content, 'hi');
+
+    // renameConversation should update title
+    const renamed = conversations.renameConversation({ id: c2.id, title: 'Renamed Finance' });
+    assert.equal(renamed.title, 'Renamed Finance');
+  } finally {
+    context.cleanup();
+  }
+});
+

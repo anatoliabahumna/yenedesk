@@ -82,6 +82,7 @@ CREATE TABLE IF NOT EXISTS ai_messages (
   tool_result_json TEXT,
   prompt_tokens INTEGER,
   completion_tokens INTEGER,
+  ingestion_id INTEGER REFERENCES message_ingestions(id),
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
