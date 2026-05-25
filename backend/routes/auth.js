@@ -9,12 +9,14 @@ const {
   hasSessionAuthConfigured,
   parseCookieHeader,
   readSessionFromRequest,
+  safeCompare,
   setSessionCookie,
   storeAdminCredentials,
   verifyAdminPassword,
 } = require('../lib/session');
 const db = require('../database');
 const { logger } = require('../lib/logger');
+const { isDevelopmentAuthBypassEnabled } = require('../lib/auth-policy');
 
 const router = express.Router();
 const IS_PRODUCTION = process.env.NODE_ENV === 'production';
@@ -42,15 +44,15 @@ router.get('/session', (req, res) => {
 
   res.set('Cache-Control', 'no-store');
   return res.json({
-    authenticated: Boolean(session) || (!IS_PRODUCTION && !authConfigured),
+    authenticated: Boolean(session) || (!IS_PRODUCTION && isDevelopmentAuthBypassEnabled() && !authConfigured),
     expiresAt: session ? new Date(session.exp).toISOString() : null,
-    authMode: session ? 'session' : !IS_PRODUCTION && !authConfigured ? 'development_bypass' : 'login',
+    authMode: session ? 'session' : !IS_PRODUCTION && isDevelopmentAuthBypassEnabled() && !authConfigured ? 'development_bypass' : 'login',
   });
 });
 
 router.post('/login', loginLimiter, validate(loginSchema), (req, res) => {
   if (!hasSessionAuthConfigured(db)) {
-    if (!IS_PRODUCTION) {
+    if (!IS_PRODUCTION && isDevelopmentAuthBypassEnabled()) {
       return res.json({
         authenticated: true,
         expiresAt: null,
@@ -80,6 +82,10 @@ router.post('/login', loginLimiter, validate(loginSchema), (req, res) => {
 router.post('/change-password', (req, res) => {
   const session = readSessionFromRequest(req);
   if (!session) return res.status(401).json({ error: 'Authentication required' });
+  const csrfToken = req.get('X-CSRF-Token');
+  if (!session.csrf || !csrfToken || !safeCompare(csrfToken, session.csrf)) {
+    return res.status(403).json({ error: 'CSRF token required' });
+  }
 
   const currentPassword = String(req.body?.currentPassword || '');
   const newPassword = String(req.body?.newPassword || '');

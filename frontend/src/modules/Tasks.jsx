@@ -13,7 +13,7 @@ import {
   Sparkles,
   Trash2,
 } from 'lucide-react'
-import { useDeskChatContext } from '@/contexts/deskChatContextValue'
+import { useOptionalDeskChatContext } from '@/contexts/deskChatContextValue'
 import { SegmentedControl } from '@/components/app/SegmentedControl'
 import { WeekRibbon } from '@/components/data/WeekRibbon'
 import { Button } from '@/components/ui/button'
@@ -132,6 +132,10 @@ function dueState(task) {
   return 'upcoming'
 }
 
+function taskTitle(task) {
+  return String(task?.content || task?.title || 'Untitled task').trim() || 'Untitled task'
+}
+
 function taskAccentClass(task) {
   const state = dueState(task)
   if (state === 'overdue') return 'border-l-[3px] border-l-destructive'
@@ -186,14 +190,7 @@ function TaskRow({
   const [subtaskText, setSubtaskText] = useState('')
   const completed = Boolean(task.is_completed)
   const hintId = `task-${task.id}-reorder-hint`
-
-  let openWithSeed = null
-  try {
-    const context = useDeskChatContext()
-    openWithSeed = context.openWithSeed
-  } catch {
-    // Ignored in test environment without provider
-  }
+  const openWithSeed = useOptionalDeskChatContext()?.openWithSeed
 
   return (
     <ListRow
@@ -440,12 +437,7 @@ export default function Tasks() {
   })
   const tasks = useMemo(() => tasksQuery.data || [], [tasksQuery.data])
   const selectedTask = tasks[selectedIndex] || tasks[0] || null
-  let deskChatContext = null
-  try {
-    deskChatContext = useDeskChatContext()
-  } catch {
-    // Ignored in test environment without provider
-  }
+  const deskChatContext = useOptionalDeskChatContext()
   const weekDays = useMemo(() => buildWeekRibbon(tasks), [tasks])
   const todayIndex = (new Date().getDay() + 6) % 7
   const backlogCount = tasks.filter((task) => !task.is_completed).length

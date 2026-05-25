@@ -96,4 +96,37 @@ describe('core module notes and journals', () => {
     const rows = db.prepare('SELECT COUNT(*) AS count FROM notes WHERE journal_date = ?').get(first.body.journal_date);
     assert.equal(rows.count, 1);
   });
+
+  it('sanitizes journal setup through both journal endpoints', async () => {
+    const { request, db } = setupTestApp();
+    db.prepare(`
+      INSERT INTO app_settings (key, value, updated_at)
+      VALUES ('journal.prompt', ?, datetime('now'))
+      ON CONFLICT(key) DO UPDATE SET value = excluded.value
+    `).run('<img src=x onerror=alert(1)>Today<script>alert(1)</script>');
+
+    const notesEndpoint = await request.post('/api/notes/journal/today');
+    const journalEndpoint = await request.post('/api/journal/today');
+
+    assert.equal(notesEndpoint.status, 200);
+    assert.equal(journalEndpoint.status, 200);
+    assert.equal(notesEndpoint.body.content, '<p>Today</p>');
+    assert.equal(journalEndpoint.body.content, '<p>Today</p>');
+    assert.equal(notesEndpoint.body.content, journalEndpoint.body.content);
+    assert.equal(notesEndpoint.body.content.includes('<script>'), false);
+
+    db.prepare('UPDATE notes SET content = ?, content_text = ? WHERE id = ?')
+      .run('<p>Keep this entry</p><script>alert(1)</script><img src=x onerror=alert(1)>', 'alert(1)', notesEndpoint.body.id);
+    const sanitizedExistingViaNotes = await request.post('/api/notes/journal/today');
+    assert.equal(sanitizedExistingViaNotes.status, 200);
+    assert.equal(sanitizedExistingViaNotes.body.content, '<p>Keep this entry</p>');
+    assert.equal(sanitizedExistingViaNotes.body.content_text, 'Keep this entry');
+
+    db.prepare('UPDATE notes SET content = ?, content_text = ? WHERE id = ?')
+      .run('<p>Keep this entry</p><script>alert(1)</script><img src=x onerror=alert(1)>', 'alert(1)', notesEndpoint.body.id);
+    const sanitizedExistingViaJournal = await request.post('/api/journal/today');
+    assert.equal(sanitizedExistingViaJournal.status, 200);
+    assert.equal(sanitizedExistingViaJournal.body.content, '<p>Keep this entry</p>');
+    assert.equal(sanitizedExistingViaJournal.body.content_text, 'Keep this entry');
+  });
 });

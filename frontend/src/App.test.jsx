@@ -95,4 +95,11 @@ describe('App shell redirects', () => {
 
     expect(await screen.findByTestId('meals-page')).toHaveTextContent('Meals page')
   })
+
+  it('renders an authenticated not-found state for unknown routes', async () => {
+    window.history.replaceState({}, '', '/missing-route')
+    renderWithProviders(<App />)
+
+    expect(await screen.findByRole('heading', { name: 'Page not found' })).toBeInTheDocument()
+  })
 })

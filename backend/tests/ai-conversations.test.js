@@ -115,6 +115,7 @@ test('listConversations, getMessages, createConversation, and renameConversation
     const c1 = conversations.getOrCreateConversation({ surface: 'web', externalKey: baseKey });
     const c2 = conversations.createConversation({ surface: 'web', externalKey: `${baseKey}-conv-1`, title: 'Finance Chat' });
     const c3 = conversations.createConversation({ surface: 'web', externalKey: `${baseKey}-conv-2`, title: 'Tasks Chat' });
+    assert.equal(c1.external_key, baseKey);
 
     // listConversations should return all 3 since they match the baseKey or start with it
     const list = conversations.listConversations({ surface: 'web', externalKeyPrefix: baseKey });
@@ -141,4 +142,3 @@ test('listConversations, getMessages, createConversation, and renameConversation
     context.cleanup();
   }
 });
-

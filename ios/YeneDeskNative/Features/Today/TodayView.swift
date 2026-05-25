@@ -462,6 +462,7 @@ struct TaskFocusRow: View {
                     .imageScale(.large)
             }
             .buttonStyle(.plain)
+            .accessibilityLabel(task.isCompleted ? "Reopen task \(task.content)" : "Complete task \(task.content)")
             VStack(alignment: .leading, spacing: 5) {
                 Text(task.content)
                     .font(.body.weight(.medium))
@@ -475,12 +476,10 @@ struct TaskFocusRow: View {
                 Image(systemName: "trash")
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("Delete task")
+            .accessibilityLabel("Delete task \(task.content)")
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .adaptiveGlassCard(cornerRadius: DeskDesign.cornerRadius, interactive: true, tint: task.isCompleted ? DeskDesign.success.opacity(0.08) : DeskDesign.accent.opacity(0.08))
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("Task \(task.content)")
     }
 
     private var taskMeta: String {

@@ -2,6 +2,10 @@ import { createContext, useContext } from 'react'
 
 export const DeskChatContext = createContext(null)
 
+export function useOptionalDeskChatContext() {
+  return useContext(DeskChatContext)
+}
+
 export function useDeskChatContext() {
   const context = useContext(DeskChatContext)
   if (!context) {

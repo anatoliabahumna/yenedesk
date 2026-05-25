@@ -139,6 +139,7 @@ function OwnerSetupScreen({ onConfigured }) {
   const [username, setUsername] = useState('owner')
   const [password, setPassword] = useState('')
   const [confirm, setConfirm] = useState('')
+  const [setupToken, setSetupToken] = useState('')
   const [error, setError] = useState('')
   const [pending, setPending] = useState(false)
   const score = Math.min(100, Math.round((password.length / 16) * 60) + (/[A-Z]/.test(password) ? 10 : 0) + (/\d/.test(password) ? 10 : 0) + (/[^A-Za-z0-9]/.test(password) ? 20 : 0))
@@ -152,7 +153,7 @@ function OwnerSetupScreen({ onConfigured }) {
     }
     setPending(true)
     try {
-      await setupOwnerAuth(username, password)
+      await setupOwnerAuth(username, password, setupToken)
       await onConfigured()
     } catch (setupError) {
       setError(setupError.message)
@@ -185,6 +186,10 @@ function OwnerSetupScreen({ onConfigured }) {
             <div className="flex flex-col gap-2">
               <Label htmlFor="setup-confirm">Confirm password</Label>
               <Input id="setup-confirm" type="password" autoComplete="new-password" value={confirm} onChange={(event) => setConfirm(event.target.value)} />
+            </div>
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="setup-token">Setup token</Label>
+              <Input id="setup-token" type="password" autoComplete="one-time-code" value={setupToken} onChange={(event) => setSetupToken(event.target.value)} />
             </div>
             {error ? (
               <Alert variant="destructive">

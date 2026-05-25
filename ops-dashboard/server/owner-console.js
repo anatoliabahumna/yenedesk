@@ -363,7 +363,7 @@ export function buildEnrollmentInstructions({ target, token, id, controlPlaneUrl
     `  - docker run -d --restart unless-stopped --name yenedesk -p 80:8080 -e YENEDESK_OWNER_CONTROL_PLANE=${controlPlaneUrl} -e YENEDESK_OWNER_ENROLLMENT_TOKEN=${token} ${image}`,
     `  - curl -fsS -X POST ${controlPlaneUrl}/admin-api/agent/enroll -H 'Content-Type: application/json' -d '{"token":"${token}","target":"vps"}' || true`,
   ].join('\n')
-  const dockerCommand = `docker run -d --restart unless-stopped --name yenedesk -p 8080:8080 -e YENEDESK_OWNER_CONTROL_PLANE=${controlPlaneUrl} -e YENEDESK_OWNER_ENROLLMENT_TOKEN=${token} ${image}`
+  const dockerCommand = `docker run -d --restart unless-stopped --name yenedesk -p 127.0.0.1:8080:8080 -e YENEDESK_OWNER_CONTROL_PLANE=${controlPlaneUrl} -e YENEDESK_OWNER_ENROLLMENT_TOKEN=${token} ${image}`
   const localCommand = `curl -fsSL ${controlPlaneUrl}/install/yenedesk.sh | YENEDESK_OWNER_CONTROL_PLANE=${controlPlaneUrl} YENEDESK_OWNER_ENROLLMENT_TOKEN=${token} sh`
   return {
     id,

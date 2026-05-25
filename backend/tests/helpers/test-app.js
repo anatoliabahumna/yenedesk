@@ -22,6 +22,7 @@ function createTestApp({ env = {} } = {}) {
     LOG_DIR: logDir,
     NODE_ENV: 'test',
     API_KEY: '',
+    YENEDESK_DEV_AUTH_BYPASS: '1',
     ...env,
   };
   const previousEnv = new Map();

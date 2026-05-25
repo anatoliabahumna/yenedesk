@@ -65,12 +65,6 @@ function resolveQueryDateRange(payload, defaultPeriod) {
   });
 }
 
-function buildDateClause(column, start, end) {
-  if (!start && !end) return { clause: '', params: [] };
-  if (start === end) return { clause: `AND ${column} = ?`, params: [start] };
-  return { clause: `AND ${column} BETWEEN ? AND ?`, params: [start, end] };
-}
-
 function tableExists(activeDb, name) {
   return Boolean(
     activeDb

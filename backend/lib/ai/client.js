@@ -54,11 +54,10 @@ function getObserver(options) {
   return require('./observer');
 }
 
-function buildUpstreamError({ config, response, text }) {
-  const err = new Error(`AI request to ${config.provider} failed (${response.status})${text ? `: ${text.slice(0, 300)}` : ''}`);
-  // 502 = upstream gateway error. Marking expose=true so the iOS app sees
-  // the real provider message (bad model, bad key, rate limit, etc.)
-  // instead of a useless generic 500.
+function buildUpstreamError({ response }) {
+  const err = new Error(`AI provider request failed (status ${response.status})`);
+  // Keep client-facing and persisted errors generic. Provider error bodies can
+  // echo prompt snippets, proxy diagnostics, model IDs, and other sensitive data.
   err.status = 502;
   err.expose = true;
   err.upstreamStatus = response.status;
@@ -280,8 +279,7 @@ async function chatComplete({
       });
 
       if (!upstreamResponse.ok) {
-        const text = await upstreamResponse.text().catch(() => '');
-        throw buildUpstreamError({ config, response: upstreamResponse, text });
+        throw buildUpstreamError({ response: upstreamResponse });
       }
 
       return upstreamResponse;

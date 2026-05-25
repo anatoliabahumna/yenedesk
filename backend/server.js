@@ -41,6 +41,7 @@ const IS_PRODUCTION = process.env.NODE_ENV === 'production';
 // Initialize database
 const db = require('./database');
 const { createScheduler } = require('./lib/scheduler');
+const { assertSafeDevAuthListen } = require('./lib/auth-policy');
 
 if (TRUST_PROXY) {
   const parsedTrustProxy = Number(TRUST_PROXY);
@@ -116,6 +117,8 @@ app.get('/api/ready', (req, res) => {
 app.use(errorHandler);
 
 if (require.main === module) {
+  assertSafeDevAuthListen({ host: HOST, env: process.env, db, logger });
+
   const scheduler = createScheduler({
     db,
     timezone: process.env.TZ || 'UTC',

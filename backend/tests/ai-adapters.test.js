@@ -544,8 +544,7 @@ test('client: surfaces non-2xx as Error with status', async () => {
       err.status === 502 &&            // normalized to gateway-style status for the client
       err.upstreamStatus === 429 &&    // original upstream status preserved
       err.expose === true &&           // surfaced through errorHandler instead of "Internal server error"
-      /openai/.test(err.message) &&
-      /rate limited/.test(err.message),
+      err.message === 'AI provider request failed (status 429)',
   );
 });
 

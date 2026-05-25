@@ -129,9 +129,10 @@ describe('auth routes', () => {
     const login = await request.post('/api/auth/login', {
       body: { password: 'correct horse battery staple' },
     });
-    const cookie = getCookieHeader(login);
+    const cookie = getCookieHeaders(login).join('; ');
+    const csrf = getCookieValue(login, 'yenedesk_csrf');
     const change = await request.post('/api/auth/change-password', {
-      headers: { Cookie: cookie },
+      headers: { Cookie: cookie, 'X-CSRF-Token': csrf },
       body: {
         currentPassword: 'correct horse battery staple',
         newPassword: 'new correct horse battery staple',
@@ -148,6 +149,46 @@ describe('auth routes', () => {
     assert.deepEqual(change.body, { ok: true });
     assert.equal(oldPasswordLogin.status, 401);
     assert.equal(newPasswordLogin.status, 200);
+  });
+
+  it('requires a matching CSRF header for password changes', async () => {
+    const { request } = setupTestApp({
+      env: {
+        NODE_ENV: 'production',
+        ADMIN_PASSWORD: 'correct horse battery staple',
+        SESSION_SECRET: 'test-session-secret',
+        API_KEY: '',
+      },
+    });
+
+    const login = await request.post('/api/auth/login', {
+      body: { password: 'correct horse battery staple' },
+    });
+    const cookie = getCookieHeaders(login).join('; ');
+    const csrf = getCookieValue(login, 'yenedesk_csrf');
+    const payload = {
+      currentPassword: 'correct horse battery staple',
+      newPassword: 'new correct horse battery staple',
+    };
+
+    const missingHeader = await request.post('/api/auth/change-password', {
+      headers: { Cookie: cookie },
+      body: payload,
+    });
+    const wrongHeader = await request.post('/api/auth/change-password', {
+      headers: { Cookie: cookie, 'X-CSRF-Token': 'wrong-token' },
+      body: payload,
+    });
+    const validHeader = await request.post('/api/auth/change-password', {
+      headers: { Cookie: cookie, 'X-CSRF-Token': csrf },
+      body: payload,
+    });
+
+    assert.equal(missingHeader.status, 403);
+    assert.deepEqual(missingHeader.body, { error: 'CSRF token required' });
+    assert.equal(wrongHeader.status, 403);
+    assert.deepEqual(wrongHeader.body, { error: 'CSRF token required' });
+    assert.equal(validHeader.status, 200);
   });
 
   it('requires matching CSRF headers for cookie-authenticated mutations', async () => {

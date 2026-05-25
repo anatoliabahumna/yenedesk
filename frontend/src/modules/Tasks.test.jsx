@@ -2,18 +2,21 @@ import { QueryClientProvider } from '@tanstack/react-query'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ToastContext } from '@/components/ui/use-toast'
+import { DeskChatContext } from '@/contexts/deskChatContextValue'
 import { createQueryClient } from '@/lib/query'
 import { mockJsonResponse } from '@/test/http'
 import { createToastMock } from '@/test/test-utils'
 import Tasks from './Tasks'
 
-function renderTasks({ toast = createToastMock() } = {}) {
+function renderTasks({ toast = createToastMock(), deskChat = null } = {}) {
   const queryClient = createQueryClient()
 
   const Wrapper = ({ children }) => (
     <QueryClientProvider client={queryClient}>
       <ToastContext.Provider value={{ toast, removeToast: vi.fn() }}>
-        {children}
+        <DeskChatContext.Provider value={deskChat}>
+          {children}
+        </DeskChatContext.Provider>
       </ToastContext.Provider>
     </QueryClientProvider>
   )
@@ -135,5 +138,32 @@ describe('Tasks', () => {
     screen.getByLabelText('Task').blur()
     fireEvent.keyDown(window, { key: '/' })
     await waitFor(() => expect(screen.getByLabelText('Find older tasks')).toHaveFocus())
+  })
+
+  it('opens footer Ask with the selected task context', async () => {
+    const fetchMock = vi.fn(() => mockJsonResponse(todayTasks))
+    vi.stubGlobal('fetch', fetchMock)
+    const openWithSeed = vi.fn()
+
+    renderTasks({
+      deskChat: {
+        openWithSeed,
+      },
+    })
+
+    await screen.findByRole('listitem', { name: 'Task: First task' })
+    fireEvent.keyDown(window, { key: 'j' })
+    await waitFor(() => expect(screen.getAllByRole('listitem')[1]).toHaveAttribute('aria-selected', 'true'))
+    fireEvent.click(screen.getByRole('button', { name: 'Ask Desk Chat about the selected task…' }))
+
+    expect(openWithSeed).toHaveBeenCalledWith({
+      ref: {
+        module: 'tasks',
+        id: 2,
+        title: 'Second task',
+        raw: todayTasks[1],
+      },
+      prompt: 'Help me plan this task: Second task',
+    })
   })
 })

@@ -75,4 +75,19 @@ describe('useFinanceData', () => {
     expect(thrownError.message).toBe('A record with that value already exists')
     expect(result.current.categories).toEqual([{ id: 1, name: 'Rent', kind: 'expense' }])
   })
+
+  it('exposes load errors instead of presenting empty data as success', async () => {
+    const toast = createToastMock()
+    globalThis.fetch = vi.fn((url) => (
+      String(url).includes('/api/finance/categories')
+        ? mockJsonResponse({ error: 'Finance failed' }, { status: 500 })
+        : mockJsonResponse([])
+    ))
+
+    const { result } = renderHook(() => useFinanceData(toast), { wrapper: createWrapper() })
+
+    await waitFor(() => expect(result.current.isError).toBe(true), { timeout: 3000 })
+    expect(result.current.error.message).toBe('Finance failed')
+    expect(result.current.categories).toEqual([])
+  })
 })

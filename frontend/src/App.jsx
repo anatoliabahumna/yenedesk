@@ -16,11 +16,22 @@ const Fitness = lazy(() => import('./modules/Fitness'))
 const Meals = lazy(() => import('./modules/Meals'))
 
 function RequireAuth() {
-  const { status, isAuthenticated } = useAuth()
+  const { status, isAuthenticated, error } = useAuth()
   const location = useLocation()
 
   if (status === 'loading') {
     return <div className="flex min-h-screen items-center justify-center p-6 text-sm text-muted-foreground">Loading…</div>
+  }
+
+  if (status === 'error') {
+    return (
+      <div className="flex min-h-screen items-center justify-center p-6 text-center">
+        <div role="alert" className="max-w-md rounded-md border border-border bg-surface p-5">
+          <h1 className="text-base font-semibold text-foreground">Session check failed</h1>
+          <p className="mt-2 text-sm text-muted-foreground">{error?.message || 'Try again after the backend is reachable.'}</p>
+        </div>
+      </div>
+    )
   }
 
   if (!isAuthenticated) {
@@ -28,6 +39,15 @@ function RequireAuth() {
   }
 
   return <Layout />
+}
+
+function NotFound() {
+  return (
+    <div role="alert" className="rounded-md border border-border bg-surface p-6">
+      <h1 className="text-base font-semibold text-foreground">Page not found</h1>
+      <p className="mt-2 text-sm text-muted-foreground">This route does not exist in YeneDesk.</p>
+    </div>
+  )
 }
 
 function App() {
@@ -49,6 +69,7 @@ function App() {
                   <Route path="/meals" element={<Meals />} />
                   <Route path="/review" element={<Review />} />
                   <Route path="/settings" element={<Settings />} />
+                  <Route path="*" element={<NotFound />} />
                 </Route>
               </Routes>
             </Suspense>

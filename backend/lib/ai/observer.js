@@ -43,6 +43,14 @@ function statusCodeFor({ response, error }) {
   return error ? null : 200;
 }
 
+function safeErrorMessage(error) {
+  if (!error) return null;
+  if (Number.isInteger(error.upstreamStatus)) {
+    return `AI provider request failed (status ${error.upstreamStatus})`;
+  }
+  return 'AI request failed';
+}
+
 function record(input = {}, deps = {}) {
   const activeDb = deps.db || db;
   const activeLogger = deps.logger || logger;
@@ -103,7 +111,7 @@ function record(input = {}, deps = {}) {
       retry_count,
       response?.finish_reason || response?.finishReason || null,
       countToolCalls(response || {}),
-      error?.message || null,
+      safeErrorMessage(error),
     );
   } catch (observerError) {
     activeLogger.warn({ err: observerError }, 'failed to record ai call');

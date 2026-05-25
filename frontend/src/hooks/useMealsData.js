@@ -90,6 +90,8 @@ export function useMealsData() {
     recipes: recipesQuery.data || [],
     mealPlans: plansQuery.data || [],
     isLoading: recipesQuery.isLoading || plansQuery.isLoading,
+    isError: recipesQuery.isError || plansQuery.isError,
+    error: recipesQuery.error || plansQuery.error || null,
     saveRecipe,
     savePlan,
     deleteRecipe,

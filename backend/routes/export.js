@@ -9,6 +9,14 @@ function csvEscape(value) {
   return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
+function csvCell(value) {
+  const text = String(value ?? '');
+  const safeText = typeof value === 'number' || !/^[=+\-@]/.test(text.trimStart())
+    ? text
+    : `'${text}`;
+  return csvEscape(safeText);
+}
+
 router.get('/tasks', (_req, res) => {
   const tasks = db.prepare('SELECT * FROM tasks WHERE deleted_at IS NULL ORDER BY created_at DESC').all();
   res.set('Content-Type', 'application/json; charset=utf-8');
@@ -63,7 +71,7 @@ router.get('/finance', (req, res) => {
       row.category,
       row.amount,
       row.note || '',
-    ].map(csvEscape).join(',')),
+    ].map(csvCell).join(',')),
   ].join('\n');
 
   res.set('Content-Type', 'text/csv; charset=utf-8');

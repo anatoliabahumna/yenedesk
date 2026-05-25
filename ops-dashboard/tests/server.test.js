@@ -57,6 +57,39 @@ test('server refuses protected APIs when admin auth is not configured', async ()
   })
 })
 
+test('first-run setup rejects remote requests without a setup token', async () => {
+  const dataDir = await fs.mkdtemp(path.join(os.tmpdir(), 'remote-setup-gate-'))
+  const app = createApp({
+    repoRoot: process.cwd(),
+    dataDir,
+    username: 'admin',
+    passwordHash: '',
+    sessionSecret: '',
+    setupToken: 'setup-token-with-enough-entropy',
+    isProduction: false,
+  })
+
+  await withServer(app, async (baseUrl) => {
+    const blocked = await request(baseUrl, '/admin-api/auth/setup', {
+      method: 'POST',
+      headers: { 'X-Forwarded-For': '203.0.113.10' },
+      body: JSON.stringify({ username: 'admin', password: 'long local admin password' }),
+    })
+    const allowed = await request(baseUrl, '/admin-api/auth/setup', {
+      method: 'POST',
+      headers: {
+        'X-Forwarded-For': '203.0.113.10',
+        'X-YeneDesk-Setup-Token': 'setup-token-with-enough-entropy',
+      },
+      body: JSON.stringify({ username: 'admin', password: 'long local admin password' }),
+    })
+
+    assert.equal(blocked.response.status, 403)
+    assert.equal(allowed.response.status, 200)
+    assert.equal(allowed.body.auth.configured, true)
+  })
+})
+
 test('session auth protects snapshot and CSRF protects mutations', async () => {
   const passwordHash = await hashPassword('long local admin password')
   const app = createApp({

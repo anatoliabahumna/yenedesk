@@ -103,7 +103,7 @@ function WeeklyBars({ bars }) {
 
 export default function Fitness({ embedded = false } = {}) {
   const { toast } = useToast()
-  const { workouts, isLoading, saveWorkout, deleteWorkout } = useFitnessData(toast)
+  const { workouts, isLoading, isError, error, saveWorkout, deleteWorkout } = useFitnessData(toast)
   const [isDialogOpen, setIsDialogOpen] = useState(false)
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false)
   const [currentWorkout, setCurrentWorkout] = useState(null)
@@ -258,6 +258,15 @@ export default function Fitness({ embedded = false } = {}) {
           ))}
         </Surface>
       </div>
+    )
+  }
+
+  if (isError) {
+    return (
+      <Surface role="alert" className="space-y-2 p-5">
+        <h2 className="text-sm font-semibold text-foreground">Fitness data failed to load</h2>
+        <p className="text-sm text-muted-foreground">{error?.message || 'Check the backend and try again.'}</p>
+      </Surface>
     )
   }
 

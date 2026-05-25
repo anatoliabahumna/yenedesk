@@ -121,6 +121,18 @@ function scheduleNoteEmbedding(note) {
   if (note) scheduleEmbedNote(note.id, note.content_text || '');
 }
 
+function sanitizePersistedJournalContent(note) {
+  if (!note) return note;
+  const sanitizedContent = sanitizeNoteHtml(note.content || '');
+  const sanitizedText = htmlToText(sanitizedContent);
+  if (sanitizedContent !== note.content || sanitizedText !== note.content_text) {
+    db.prepare('UPDATE notes SET content = ?, content_text = ?, updated_at = datetime(\'now\') WHERE id = ?')
+      .run(sanitizedContent, sanitizedText, note.id);
+    return { ...note, content: sanitizedContent, content_text: sanitizedText };
+  }
+  return note;
+}
+
 router.get('/search', validate(searchNotesSchema), (req, res) => {
   const { q, limit = 20, offset = 0 } = req.query;
   res.json({ results: searchNotes(db, q, { limit, offset }) });
@@ -160,6 +172,7 @@ router.delete('/tags/:tag', validate(tagParamsSchema), (req, res) => {
 router.post('/journal/today', (_req, res) => {
   const date = todayString();
   const prompt = getSavedSetting('journal.prompt') || 'What happened today? What did you learn?';
+  const content = sanitizeNoteHtml(`<p>${prompt}</p>`);
   const tx = db.transaction(() => {
     db.prepare(`
       INSERT INTO notes (title, content, content_text, kind, journal_date, created_at, updated_at)
@@ -167,13 +180,13 @@ router.post('/journal/today', (_req, res) => {
       ON CONFLICT(journal_date) WHERE journal_date IS NOT NULL DO UPDATE SET
         deleted_at = NULL,
         updated_at = datetime('now')
-    `).run(`Journal · ${date}`, `<p>${prompt}</p>`, prompt, date);
+    `).run(`Journal · ${date}`, content, htmlToText(content), date);
 
     return db.prepare('SELECT id FROM notes WHERE journal_date = ? AND deleted_at IS NULL').get(date);
   });
 
   const row = tx();
-  const note = selectNote(row.id);
+  const note = sanitizePersistedJournalContent(selectNote(row.id));
   scheduleNoteEmbedding(note);
   return res.json(note);
 });

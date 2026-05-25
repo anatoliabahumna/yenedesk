@@ -727,6 +727,49 @@ describe('ids, conflicts, and safe errors', () => {
   });
 });
 
+describe('integration route hardening', () => {
+  it('keeps Telegram webhook metadata behind API auth while allowing POST webhook auth to run itself', async () => {
+    const { request } = setupTestApp({
+      env: {
+        NODE_ENV: 'production',
+        API_KEY: 'test-api-key',
+        TELEGRAM_BOT_TOKEN: 'telegram-token',
+        TELEGRAM_ALLOWED_USER_ID: '12345',
+        TELEGRAM_WEBHOOK_SECRET: 'telegram-secret',
+      },
+    });
+
+    const unauthorizedGet = await request.get('/api/integrations/telegram/webhook');
+    const authorizedGet = await request.get('/api/integrations/telegram/webhook', {
+      headers: { Authorization: 'Bearer test-api-key' },
+    });
+    const webhookPost = await request.post('/api/integrations/telegram/webhook', {
+      body: { update_id: 1 },
+    });
+
+    assert.equal(unauthorizedGet.status, 401);
+    assert.equal(authorizedGet.status, 200);
+    assert.equal(webhookPost.status, 401);
+    assert.deepEqual(webhookPost.body, { error: 'Invalid webhook secret' });
+  });
+
+  it('escapes spreadsheet formula prefixes in CSV exports', async () => {
+    const { request, db } = setupTestApp();
+    const categoryId = db
+      .prepare("INSERT INTO finance_categories (name, kind) VALUES (?, ?) RETURNING id")
+      .get('=HYPERLINK("https://evil.test")', 'expense').id;
+    db.prepare('INSERT INTO finance_transactions (category_id, amount, date, note) VALUES (?, ?, ?, ?)')
+      .run(categoryId, 12.5, '2026-05-15', '@SUM(1,1)');
+
+    const response = await request.get('/api/export/finance');
+
+    assert.equal(response.status, 200);
+    assert.match(response.text, /'="?HYPERLINK/);
+    assert.match(response.text, /'@SUM/);
+    assert.equal(response.text.includes(',12.5,'), true);
+  });
+});
+
 describe('dashboard configuration', () => {
   it('persists the dashboard weather location', async () => {
     const { request } = setupTestApp();
@@ -1059,6 +1102,7 @@ describe('dashboard configuration', () => {
   });
 
   it('emits an SSE error frame when the streaming model request fails after headers flush', async () => {
+    const sentinel = 'SENTINEL_SECRET_PROMPT_SNIPPET';
     const originalFetch = global.fetch;
     global.fetch = async (url) => {
       if (!String(url).includes('api.fireworks.ai')) {
@@ -1066,8 +1110,8 @@ describe('dashboard configuration', () => {
       }
       return {
         ok: false,
-        status: 503,
-        text: async () => 'upstream unavailable',
+        status: 400,
+        text: async () => `upstream unavailable ${sentinel}`,
       };
     };
     cleanups.push(() => {
@@ -1093,7 +1137,181 @@ describe('dashboard configuration', () => {
     assert.equal(response.status, 200);
     assert.equal(String(response.headers['content-type']).includes('text/event-stream'), true);
     assert.equal(events.at(-1).event, 'error');
-    assert.equal(events.at(-1).data.error.includes('upstream unavailable'), true);
+    assert.deepEqual(events.at(-1).data, {
+      error: 'AI provider request failed (status 400)',
+      upstreamStatus: 400,
+    });
+    assert.equal(response.text.includes(sentinel), false);
+  });
+
+  it('does not persist hidden context after provider failure or replay it on the next prompt', async () => {
+    const sentinel = 'SENTINEL_CONTEXT_SECRET';
+    const originalFetch = global.fetch;
+    const calls = [];
+    global.fetch = async (url, options = {}) => {
+      calls.push({ url, options });
+      if (!String(url).includes('api.fireworks.ai')) {
+        throw new Error(`Unhandled fetch URL in test: ${url}`);
+      }
+
+      if (calls.length === 1) {
+        return {
+          ok: false,
+          status: 400,
+          text: async () => `provider echoed ${sentinel}`,
+        };
+      }
+
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          choices: [{
+            message: {
+              tool_calls: [{
+                function: {
+                  name: 'answer_query',
+                  arguments: JSON.stringify({ reply: 'Clean follow-up.' }),
+                },
+              }],
+            },
+          }],
+        }),
+      };
+    };
+    cleanups.push(() => {
+      global.fetch = originalFetch;
+    });
+
+    const { request, db } = setupTestApp({
+      env: {
+        FIREWORKS_API_KEY: 'test-key',
+        FIREWORKS_MODEL: 'test-model',
+      },
+    });
+
+    const failed = await request.post('/api/ai/ask', {
+      headers: { 'X-YeneDesk-Device-Id': 'ios-device-context' },
+      body: {
+        question: 'use this task context',
+        contextRef: {
+          module: 'tasks',
+          id: 1,
+          title: 'Secret task',
+          raw: { content: sentinel },
+        },
+      },
+    });
+    const followUp = await request.post('/api/ai/ask', {
+      headers: { 'X-YeneDesk-Device-Id': 'ios-device-context' },
+      body: { question: 'what happened next?' },
+    });
+    const messages = await request.get('/api/ai/conversations/1/messages', {
+      headers: { 'X-YeneDesk-Device-Id': 'ios-device-context' },
+    });
+    const persistedMessages = db
+      .prepare('SELECT role, content FROM ai_messages ORDER BY id')
+      .all();
+    const secondRequest = JSON.parse(calls[1].options.body);
+
+    assert.equal(failed.status, 502);
+    assert.equal(failed.body.error, 'AI provider request failed (status 400)');
+    assert.equal(followUp.status, 200);
+    assert.equal(JSON.stringify(secondRequest.messages).includes(sentinel), false);
+    assert.equal(JSON.stringify(messages.body.messages).includes(sentinel), false);
+    assert.equal(JSON.stringify(persistedMessages).includes(sentinel), false);
+  });
+
+  it('does not replay legacy persisted hidden context rows', async () => {
+    const sentinel = 'SENTINEL_LEGACY_CONTEXT_SECRET';
+    const originalFetch = global.fetch;
+    const calls = [];
+    global.fetch = async (url, options = {}) => {
+      calls.push({ url, options });
+      if (!String(url).includes('api.fireworks.ai')) {
+        throw new Error(`Unhandled fetch URL in test: ${url}`);
+      }
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          choices: [{
+            message: {
+              tool_calls: [{
+                function: {
+                  name: 'answer_query',
+                  arguments: JSON.stringify({ reply: 'Legacy context ignored.' }),
+                },
+              }],
+            },
+          }],
+        }),
+      };
+    };
+    cleanups.push(() => {
+      global.fetch = originalFetch;
+    });
+
+    const { request, db } = setupTestApp({
+      env: {
+        FIREWORKS_API_KEY: 'test-key',
+        FIREWORKS_MODEL: 'test-model',
+      },
+    });
+    const conversationId = db
+      .prepare('INSERT INTO ai_conversations (surface, external_key) VALUES (?, ?) RETURNING id')
+      .get('web', 'device:legacy-context').id;
+    db.prepare('INSERT INTO ai_messages (conversation_id, role, content) VALUES (?, ?, ?)')
+      .run(conversationId, 'user', `Tool result for context: {"raw":"${sentinel}"}`);
+
+    const response = await request.post('/api/ai/ask', {
+      headers: { 'X-YeneDesk-Device-Id': 'legacy-context' },
+      body: { question: 'do not replay hidden context' },
+    });
+    const messages = await request.get(`/api/ai/conversations/${conversationId}/messages`, {
+      headers: { 'X-YeneDesk-Device-Id': 'legacy-context' },
+    });
+    const providerRequest = JSON.parse(calls[0].options.body);
+
+    assert.equal(response.status, 200);
+    assert.equal(JSON.stringify(providerRequest.messages).includes(sentinel), false);
+    assert.equal(JSON.stringify(messages.body.messages).includes(sentinel), false);
+  });
+
+  it('redacts upstream provider error bodies from ai_calls persistence', async () => {
+    const sentinel = 'SENTINEL_AI_CALL_SECRET';
+    const originalFetch = global.fetch;
+    global.fetch = async (url) => {
+      if (!String(url).includes('api.fireworks.ai')) {
+        throw new Error(`Unhandled fetch URL in test: ${url}`);
+      }
+      return {
+        ok: false,
+        status: 400,
+        text: async () => `proxy diagnostic ${sentinel}`,
+      };
+    };
+    cleanups.push(() => {
+      global.fetch = originalFetch;
+    });
+
+    const { request, db } = setupTestApp({
+      env: {
+        FIREWORKS_API_KEY: 'test-key',
+        FIREWORKS_MODEL: 'test-model',
+      },
+    });
+
+    const response = await request.post('/api/ai/ask', {
+      headers: { 'X-YeneDesk-Device-Id': 'ios-device-ai-calls' },
+      body: { question: `do not leak ${sentinel}` },
+    });
+    const calls = db.prepare('SELECT error_message FROM ai_calls ORDER BY id').all();
+
+    assert.equal(response.status, 502);
+    assert.equal(response.body.error, 'AI provider request failed (status 400)');
+    assert.equal(JSON.stringify(calls).includes(sentinel), false);
+    assert.equal(calls.at(-1).error_message, 'AI provider request failed (status 400)');
   });
 });
 

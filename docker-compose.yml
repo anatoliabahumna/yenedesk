@@ -27,7 +27,7 @@ services:
       TELEGRAM_ALLOWED_USER_ID: ${TELEGRAM_ALLOWED_USER_ID:-}
       TELEGRAM_WEBHOOK_SECRET: ${TELEGRAM_WEBHOOK_SECRET:-}
     ports:
-      - "3010:3010"
+      - "127.0.0.1:3010:3010"
     volumes:
       - yenedesk-data:/data
     healthcheck:
@@ -43,7 +43,7 @@ services:
       dockerfile: Dockerfile.frontend
     profiles: ["app", "local"]
     ports:
-      - "8080:80"
+      - "127.0.0.1:8080:80"
     depends_on:
       - backend
     healthcheck:
@@ -69,6 +69,7 @@ services:
       YENEDESK_ADMIN_USERNAME: ${YENEDESK_ADMIN_USERNAME:-admin}
       YENEDESK_ADMIN_PASSWORD_HASH: ${YENEDESK_ADMIN_PASSWORD_HASH:-}
       YENEDESK_ADMIN_SESSION_SECRET: ${YENEDESK_ADMIN_SESSION_SECRET:-}
+      YENEDESK_ADMIN_SETUP_TOKEN: ${YENEDESK_ADMIN_SETUP_TOKEN:-}
       YENEDESK_ADMIN_ENABLE_MUTATIONS: ${YENEDESK_ADMIN_ENABLE_MUTATIONS:-false}
       YENEDESK_ADMIN_ACTION_CONFIRMATION: ${YENEDESK_ADMIN_ACTION_CONFIRMATION:-YENEDESK}
       YENEDESK_BACKEND_URL: http://backend:3010
@@ -79,7 +80,7 @@ services:
       YENEDESK_ADMIN_GITHUB_TOKEN: ${YENEDESK_ADMIN_GITHUB_TOKEN:-}
       YENEDESK_ADMIN_GITHUB_DEPLOY_WORKFLOW: ${YENEDESK_ADMIN_GITHUB_DEPLOY_WORKFLOW:-deploy-production.yml}
     ports:
-      - "3020:3020"
+      - "127.0.0.1:3020:3020"
     depends_on:
       backend:
         condition: service_healthy

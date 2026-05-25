@@ -195,6 +195,8 @@ export function useFinanceData(toast) {
     categories: categoriesQuery.data || [],
     transactions: transactionsQuery.data || [],
     isLoading: categoriesQuery.isLoading || transactionsQuery.isLoading,
+    isError: categoriesQuery.isError || transactionsQuery.isError,
+    error: categoriesQuery.error || transactionsQuery.error || null,
     fetchData,
     saveCategory,
     saveTransaction,

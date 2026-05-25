@@ -104,7 +104,7 @@ function RecurringPanel({ recurring, onAction }) {
 
 export default function Finance({ embedded = false } = {}) {
   const { toast } = useToast()
-  const { categories, transactions, isLoading, fetchData, saveCategory, saveTransaction, deleteItem } = useFinanceData(toast)
+  const { categories, transactions, isLoading, isError, error, fetchData, saveCategory, saveTransaction, deleteItem } = useFinanceData(toast)
 
   const [activeTab, setActiveTab] = useState('overview')
   const [month, setMonth] = useState(currentMonth())
@@ -473,6 +473,15 @@ export default function Finance({ embedded = false } = {}) {
           ))}
         </Surface>
       </div>
+    )
+  }
+
+  if (isError) {
+    return (
+      <Surface role="alert" className="space-y-2 p-5">
+        <h2 className="text-sm font-semibold text-foreground">Finance data failed to load</h2>
+        <p className="text-sm text-muted-foreground">{error?.message || 'Check the backend and try again.'}</p>
+      </Surface>
     )
   }
 

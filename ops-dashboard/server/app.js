@@ -82,6 +82,35 @@ function badRequestMessages(error) {
   )
 }
 
+function normalizeRemoteAddress(value) {
+  return String(value || '')
+    .trim()
+    .toLowerCase()
+    .replace(/^\[(.*)\]$/, '$1')
+    .replace(/^::ffff:/, '')
+}
+
+function isLocalRequest(req) {
+  const address = normalizeRemoteAddress(req.ip || req.socket?.remoteAddress)
+  return (
+    address === 'localhost' ||
+    address === '::1' ||
+    address.startsWith('127.')
+  )
+}
+
+function safeTokenMatches(actual, expected) {
+  if (!expected || !actual) return false
+  const actualBuffer = Buffer.from(String(actual))
+  const expectedBuffer = Buffer.from(String(expected))
+  return actualBuffer.length === expectedBuffer.length && crypto.timingSafeEqual(actualBuffer, expectedBuffer)
+}
+
+function canRunFirstSetup(req, config) {
+  if (isLocalRequest(req)) return true
+  return safeTokenMatches(req.get('X-YeneDesk-Setup-Token'), config.setupToken)
+}
+
 export function createApp(overrides = {}) {
   const config = getConfig(overrides)
   const currentAuthStatus = () => getAuthStatus(config)
@@ -123,6 +152,11 @@ export function createApp(overrides = {}) {
     try {
       if (currentAuthStatus().configured) {
         return res.status(409).json({ error: 'Owner account is already configured.' })
+      }
+      if (!canRunFirstSetup(req, config)) {
+        return res.status(403).json({
+          error: 'Owner setup must be completed locally or with a valid setup token.',
+        })
       }
       const username = String(req.body?.username || 'owner').trim()
       const password = String(req.body?.password || '')

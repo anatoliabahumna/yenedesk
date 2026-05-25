@@ -17,7 +17,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react'
-import { useDeskChatContext } from '@/contexts/deskChatContextValue'
+import { useOptionalDeskChatContext } from '@/contexts/deskChatContextValue'
 import { Masthead } from '@/components/app/Masthead'
 import { SegmentedControl } from '@/components/app/SegmentedControl'
 import { Badge } from '@/components/ui/badge'
@@ -59,13 +59,7 @@ function rollbackNoteQueries(queryClient, snapshot) {
 }
 
 export default function Notes() {
-  let openWithSeed = null
-  try {
-    const context = useDeskChatContext()
-    openWithSeed = context.openWithSeed
-  } catch {
-    // Ignored in test environment without provider
-  }
+  const openWithSeed = useOptionalDeskChatContext()?.openWithSeed
 
   const [searchQuery, setSearchQuery] = useState('')
   const [kindFilter, setKindFilter] = useState('all')

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { ArrowRight, Check, Eraser, History, Pencil, Sparkles, Square, Trash2, X } from 'lucide-react'
 import {
   Drawer,
@@ -59,7 +59,7 @@ export function DeskChatDrawer({ open, onOpenChange }) {
   }, [seed])
 
   // Lazy-load history rail only when rail is open
-  const loadConversationsList = async () => {
+  const loadConversationsList = useCallback(async () => {
     setLoadingConversations(true)
     setRailError(null)
     try {
@@ -73,20 +73,20 @@ export function DeskChatDrawer({ open, onOpenChange }) {
     } finally {
       setLoadingConversations(false)
     }
-  }
+  }, [])
 
   useEffect(() => {
     if (railOpen && open) {
       loadConversationsList()
     }
-  }, [railOpen, open])
+  }, [loadConversationsList, railOpen, open])
 
   // Re-fetch conversations list when active conversation changes or streaming finishes
   useEffect(() => {
     if (railOpen && open && !isStreaming) {
       loadConversationsList()
     }
-  }, [activeConversationId, isStreaming])
+  }, [activeConversationId, isStreaming, loadConversationsList, open, railOpen])
 
   const handleSend = () => {
     const text = input.trim()

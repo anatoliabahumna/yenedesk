@@ -13,9 +13,10 @@
     "dev:backend": "npm -w @yenedesk/backend run dev",
     "dev:ops": "npm -w @yenedesk/ops-dashboard run dev",
     "test": "npm -w @yenedesk/backend test && npm -w @yenedesk/frontend test && npm -w @yenedesk/ops-dashboard test",
+    "lint:frontend": "npm -w @yenedesk/frontend run lint",
     "build": "npm -w @yenedesk/frontend run build",
     "build:ops": "npm -w @yenedesk/ops-dashboard run build",
-    "ci": "npm run test && npm run build && npm run build:ops",
+    "ci": "npm run test && npm run lint:frontend && npm run build && npm run build:ops",
     "dev:ops:server": "npm -w @yenedesk/ops-dashboard run dev:server",
     "test:ops": "npm -w @yenedesk/ops-dashboard test"
   },

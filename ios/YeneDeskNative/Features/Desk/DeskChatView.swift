@@ -163,6 +163,7 @@ struct DeskChatView: View {
                         Image(systemName: "xmark.circle.fill")
                             .foregroundStyle(.secondary)
                     }
+                    .accessibilityLabel("Clear active Desk Chat context")
                 }
                 .padding(.horizontal, 12)
                 .padding(.vertical, 6)
@@ -174,6 +175,7 @@ struct DeskChatView: View {
                 TextField("Ask anything...", text: $question)
                     .textFieldStyle(.plain)
                     .padding(10)
+                    .accessibilityLabel("Ask Desk Chat")
                     .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 8))
                     .overlay(
                         RoundedRectangle(cornerRadius: 8)
@@ -188,6 +190,7 @@ struct DeskChatView: View {
                             .font(.title2)
                             .foregroundStyle(DeskDesign.danger)
                     }
+                    .accessibilityLabel("Stop Desk Chat response")
                 } else {
                     Button {
                         let textToSend = question
@@ -201,6 +204,7 @@ struct DeskChatView: View {
                             .foregroundStyle(question.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? Color.secondary : DeskDesign.accent)
                     }
                     .disabled(question.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .accessibilityLabel("Send Desk Chat message")
                 }
             }
             .padding()

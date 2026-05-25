@@ -17,7 +17,9 @@ function cleanupDatabaseFiles(dbPath) {
   for (const suffix of ['', '-shm', '-wal']) {
     try {
       fs.rmSync(`${dbPath}${suffix}`, { force: true });
-    } catch {}
+    } catch {
+      // Cleanup should not hide the test result.
+    }
   }
 }
 

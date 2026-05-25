@@ -25,6 +25,18 @@ function selectNote(id) {
   };
 }
 
+function sanitizePersistedJournalContent(note) {
+  if (!note) return note;
+  const sanitizedContent = sanitizeNoteHtml(note.content || '');
+  const sanitizedText = htmlToText(sanitizedContent);
+  if (sanitizedContent !== note.content || sanitizedText !== note.content_text) {
+    db.prepare('UPDATE notes SET content = ?, content_text = ?, updated_at = datetime(\'now\') WHERE id = ?')
+      .run(sanitizedContent, sanitizedText, note.id);
+    return { ...note, content: sanitizedContent, content_text: sanitizedText };
+  }
+  return note;
+}
+
 router.post('/today', (_req, res) => {
   const date = todayString();
   const prompt = getSavedSetting('journal.prompt') || 'What happened today? What did you learn?';
@@ -43,7 +55,7 @@ router.post('/today', (_req, res) => {
   });
 
   const row = tx();
-  return res.json(selectNote(row.id));
+  return res.json(sanitizePersistedJournalContent(selectNote(row.id)));
 });
 
 module.exports = router;

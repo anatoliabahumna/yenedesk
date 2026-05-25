@@ -224,9 +224,20 @@ function FocusPanel({ task, onComplete }) {
     <section className="flex min-h-0 flex-col overflow-hidden border-r border-border/70 bg-surface px-6 py-5">
       <div className="flex items-center gap-2">
         <span className="yd-eyebrow">in focus · now</span>
+        <Button
+          type="button"
+          variant="secondary"
+          size="sm"
+          className="ml-auto h-7"
+          onClick={() => onComplete(task.id)}
+          aria-label={done ? `Reopen ${taskTitle(task)}` : `Complete ${taskTitle(task)}`}
+        >
+          <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+          {done ? 'Reopen' : 'Complete'}
+        </Button>
         <span className="ml-auto inline-flex items-center gap-1.5 font-data text-[11px] text-primary">
           <span className="h-1.5 w-1.5 rounded-full bg-primary" aria-hidden="true" />
-          open
+          {done ? 'done' : 'open'}
         </span>
       </div>
 

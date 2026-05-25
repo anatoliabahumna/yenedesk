@@ -101,6 +101,8 @@ export function useFitnessData(toast) {
   return {
     workouts: Array.isArray(workoutsQuery.data) ? workoutsQuery.data : [],
     isLoading: workoutsQuery.isLoading,
+    isError: workoutsQuery.isError,
+    error: workoutsQuery.error || null,
     saveWorkout,
     deleteWorkout,
   }

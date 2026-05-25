@@ -38,6 +38,12 @@ function isConfiguredSessionSecret(value) {
   return secret.length >= 32
 }
 
+function isConfiguredSetupToken(value) {
+  const token = String(value || '')
+  if (token.includes('replace-') || token.includes('replace_')) return false
+  return token.length >= 24
+}
+
 function readAuthFile(filePath) {
   try {
     return JSON.parse(fs.readFileSync(filePath, 'utf8'))
@@ -85,6 +91,9 @@ export function getConfig(overrides = {}) {
     sessionSecret:
       overrides.sessionSecret ??
       (isConfiguredSessionSecret(envSessionSecret) ? envSessionSecret : authFile.sessionSecret ?? envSessionSecret ?? ''),
+    setupToken:
+      overrides.setupToken ??
+      (isConfiguredSetupToken(process.env.YENEDESK_ADMIN_SETUP_TOKEN) ? process.env.YENEDESK_ADMIN_SETUP_TOKEN : ''),
     sessionHours: toPositiveInteger(
       overrides.sessionHours || process.env.YENEDESK_ADMIN_SESSION_HOURS,
       8,

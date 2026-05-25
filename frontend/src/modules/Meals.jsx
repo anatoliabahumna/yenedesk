@@ -58,7 +58,7 @@ function MealWeekStrip({ days, onSelectDate }) {
 
 export default function Meals({ embedded = false } = {}) {
   const { toast } = useToast()
-  const { recipes, mealPlans, isLoading, saveRecipe, savePlan, deleteRecipe, deletePlan } = useMealsData(toast)
+  const { recipes, mealPlans, isLoading, isError, error, saveRecipe, savePlan, deleteRecipe, deletePlan } = useMealsData(toast)
 
   const [view, setView] = useState('plans')
   const [isSubmitting, setIsSubmitting] = useState(false)
@@ -290,6 +290,15 @@ export default function Meals({ embedded = false } = {}) {
           ))}
         </Surface>
       </div>
+    )
+  }
+
+  if (isError) {
+    return (
+      <Surface role="alert" className="space-y-2 p-5">
+        <h2 className="text-sm font-semibold text-foreground">Meal data failed to load</h2>
+        <p className="text-sm text-muted-foreground">{error?.message || 'Check the backend and try again.'}</p>
+      </Surface>
     )
   }
 

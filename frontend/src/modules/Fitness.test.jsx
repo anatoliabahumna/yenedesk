@@ -7,6 +7,8 @@ vi.mock('@/hooks/useFitnessData', () => ({
   useFitnessData: () => ({
     workouts: [],
     isLoading: false,
+    isError: false,
+    error: null,
     saveWorkout: vi.fn(),
     deleteWorkout: vi.fn(),
   }),

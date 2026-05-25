@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Loader2, Pencil, RefreshCcw, XCircle, CheckCircle2, Sparkles } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -10,7 +10,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { useToast } from '@/components/ui/use-toast'
 import { useInboxData } from '@/hooks/useInboxData'
 import { formatDateTime } from '@/lib/formatters'
-import { useDeskChatContext } from '@/contexts/deskChatContextValue'
+import { useOptionalDeskChatContext } from '@/contexts/deskChatContextValue'
 import { YDAskBar, YDKbd, YDPill, YDSectionTitle } from '@/components/app/YDPrimitives'
 
 function formatActionSummary(action) {
@@ -164,13 +164,7 @@ export default function InboxPage() {
   const [isSavingEdit, setIsSavingEdit] = useState(false)
   const [selectedId, setSelectedId] = useState(null)
 
-  let openWithSeed = null
-  try {
-    const context = useDeskChatContext()
-    openWithSeed = context?.openWithSeed
-  } catch {
-    // Ignored in test environment
-  }
+  const openWithSeed = useOptionalDeskChatContext()?.openWithSeed
 
   const hasItems = useMemo(() => pending.length > 0 || recent.length > 0, [pending.length, recent.length])
   const selectedIndex = useMemo(() => {
@@ -208,12 +202,12 @@ export default function InboxPage() {
     })
   }
 
-  const selectByIndex = (nextIndex) => {
+  const selectByIndex = useCallback((nextIndex) => {
     const next = pending[nextIndex]
     if (next) setSelectedId(next.id)
-  }
+  }, [pending])
 
-  const handleApply = async (ingestionId) => {
+  const handleApply = useCallback(async (ingestionId) => {
     try {
       setBusyId(ingestionId)
       await confirmIngestion(ingestionId)
@@ -223,9 +217,9 @@ export default function InboxPage() {
     } finally {
       setBusyId(null)
     }
-  }
+  }, [confirmIngestion, toast])
 
-  const handleReject = async (ingestionId) => {
+  const handleReject = useCallback(async (ingestionId) => {
     try {
       setBusyId(ingestionId)
       await cancelIngestion(ingestionId)
@@ -235,7 +229,7 @@ export default function InboxPage() {
     } finally {
       setBusyId(null)
     }
-  }
+  }, [cancelIngestion, toast])
 
   useEffect(() => {
     if (!pending.length) {
@@ -275,7 +269,7 @@ export default function InboxPage() {
 
     window.addEventListener('keydown', handler)
     return () => window.removeEventListener('keydown', handler)
-  }, [editingIngestion, pending, selectedIndex, selectedIngestion])
+  }, [editingIngestion, handleApply, handleReject, pending, selectByIndex, selectedIndex, selectedIngestion])
 
   if (isLoading) {
     return (

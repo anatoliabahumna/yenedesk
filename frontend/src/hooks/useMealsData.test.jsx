@@ -86,4 +86,19 @@ describe('useMealsData', () => {
     )
     await waitFor(() => expect(result.current.mealPlans).toHaveLength(1))
   })
+
+  it('exposes load errors instead of silently rendering an empty kitchen', async () => {
+    const toast = createToastMock()
+    globalThis.fetch = vi.fn((url) => (
+      String(url).includes('/api/meal/recipes')
+        ? mockJsonResponse({ error: 'Recipes failed' }, { status: 500 })
+        : mockJsonResponse([])
+    ))
+
+    const { result } = renderHook(() => useMealsData(toast), { wrapper: createWrapper() })
+
+    await waitFor(() => expect(result.current.isError).toBe(true), { timeout: 3000 })
+    expect(result.current.error.message).toBe('Recipes failed')
+    expect(result.current.recipes).toEqual([])
+  })
 })

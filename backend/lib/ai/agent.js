@@ -22,6 +22,7 @@ const AGENT_TOOLS = [
   ...getToolDefinitions({ purpose: 'parse' }),
   ...getToolDefinitions({ purpose: 'answer' }),
 ];
+const LEGACY_HIDDEN_CONTEXT_PREFIX = 'Tool result for context:';
 const EDIT_RESOLVERS = {
   edit_finance_transaction: findRecentTransaction,
   edit_task: findRecentTask,
@@ -50,6 +51,21 @@ function messageFromRow(row) {
   };
 }
 
+function isLegacyHiddenContextRow(row) {
+  return row?.role === 'user' && String(row.content || '').startsWith(LEGACY_HIDDEN_CONTEXT_PREFIX);
+}
+
+function normalizedEphemeralMessages(messages) {
+  if (!Array.isArray(messages)) return [];
+  return messages
+    .filter((message) => message && ['system', 'user', 'assistant'].includes(message.role))
+    .map((message) => ({
+      role: message.role,
+      content: String(message.content || ''),
+    }))
+    .filter((message) => message.content);
+}
+
 function providerOptions(options, surface) {
   const rest = { ...(options || {}) };
   delete rest.chatComplete;
@@ -58,6 +74,7 @@ function providerOptions(options, surface) {
   delete rest.providerMessageId;
   delete rest.today;
   delete rest.tz;
+  delete rest.ephemeralMessages;
   const requestId = rest.requestId;
 
   return {
@@ -234,7 +251,8 @@ async function runAgent({
   const systemPrompt = buildSystemPrompt(options);
   const messages = [];
   messages.push(
-    ...loadThread(conversationId).map(messageFromRow),
+    ...loadThread(conversationId).filter((row) => !isLegacyHiddenContextRow(row)).map(messageFromRow),
+    ...normalizedEphemeralMessages(options.ephemeralMessages),
     { role: 'user', content: `${parsePrompt.todaySuffix(today)}\n\n${text}` }
   );
   const calls = [];

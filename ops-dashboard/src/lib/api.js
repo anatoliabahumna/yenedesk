@@ -58,9 +58,14 @@ export async function login(username, password) {
   return data
 }
 
-export async function setupOwnerAuth(username, password) {
+export async function setupOwnerAuth(username, password, setupToken = '') {
+  const headers = {}
+  if (String(setupToken || '').trim()) {
+    headers['X-YeneDesk-Setup-Token'] = String(setupToken).trim()
+  }
   const data = await apiFetch('/auth/setup', {
     method: 'POST',
+    headers,
     body: JSON.stringify({ username, password }),
   })
   setCsrfToken(data.session?.csrfToken)

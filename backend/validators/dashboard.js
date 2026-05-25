@@ -24,6 +24,20 @@ const askScopeSchema = z.object({
   route: z.string().trim(),
 });
 
+const contextScalarSchema = z.union([
+  z.string().max(2000, 'context value is too long'),
+  z.number(),
+  z.boolean(),
+  z.null(),
+]);
+
+const contextRawSchema = z
+  .record(
+    z.string().max(80, 'context field name is too long'),
+    z.union([contextScalarSchema, z.array(contextScalarSchema).max(30, 'context array is too large')]),
+  )
+  .refine((value) => Object.keys(value).length <= 50, 'context raw object has too many fields');
+
 const askQuestionSchema = z.object({
   body: z.object({
     question: z
@@ -34,10 +48,10 @@ const askQuestionSchema = z.object({
     scope: askScopeSchema.optional().nullable(),
     contextRef: z
       .object({
-        module: z.string(),
+        module: z.enum(['tasks', 'notes', 'inbox', 'finance', 'fitness', 'meals', 'review', 'today']),
         id: z.union([z.string(), z.number()]),
-        title: z.string().optional(),
-        raw: z.any().optional(),
+        title: z.string().max(300, 'context title is too long').optional(),
+        raw: contextRawSchema.optional(),
       })
       .optional()
       .nullable(),

@@ -73,10 +73,11 @@ Default local ports:
 ## Configuration
 
 The backend reads optional environment values from `backend/.env` and normal
-process env. The development posture allows API access when no `API_KEY`,
-`SESSION_SECRET`, or `ADMIN_PASSWORD` is configured and `NODE_ENV` is not
-`production`. Configure auth before exposing the backend outside a trusted
-development network.
+process env. Browser/API auth is required unless you explicitly opt into the
+local development bypass with `YENEDESK_DEV_AUTH_BYPASS=1`. That bypass must
+stay on loopback; startup refuses unauthenticated development bypass on
+non-loopback hosts such as `0.0.0.0`. Configure `API_KEY` or browser session
+auth before exposing the backend outside your machine.
 
 Important backend values:
 

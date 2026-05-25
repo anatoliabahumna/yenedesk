@@ -129,6 +129,14 @@ function getAskConversation(req) {
   });
 }
 
+function ephemeralContextMessage(contextRef) {
+  if (!contextRef) return null;
+  return {
+    role: 'user',
+    content: `Context for this turn only: ${JSON.stringify(contextRef)}`,
+  };
+}
+
 async function runAsk(req, { stream = false, writeEvent, conversation: selectedConversation } = {}) {
   const question = req.body.question;
   const scope = req.body.scope;
@@ -136,13 +144,6 @@ async function runAsk(req, { stream = false, writeEvent, conversation: selectedC
   const conversation = selectedConversation || getAskConversation(req);
   if (!conversation) {
     throw createHttpError(404, 'Conversation not found');
-  }
-
-  if (contextRef) {
-    appendMessage(conversation.id, {
-      role: 'user',
-      content: `Tool result for context: ${JSON.stringify(contextRef)}`,
-    });
   }
 
   const result = await runAgent({
@@ -154,6 +155,7 @@ async function runAsk(req, { stream = false, writeEvent, conversation: selectedC
       chatComplete: stream ? createStreamingChatComplete(writeEvent) : undefined,
       scope,
       contextRef,
+      ephemeralMessages: [ephemeralContextMessage(contextRef)].filter(Boolean),
     },
   });
   const payload = responsePayload(result);
@@ -271,7 +273,10 @@ router.post('/ask', askLimiter, validate(askQuestionSchema), asyncRoute(async (r
     });
     writeSseEvent(res, 'done', payload);
   } catch (error) {
-    writeSseEvent(res, 'error', { error: error.message || 'AI request failed' });
+    writeSseEvent(res, 'error', {
+      error: error.expose ? error.message : 'AI request failed',
+      upstreamStatus: Number.isInteger(error.upstreamStatus) ? error.upstreamStatus : undefined,
+    });
   }
   return res.end();
 }));

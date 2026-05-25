@@ -6,6 +6,15 @@ const AuthContext = createContext(null)
 
 async function readSession() {
   const response = await apiFetch('/api/auth/session', { method: 'GET' })
+  if (response.status === 401) {
+    return {
+      authenticated: false,
+      expiresAt: null,
+    }
+  }
+  if (!response.ok) {
+    throw await createApiError(response, 'Session check failed')
+  }
   const contentType = response.headers.get('content-type') || ''
   const data = contentType.includes('application/json') ? await response.json() : null
 
@@ -18,24 +27,28 @@ async function readSession() {
 export function AuthProvider({ children }) {
   const [status, setStatus] = useState('loading')
   const [session, setSession] = useState({ authenticated: false, expiresAt: null })
+  const [error, setError] = useState(null)
 
   const refreshSession = useCallback(async () => {
     const nextSession = await readSession()
     setSession(nextSession)
+    setError(null)
     setStatus(nextSession.authenticated ? 'authenticated' : 'unauthenticated')
     return nextSession
   }, [])
 
   useEffect(() => {
-    refreshSession().catch(() => {
+    refreshSession().catch((sessionError) => {
       setSession({ authenticated: false, expiresAt: null })
-      setStatus('unauthenticated')
+      setError(sessionError)
+      setStatus('error')
     })
   }, [refreshSession])
 
   useEffect(() => {
     return onUnauthorized(() => {
       setSession({ authenticated: false, expiresAt: null })
+      setError(null)
       setStatus('unauthenticated')
     })
   }, [])
@@ -57,6 +70,7 @@ export function AuthProvider({ children }) {
     }
 
     setSession(nextSession)
+    setError(null)
     setStatus(nextSession.authenticated ? 'authenticated' : 'unauthenticated')
     return nextSession
   }, [])
@@ -68,6 +82,7 @@ export function AuthProvider({ children }) {
     }
 
     setSession({ authenticated: false, expiresAt: null })
+    setError(null)
     setStatus('unauthenticated')
   }, [])
 
@@ -75,12 +90,13 @@ export function AuthProvider({ children }) {
     () => ({
       session,
       status,
+      error,
       isAuthenticated: status === 'authenticated',
       login,
       logout,
       refreshSession,
     }),
-    [login, logout, refreshSession, session, status],
+    [error, login, logout, refreshSession, session, status],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

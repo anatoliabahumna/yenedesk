@@ -9,6 +9,7 @@ import { createActionManager, resolveCwd } from '../server/actions.js'
 import { createApp, READ_ONLY_OR_AUTH_ROUTES } from '../server/app.js'
 import { createAuditStore, validateAuditChain } from '../server/audit.js'
 import { hashPassword } from '../server/auth.js'
+import { buildEnrollmentInstructions } from '../server/owner-console.js'
 import { getDockerRuntime } from '../server/deployment-manager.js'
 
 async function withServer(app, callback) {
@@ -62,6 +63,18 @@ test('compose detection prefers docker-compose.yml over compose.yaml', async () 
   const runtime = await getDockerRuntime({ activeRepoPath: repoRoot })
 
   assert.equal(path.basename(runtime.composePath), 'docker-compose.yml')
+})
+
+test('local Docker enrollment command binds to loopback only', () => {
+  const instructions = buildEnrollmentInstructions({
+    target: 'docker',
+    token: 'enrollment-token',
+    id: 'enrollment-id',
+    controlPlaneUrl: 'http://127.0.0.1:3020',
+  })
+
+  assert.match(instructions.script, /-p 127\.0\.0\.1:8080:8080\b/)
+  assert.doesNotMatch(instructions.script, /-p 8080:8080\b/)
 })
 
 test('all mutating admin routes require confirmation or documented exemption', async () => {
