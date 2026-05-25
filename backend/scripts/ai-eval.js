@@ -202,13 +202,19 @@ function maybeUseDryDatabase(options) {
 async function runFixture(fixture, options) {
   const observedCalls = [];
   const { runAgent } = require('../lib/ai/agent');
-  const { getOrCreateConversation } = require('../lib/ai/conversations');
+  const { appendMessage, createConversation } = require('../lib/ai/conversations');
   const { chatComplete } = require('../lib/ai/client');
 
-  const conversation = getOrCreateConversation({
+  const conversation = createConversation({
     surface: 'eval',
-    externalKey: `${fixture.group}:${fixture.name}`,
+    externalKey: `${fixture.group}:${fixture.name}:${process.pid}:${Date.now()}`,
   });
+  for (const message of fixture.input?.history || []) {
+    appendMessage(conversation.id, {
+      role: message.role,
+      content: message.content,
+    });
+  }
   const requestId = `eval:${slug(fixture.group)}:${slug(fixture.name)}`;
   const wrappedChatComplete = options.dry
     ? createDryChatComplete(fixture, observedCalls)

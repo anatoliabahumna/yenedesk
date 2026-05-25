@@ -101,4 +101,9 @@ module.exports = {
       title: z.string().trim().min(1).max(200),
     }),
   }),
+  conversationIdParamSchema: z.object({
+    params: z.object({
+      id: z.string().trim().regex(/^\d+$/, 'id must be an integer').transform(Number),
+    }),
+  }),
 };

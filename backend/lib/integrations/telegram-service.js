@@ -79,15 +79,15 @@ async function handleTelegramMessage(message, dependencies) {
       surface: 'telegram',
       externalKey: message.chat.id,
     });
-    dependencies.appendMessage(conversation.id, {
-      role: 'user',
-      content: userMessageContent(input),
-    });
     const result = await dependencies.runAgent({
       surface: 'telegram',
       conversationId: conversation.id,
       input,
       options: dependencies.agentOptions(message),
+    });
+    dependencies.appendMessage(conversation.id, {
+      role: 'user',
+      content: userMessageContent(input),
     });
 
     if (!result.ingestionId) {

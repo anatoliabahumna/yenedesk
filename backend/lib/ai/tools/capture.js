@@ -71,6 +71,7 @@ const schema = {
                   kind: { type: 'string', enum: ['note'] },
                   title: { type: 'string' },
                   content: { type: 'string' },
+                  tags: { type: 'array', items: { type: 'string' }, default: [] },
                 },
               },
               {
@@ -81,6 +82,7 @@ const schema = {
                   kind: { type: 'string', enum: ['journal'] },
                   title: { type: 'string' },
                   content: { type: 'string' },
+                  tags: { type: 'array', items: { type: 'string' }, default: [] },
                 },
               },
               {
@@ -96,6 +98,13 @@ const schema = {
                       { type: 'null' },
                     ],
                   },
+                  recurrence_rule: {
+                    anyOf: [
+                      { type: 'string', description: 'Optional recurrence DSL such as weekdays@08:30' },
+                      { type: 'null' },
+                    ],
+                  },
+                  subtasks: { type: 'array', items: { type: 'string' }, default: [] },
                 },
               },
               {

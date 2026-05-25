@@ -837,10 +837,6 @@ struct ReviewSummaryResponse: Decodable, Equatable, Sendable {
     }
 }
 
-struct AskPayload: Encodable {
-    var question: String
-}
-
 struct AskResponse: Decodable, Equatable, Sendable {
     var mode: String?
     var module: String?
@@ -1432,4 +1428,3 @@ struct MessageListResponse: Decodable, Equatable, Sendable {
 struct ConversationCreateResponse: Decodable, Equatable, Sendable {
     var conversation: ConversationSummary
 }
-

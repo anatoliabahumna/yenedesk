@@ -2,7 +2,7 @@ const express = require('express');
 const rateLimit = require('express-rate-limit');
 const crypto = require('crypto');
 const db = require('../database');
-const { asyncRoute } = require('../lib/http-errors');
+const { asyncRoute, createHttpError } = require('../lib/http-errors');
 const {
   appendMessage,
   getOrCreateConversation,
@@ -10,8 +10,10 @@ const {
   getMessages,
   createConversation,
   renameConversation,
+  getConversation,
+  deleteConversation,
 } = require('../lib/ai/conversations');
-const { getAskConversationExternalKey, getBaseExternalKey } = require('../lib/ai/external-key');
+const { getBaseExternalKey } = require('../lib/ai/external-key');
 const { chatComplete: defaultChatComplete } = require('../lib/ai/client');
 const { runAgent } = require('../lib/ai/agent');
 const { validate } = require('../validators/middleware');
@@ -22,6 +24,7 @@ const {
   messagePaginationSchema,
   createConversationBodySchema,
   renameConversationSchema,
+  conversationIdParamSchema,
 } = require('../validators/ai');
 
 const router = express.Router();
@@ -50,7 +53,7 @@ function responsePayload(result) {
 function rememberToolCall(toolCallMap, toolCall) {
   if (!toolCall) return;
 
-  const key = toolCall.id ?? toolCall.index ?? `tool_${toolCallMap.size}`;
+  const key = toolCall.index ?? toolCall.id ?? `tool_${toolCallMap.size}`;
   const current = toolCallMap.get(key) || {
     id: toolCall.id ?? null,
     index: toolCall.index ?? null,
@@ -97,14 +100,43 @@ function createStreamingChatComplete(writeEvent) {
   };
 }
 
-async function runAsk(req, { stream = false, writeEvent } = {}) {
+function isOwnedWebConversation(conversation, baseKey) {
+  return Boolean(
+    conversation
+      && conversation.surface === 'web'
+      && conversation.external_key
+      && (conversation.external_key === baseKey || conversation.external_key.startsWith(`${baseKey}-`))
+  );
+}
+
+function getOwnedWebConversation(req, id) {
+  const conversation = getConversation(id);
+  if (!isOwnedWebConversation(conversation, getBaseExternalKey(req))) return null;
+  return conversation;
+}
+
+function getAskConversation(req) {
+  const headerId = req.get('X-YeneDesk-Conversation-Id');
+  if (headerId && headerId.trim()) {
+    const selectedId = Number(headerId.trim());
+    if (!Number.isInteger(selectedId) || selectedId <= 0) return null;
+    return getOwnedWebConversation(req, selectedId);
+  }
+
+  return getOrCreateConversation({
+    surface: 'web',
+    externalKey: getBaseExternalKey(req),
+  });
+}
+
+async function runAsk(req, { stream = false, writeEvent, conversation: selectedConversation } = {}) {
   const question = req.body.question;
   const scope = req.body.scope;
   const contextRef = req.body.contextRef;
-  const conversation = getOrCreateConversation({
-    surface: 'web',
-    externalKey: getAskConversationExternalKey(req),
-  });
+  const conversation = selectedConversation || getAskConversation(req);
+  if (!conversation) {
+    throw createHttpError(404, 'Conversation not found');
+  }
 
   if (contextRef) {
     appendMessage(conversation.id, {
@@ -112,11 +144,6 @@ async function runAsk(req, { stream = false, writeEvent } = {}) {
       content: `Tool result for context: ${JSON.stringify(contextRef)}`,
     });
   }
-
-  appendMessage(conversation.id, {
-    role: 'user',
-    content: question,
-  });
 
   const result = await runAgent({
     surface: 'web',
@@ -130,6 +157,11 @@ async function runAsk(req, { stream = false, writeEvent } = {}) {
     },
   });
   const payload = responsePayload(result);
+
+  appendMessage(conversation.id, {
+    role: 'user',
+    content: question,
+  });
 
   appendMessage(conversation.id, {
     role: 'assistant',
@@ -218,6 +250,11 @@ router.post('/ask', askLimiter, validate(askQuestionSchema), asyncRoute(async (r
     return res.json(await runAsk(req));
   }
 
+  const conversation = getAskConversation(req);
+  if (!conversation) {
+    throw createHttpError(404, 'Conversation not found');
+  }
+
   res.status(200);
   res.set({
     'Content-Type': 'text/event-stream; charset=utf-8',
@@ -226,11 +263,16 @@ router.post('/ask', askLimiter, validate(askQuestionSchema), asyncRoute(async (r
   });
   if (typeof res.flushHeaders === 'function') res.flushHeaders();
 
-  const payload = await runAsk(req, {
-    stream: true,
-    writeEvent: (eventName, eventPayload) => writeSseEvent(res, eventName, eventPayload),
-  });
-  writeSseEvent(res, 'done', payload);
+  try {
+    const payload = await runAsk(req, {
+      stream: true,
+      conversation,
+      writeEvent: (eventName, eventPayload) => writeSseEvent(res, eventName, eventPayload),
+    });
+    writeSseEvent(res, 'done', payload);
+  } catch (error) {
+    writeSseEvent(res, 'error', { error: error.message || 'AI request failed' });
+  }
   return res.end();
 }));
 
@@ -249,12 +291,8 @@ router.get('/conversations', validate(listConversationsQuerySchema), asyncRoute(
 router.get('/conversations/:id/messages', validate(messagePaginationSchema), asyncRoute(async (req, res) => {
   res.set('Cache-Control', 'no-store');
   const conversationId = req.params.id;
-  const conversation = db.prepare('SELECT * FROM ai_conversations WHERE id = ?').get(conversationId);
+  const conversation = getOwnedWebConversation(req, conversationId);
   if (!conversation) {
-    return res.status(404).json({ error: 'Conversation not found' });
-  }
-  const baseKey = getBaseExternalKey(req);
-  if (conversation.surface !== 'web' || !conversation.external_key || !conversation.external_key.startsWith(baseKey)) {
     return res.status(404).json({ error: 'Conversation not found' });
   }
   const messages = getMessages({
@@ -282,16 +320,23 @@ router.post('/conversations', validate(createConversationBodySchema), asyncRoute
 router.patch('/conversations/:id', validate(renameConversationSchema), asyncRoute(async (req, res) => {
   res.set('Cache-Control', 'no-store');
   const conversationId = req.params.id;
-  const conversation = db.prepare('SELECT * FROM ai_conversations WHERE id = ?').get(conversationId);
+  const conversation = getOwnedWebConversation(req, conversationId);
   if (!conversation) {
-    return res.status(404).json({ error: 'Conversation not found' });
-  }
-  const baseKey = getBaseExternalKey(req);
-  if (conversation.surface !== 'web' || !conversation.external_key || !conversation.external_key.startsWith(baseKey)) {
     return res.status(404).json({ error: 'Conversation not found' });
   }
   const updated = renameConversation({ id: conversationId, title: req.body.title });
   res.json({ conversation: updated });
+}));
+
+router.delete('/conversations/:id', validate(conversationIdParamSchema), asyncRoute(async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  const conversationId = req.params.id;
+  const conversation = getOwnedWebConversation(req, conversationId);
+  if (!conversation) {
+    return res.status(404).json({ error: 'Conversation not found' });
+  }
+  deleteConversation(conversationId);
+  res.status(204).end();
 }));
 
 module.exports = router;

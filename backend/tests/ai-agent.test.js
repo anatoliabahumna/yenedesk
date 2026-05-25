@@ -78,6 +78,35 @@ test('runAgent passes normalized attachments to the first model step', async () 
   }
 });
 
+test('runAgent sends active module scope in the provider system prompt', async () => {
+  const context = createTestApp();
+  try {
+    const { getOrCreateConversation } = require('../lib/ai/conversations');
+    const { runAgent } = require('../lib/ai/agent');
+    const conversation = getOrCreateConversation({ surface: 'web', externalKey: 'scope-test' });
+    const chat = createChatStub([
+      { content: 'Scoped answer.', toolCalls: [] },
+    ]);
+
+    const result = await runAgent({
+      surface: 'web',
+      conversationId: conversation.id,
+      input: 'what is here?',
+      options: {
+        chatComplete: chat.chatComplete,
+        requestId: 'agent-scope',
+        scope: { module: 'tasks', route: '/tasks' },
+      },
+    });
+
+    assert.equal(result.reply, 'Scoped answer.');
+    assert.equal(chat.calls[0].request.system.includes('[Active module: tasks] [Current route: /tasks]'), true);
+    assert.equal(chat.calls[0].request.messages.some((message) => message.role === 'system'), false);
+  } finally {
+    context.cleanup();
+  }
+});
+
 test('runAgent retries clear capture statements once with required tool use', async () => {
   const context = createTestApp();
   try {

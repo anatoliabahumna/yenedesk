@@ -148,7 +148,7 @@ function listConversations({ surface = 'system', externalKeyPrefix, limit = 25, 
     WHERE c.surface = ? 
       AND (
         c.external_key = ? 
-        OR c.external_key LIKE ? || '-%'
+        OR substr(c.external_key, 1, length(?) + 1) = ? || '-'
       )
     ORDER BY c.updated_at DESC, c.id DESC
     LIMIT ? OFFSET ?
@@ -156,6 +156,7 @@ function listConversations({ surface = 'system', externalKeyPrefix, limit = 25, 
   
   return db.prepare(query).all(
     normalizedSurface,
+    externalKeyPrefix,
     externalKeyPrefix,
     externalKeyPrefix,
     limitNum,
@@ -226,6 +227,14 @@ function renameConversation({ id, title }) {
   return getConversation(id);
 }
 
+function deleteConversation(id) {
+  const transaction = db.transaction((conversationId) => {
+    db.prepare('DELETE FROM ai_messages WHERE conversation_id = ?').run(conversationId);
+    return db.prepare('DELETE FROM ai_conversations WHERE id = ?').run(conversationId);
+  });
+  return transaction(id);
+}
+
 module.exports = {
   getConversation,
   getOrCreateConversation,
@@ -235,4 +244,5 @@ module.exports = {
   getMessages,
   createConversation,
   renameConversation,
+  deleteConversation,
 };

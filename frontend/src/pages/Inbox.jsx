@@ -1,20 +1,17 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Loader2, Pencil, RefreshCcw, XCircle, CheckCircle2, Sparkles } from 'lucide-react'
-import { Masthead } from '@/components/app/Masthead'
-import { SectionCard } from '@/components/app/SectionCard'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
-import { KbdChip } from '@/components/ui/kbd-chip'
 import { ListRow } from '@/components/ui/list-row'
 import { Select } from '@/components/ui/select'
-import { Surface } from '@/components/ui/surface'
 import { Textarea } from '@/components/ui/textarea'
 import { useToast } from '@/components/ui/use-toast'
 import { useInboxData } from '@/hooks/useInboxData'
 import { formatDateTime } from '@/lib/formatters'
-import { useDeskChatContext } from '@/contexts/DeskChatContext'
+import { useDeskChatContext } from '@/contexts/deskChatContextValue'
+import { YDAskBar, YDKbd, YDPill, YDSectionTitle } from '@/components/app/YDPrimitives'
 
 function formatActionSummary(action) {
   if (action.kind === 'note' || action.kind === 'journal') {
@@ -171,7 +168,7 @@ export default function InboxPage() {
   try {
     const context = useDeskChatContext()
     openWithSeed = context?.openWithSeed
-  } catch (e) {
+  } catch {
     // Ignored in test environment
   }
 
@@ -196,6 +193,19 @@ export default function InboxPage() {
   const openEditor = (ingestion) => {
     setEditingIngestion(ingestion)
     setDraftActions(JSON.parse(JSON.stringify(ingestion.draft_actions || [])))
+  }
+
+  const openSelectedDraftInDeskChat = () => {
+    if (!openWithSeed || !selectedIngestion) return
+    openWithSeed({
+      ref: {
+        module: 'inbox',
+        id: selectedIngestion.id,
+        title: 'Capture draft',
+        raw: selectedIngestion,
+      },
+      prompt: `Help me review this capture: ${selectedIngestion.raw_text || 'Untitled capture'}`,
+    })
   }
 
   const selectByIndex = (nextIndex) => {
@@ -249,11 +259,11 @@ export default function InboxPage() {
         event.preventDefault()
         selectByIndex(Math.max(selectedIndex - 1, 0))
       }
-      if (key === 'a' && selectedIngestion) {
+      if ((key === 'a' || key === 'c') && selectedIngestion) {
         event.preventDefault()
         handleApply(selectedIngestion.id)
       }
-      if (key === 'r' && selectedIngestion) {
+      if ((key === 'r' || key === 'x') && selectedIngestion) {
         event.preventDefault()
         handleReject(selectedIngestion.id)
       }
@@ -276,55 +286,58 @@ export default function InboxPage() {
   }
 
   return (
-    <div className="space-y-6">
-      <Masthead
-        module="inbox"
-        kicker="Triage"
-        title="Inbox"
-        artifact={(
-          <div className="w-full min-w-56 rounded-md border border-border bg-surface-muted/70 p-3 md:w-72">
-            <p className="font-data text-3xl font-semibold leading-none text-foreground">{pending.length}</p>
-            <p className="mt-1 text-xs uppercase text-muted-foreground">pending</p>
-            <p className="mt-3 text-sm text-muted-foreground">{sourceLabel}</p>
+    <div className="flex min-h-screen flex-col bg-surface text-foreground">
+      <header className="border-b border-border/70 bg-surface">
+        <div className="flex flex-wrap items-center gap-3 px-4 py-3 md:px-6">
+          <span className="yd-eyebrow">Inbox · review</span>
+          <div className="flex flex-wrap gap-1">
+            <YDPill tone="sage">all {pending.length}</YDPill>
+            <YDPill>sources · {sourceLabel}</YDPill>
+            <YDPill tone={sourceBreakdown.telegram ? 'warm' : 'neutral'}>telegram {sourceBreakdown.telegram || 0}</YDPill>
           </div>
-        )}
-      >
-        Review parsed captures in a dense list/detail bench before they become workspace records.
-      </Masthead>
-
-      <Surface className="flex flex-wrap items-center justify-between gap-3 p-3">
-        <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
-          <KbdChip>J</KbdChip><span>next</span>
-          <KbdChip>K</KbdChip><span>previous</span>
-          <KbdChip>A</KbdChip><span>apply</span>
-          <KbdChip>R</KbdChip><span>reject</span>
-          <KbdChip>E</KbdChip><span>edit</span>
+          <span className="ml-auto" />
+          <span className="inline-flex items-center gap-1.5 text-[11.5px] text-muted-foreground">
+            queue <span className="font-data text-foreground">{hasItems ? 'active' : 'clear'}</span>
+            <span className="h-1 w-1 rounded-full bg-primary" aria-hidden="true" />
+          </span>
+          <Button variant="outline" size="sm" onClick={() => fetchInbox()}>
+            <RefreshCcw className="h-3.5 w-3.5" aria-hidden="true" />
+            Refresh
+          </Button>
         </div>
-        <Button variant="outline" onClick={() => fetchInbox()}>
-          <RefreshCcw className="h-4 w-4" aria-hidden="true" />
-          Refresh
-        </Button>
-      </Surface>
+
+        <div className="flex flex-col gap-3 px-4 pb-4 md:flex-row md:items-end md:px-6">
+          <div className="min-w-0 flex-1">
+            <h1 className="font-display text-[clamp(2rem,4vw,3rem)] font-normal leading-none text-foreground">Inbox</h1>
+            <p className="mt-2 text-sm text-muted-foreground">
+              <span className="font-data text-foreground">{pending.length}</span> drafts waiting · review before they touch the workspace
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+            <span className="inline-flex items-center gap-1"><YDKbd>J</YDKbd><YDKbd>K</YDKbd> nav</span>
+            <span className="inline-flex items-center gap-1"><YDKbd>E</YDKbd> edit</span>
+            <span className="inline-flex items-center gap-1"><YDKbd>C</YDKbd> confirm</span>
+            <span className="inline-flex items-center gap-1"><YDKbd>X</YDKbd> discard</span>
+          </div>
+        </div>
+      </header>
 
       {!hasItems ? (
-        <SectionCard
-          title="Inbox"
-          description="No pending or recent captures."
-        >
-          <p className="text-sm text-muted-foreground">
-            Structured drafts from connected capture flows will land here with Apply, Reject, and Edit controls.
+        <section className="m-4 rounded-md border border-border/70 bg-surface-muted p-5 md:m-6">
+          <h2 className="text-sm font-semibold text-foreground">No pending or recent captures.</h2>
+          <p className="mt-2 text-sm text-muted-foreground">
+            Structured drafts from connected capture flows will land here with Confirm, Discard, and Edit controls.
           </p>
-        </SectionCard>
+        </section>
       ) : null}
 
       {pending.length ? (
-        <div className="grid gap-4 lg:grid-cols-[minmax(0,0.9fr)_minmax(20rem,1.1fr)]">
-          <section className="rounded-md border border-border/70 bg-transparent">
-            <div className="border-b border-border/70 px-4 py-3">
-              <h2 className="text-sm font-semibold text-foreground">Pending</h2>
-              <p className="text-xs text-muted-foreground">Captures waiting for an apply, reject, or edit decision.</p>
+        <div className="grid min-h-[620px] flex-1 border-t border-border/70 lg:grid-cols-[420px_minmax(0,1fr)]">
+          <section className="flex min-h-0 flex-col border-r border-border/70 bg-surface">
+            <div className="px-5 py-4">
+              <YDSectionTitle eyebrow="pending" title="Newest first" action={<span>{pending.length}</span>} />
             </div>
-            <div className="px-3 py-2">
+            <div className="min-h-0 flex-1 overflow-auto">
               {pending.map((ingestion) => (
                 <ListRow
                   key={ingestion.id}
@@ -333,95 +346,120 @@ export default function InboxPage() {
                   onClick={() => setSelectedId(ingestion.id)}
                   title={ingestion.raw_text || 'Pending capture'}
                   subtitle={`${ingestion.provider} · ${formatDateTime(ingestion.created_at)}`}
-                  meta={`${ingestion.draft_actions?.length || 0} action${ingestion.draft_actions?.length === 1 ? '' : 's'}`}
+                  meta={`${ingestion.draft_actions?.length || 0} draft action${ingestion.draft_actions?.length === 1 ? '' : 's'}`}
+                  className="px-5 py-3"
+                  titleClassName="text-[12.5px]"
+                  subtitleClassName="text-[11.5px]"
                   trailing={openWithSeed ? (
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon"
-                      className="h-8 w-8 text-primary hover:text-primary hover:bg-primary/5 rounded-full"
-                      onClick={(e) => {
-                        e.stopPropagation()
-                        openWithSeed({
-                          ref: { module: 'inbox', id: ingestion.id, title: ingestion.raw_text || 'Pending capture', raw: ingestion },
-                          prompt: `About capture "${ingestion.raw_text || 'Pending capture'}": `
-                        })
-                      }}
-                      aria-label={`Ask about ${ingestion.raw_text || 'Pending capture'}`}
+                    <span
+                      className="flex h-8 w-8 items-center justify-center rounded-full text-primary"
+                      aria-hidden="true"
                     >
                       <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-                    </Button>
+                    </span>
                   ) : null}
                 />
               ))}
             </div>
+
+            {recent.length ? (
+              <div className="border-t border-border/70 px-5 py-4">
+                <YDSectionTitle eyebrow="processed · today" title="Recent activity" />
+                {recent.slice(0, 4).map((ingestion) => (
+                  <ListRow
+                    key={ingestion.id}
+                    title={ingestion.raw_text}
+                    subtitle={`${ingestion.status} · ${formatDateTime(ingestion.created_at)}`}
+                    meta={`${ingestion.draft_actions?.length || 0} action${ingestion.draft_actions?.length === 1 ? '' : 's'}`}
+                    className="px-0 py-2"
+                  />
+                ))}
+              </div>
+            ) : null}
           </section>
 
-          <section className="rounded-md border border-border/70 bg-transparent">
-            <div className="border-b border-border/70 px-4 py-3">
-              <h2 className="text-sm font-semibold text-foreground">Capture Detail</h2>
-              <p className="text-xs text-muted-foreground">Review the parsed actions before they are applied.</p>
-            </div>
-            <div className="space-y-4 px-4 py-4">
-              {selectedIngestion ? (
-                <>
-                  <div>
-                    <p className="text-sm font-semibold text-foreground">{selectedIngestion.raw_text}</p>
-                    <p className="mt-1 text-xs text-muted-foreground">
-                      {selectedIngestion.provider} · {formatDateTime(selectedIngestion.created_at)}
-                    </p>
+          <section className="min-h-0 overflow-auto bg-surface px-6 py-5">
+            {selectedIngestion ? (
+              <div className="max-w-3xl space-y-5">
+                <div>
+                  <div className="mb-2 flex items-center gap-2">
+                    <Sparkles className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+                    <span className="yd-eyebrow">from {(selectedIngestion.provider || 'inbox').toUpperCase()} · {formatDateTime(selectedIngestion.created_at)}</span>
+                    <span className="ml-auto" />
+                    <YDPill>review required</YDPill>
                   </div>
+                  <div className="rounded-r-md border-l-2 border-primary/40 bg-surface-muted px-4 py-3 font-display text-lg italic leading-7 text-foreground">
+                    “<span>{selectedIngestion.raw_text}</span>”
+                  </div>
+                </div>
 
+                <div>
+                  <YDSectionTitle eyebrow="will create · draft" title="Proposed actions" />
                   <div className="space-y-2">
                     {(selectedIngestion.draft_actions || []).map((action, index) => (
                       <ListRow
                         key={`${selectedIngestion.id}-${index}`}
                         title={formatActionSummary(action)}
+                        className="rounded-md border border-border/70 bg-surface px-3 py-3"
                         trailing={<Badge tone="neutral">{action.kind}</Badge>}
                       />
                     ))}
                   </div>
+                </div>
 
-                  <div className="flex flex-wrap gap-2 border-t border-border pt-4">
-                    {openWithSeed && (
-                      <Button
-                        variant="outline"
-                        onClick={() => openWithSeed({
-                          ref: { module: 'inbox', id: selectedIngestion.id, title: selectedIngestion.raw_text || 'Pending capture', raw: selectedIngestion },
-                          prompt: `About capture "${selectedIngestion.raw_text || 'Pending capture'}": `
-                        })}
-                      >
-                        <Sparkles className="h-4 w-4 text-primary" aria-hidden="true" />
-                        Ask about this
-                      </Button>
-                    )}
-                    <Button variant="outline" onClick={() => openEditor(selectedIngestion)}>
-                      <Pencil className="h-4 w-4" aria-hidden="true" />
-                      Edit
-                    </Button>
+                <div>
+                  <YDSectionTitle eyebrow="reasoning · 3 steps" title="Trust layer" />
+                  <div className="space-y-2 text-[12.5px]">
+                    {['Matched the source text to a structured draft', 'Kept the action pending until confirmation', 'Will update workspace records only after approval'].map((text, index) => (
+                      <div key={text} className="flex items-center gap-2">
+                        <span className="flex h-4 w-4 items-center justify-center rounded border border-border bg-surface-muted font-data text-[9.5px] text-muted-foreground">{index + 1}</span>
+                        <span className="text-foreground">{text}</span>
+                        <span className="ml-auto font-data text-[10px] text-muted-foreground">{index === 0 ? 'parse' : index === 1 ? 'local' : 'safe'}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2 border-t border-border pt-4">
+                  {openWithSeed && (
                     <Button
                       variant="outline"
-                      className="text-destructive hover:text-destructive"
-                      onClick={() => handleReject(selectedIngestion.id)}
-                      disabled={busyId === selectedIngestion.id}
+                      onClick={() => openWithSeed({
+                        ref: { module: 'inbox', id: selectedIngestion.id, title: selectedIngestion.raw_text || 'Pending capture', raw: selectedIngestion },
+                        prompt: `About capture "${selectedIngestion.raw_text || 'Pending capture'}": `,
+                      })}
                     >
-                      <XCircle className="h-4 w-4" aria-hidden="true" />
-                      Reject
+                      <Sparkles className="h-4 w-4 text-primary" aria-hidden="true" />
+                      Ask about this
                     </Button>
-                    <Button onClick={() => handleApply(selectedIngestion.id)} disabled={busyId === selectedIngestion.id}>
-                      {busyId === selectedIngestion.id ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <CheckCircle2 className="h-4 w-4" aria-hidden="true" />}
-                      Apply
-                    </Button>
-                  </div>
-                </>
-              ) : null}
-            </div>
+                  )}
+                  <Button variant="outline" onClick={() => openEditor(selectedIngestion)}>
+                    <Pencil className="h-4 w-4" aria-hidden="true" />
+                    Edit <YDKbd>E</YDKbd>
+                  </Button>
+                  <Button
+                    variant="outline"
+                    className="text-destructive hover:text-destructive"
+                    onClick={() => handleReject(selectedIngestion.id)}
+                    disabled={busyId === selectedIngestion.id}
+                  >
+                    <XCircle className="h-4 w-4" aria-hidden="true" />
+                    Discard <YDKbd>X</YDKbd>
+                  </Button>
+                  <Button onClick={() => handleApply(selectedIngestion.id)} disabled={busyId === selectedIngestion.id}>
+                    {busyId === selectedIngestion.id ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <CheckCircle2 className="h-4 w-4" aria-hidden="true" />}
+                    Confirm <YDKbd className="border-white/20 bg-white/15 text-primary-foreground">C</YDKbd>
+                  </Button>
+                  <span className="ml-auto text-[11px] text-muted-foreground">Nothing is touched until you confirm.</span>
+                </div>
+              </div>
+            ) : null}
           </section>
         </div>
       ) : null}
 
-      {recent.length ? (
-        <section className="rounded-md border border-border/70 bg-transparent">
+      {!pending.length && recent.length ? (
+        <section className="m-4 rounded-md border border-border/70 bg-surface md:m-6">
           <details open>
             <summary className="cursor-pointer border-b border-border/70 p-4 text-sm font-semibold text-foreground md:p-5">
               Recent activity
@@ -439,6 +477,13 @@ export default function InboxPage() {
           </details>
         </section>
       ) : null}
+
+      <div className="border-t border-border/70 bg-surface px-4 py-3 md:px-6">
+        <YDAskBar
+          placeholder="Ask Desk Chat about this draft…"
+          onClick={openWithSeed && selectedIngestion ? openSelectedDraftInDeskChat : undefined}
+        />
+      </div>
 
       <Dialog open={Boolean(editingIngestion)} onOpenChange={(open) => !open && setEditingIngestion(null)}>
         <DialogContent className="max-w-3xl">

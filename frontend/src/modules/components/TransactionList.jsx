@@ -7,7 +7,7 @@ import { ListRow } from '@/components/ui/list-row'
 import { DateGroupHeader, TableShell } from '@/components/ui/table'
 import { EmptyState } from '@/components/app/EmptyState'
 import { formatCurrency, formatMonthYear, formatShortDate } from '@/lib/formatters'
-import { useDeskChatContext } from '@/contexts/DeskChatContext'
+import { useDeskChatContext } from '@/contexts/deskChatContextValue'
 
 export function TransactionList({ transactions, onEdit, onDelete, onNew }) {
   const [search, setSearch] = useState('')
@@ -16,7 +16,7 @@ export function TransactionList({ transactions, onEdit, onDelete, onNew }) {
   try {
     const context = useDeskChatContext()
     openWithSeed = context?.openWithSeed
-  } catch (e) {
+  } catch {
     // Ignored in test environment
   }
 

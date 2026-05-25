@@ -16,6 +16,7 @@ final class MockAPIClient: APIClientProtocol, @unchecked Sendable {
     var getMessagesCallCount = 0
     var createConversationCallCount = 0
     var deleteCallCount = 0
+    var deletedEndpoints: [APIEndpoint] = []
     var streamAskCallCount = 0
     
     var shouldThrowError = false
@@ -51,6 +52,7 @@ final class MockAPIClient: APIClientProtocol, @unchecked Sendable {
     
     func delete(_ endpoint: APIEndpoint) async throws {
         deleteCallCount += 1
+        deletedEndpoints.append(endpoint)
         if shouldThrowUnauthorized {
             throw APIError.unauthorized
         }
@@ -195,6 +197,7 @@ final class DeskChatViewModelTests: XCTestCase {
         await viewModel.deleteConversation(42)
         
         XCTAssertEqual(api.deleteCallCount, 1)
+        XCTAssertEqual(api.deletedEndpoints, [APIEndpoints.aiConversation(42)])
         XCTAssertNil(config.activeConversationId)
         XCTAssertTrue(viewModel.messages.isEmpty)
     }
@@ -212,6 +215,7 @@ final class DeskChatViewModelTests: XCTestCase {
         await viewModel.send("Hello AI")
         
         XCTAssertEqual(api.streamAskCallCount, 1)
+        XCTAssertEqual(config.activeConversationId, "42")
         // Last message should have the final reply
         XCTAssertEqual(viewModel.messages.last?.content, "Hello workspace!")
     }

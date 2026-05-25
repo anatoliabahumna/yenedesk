@@ -5,46 +5,46 @@
 @layer base {
   :root {
     color-scheme: light;
-    --font-sans: "Inter", "Avenir Next", "Segoe UI", sans-serif;
-    --font-display: "Fraunces", "Georgia", "Inter", serif;
-    --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", monospace;
+    --font-sans: "Geist", "Avenir Next", "Segoe UI", sans-serif;
+    --font-display: "Newsreader", "Georgia", serif;
+    --font-mono: "Geist Mono", "JetBrains Mono", ui-monospace, "SF Mono", monospace;
 
     /* Paper surfaces */
-    --background: 38 28% 96%;
-    --surface: 38 45% 99%;
-    --surface-muted: 36 20% 93%;
-    --surface-sunken: 36 18% 89%;
+    --background: 90 12% 93%;
+    --surface: 45 33% 98%;
+    --surface-muted: 48 19% 95%;
+    --surface-sunken: 51 16% 91%;
     --surface-overlay: 38 45% 99%;
 
     /* Ink */
-    --foreground: 220 34% 11%;
-    --foreground-muted: 220 13% 36%;
-    --foreground-subtle: 220 10% 54%;
+    --foreground: 36 10% 10%;
+    --foreground-muted: 40 6% 41%;
+    --foreground-subtle: 40 7% 57%;
 
     /* Lines */
-    --border: 34 16% 84%;
-    --border-strong: 34 15% 70%;
+    --border: 40 12% 73%;
+    --border-strong: 40 7% 57%;
 
     /* Dual accents */
-    --sun: 36 92% 50%;
-    --sun-strong: 30 95% 42%;
-    --sun-soft: 38 92% 92%;
+    --sun: 98 19% 31%;
+    --sun-strong: 97 13% 43%;
+    --sun-soft: 78 17% 88%;
     --sun-foreground: 36 100% 98%;
-    --sky: 190 70% 38%;
-    --sky-strong: 190 78% 32%;
-    --sky-soft: 190 70% 93%;
+    --sky: 98 19% 31%;
+    --sky-strong: 97 13% 43%;
+    --sky-soft: 78 17% 88%;
     --sky-foreground: 0 0% 100%;
 
     /* Module accents */
     --m-today: var(--sun);
-    --m-tasks: 220 34% 14%;
-    --m-inbox: 28 78% 48%;
-    --m-notes: 18 32% 36%;
-    --m-finance: 155 40% 30%;
-    --m-fitness: 14 72% 48%;
-    --m-meals: 86 32% 34%;
-    --m-review: 270 32% 40%;
-    --m-settings: 220 8% 42%;
+    --m-tasks: 36 10% 10%;
+    --m-inbox: 16 52% 47%;
+    --m-notes: 40 6% 41%;
+    --m-finance: 40 59% 40%;
+    --m-fitness: 97 13% 43%;
+    --m-meals: 86 12% 66%;
+    --m-review: 16 52% 47%;
+    --m-settings: 40 7% 57%;
 
     --ring: var(--sky);
     --accent: var(--sky-soft);
@@ -67,16 +67,16 @@
     --destructive-foreground: 0 0% 100%;
     --input: var(--surface-sunken);
     --radius-sm: 6px;
-    --radius-md: 8px;
-    --radius-lg: 12px;
+    --radius-md: 6px;
+    --radius-lg: 10px;
     --radius-pill: 9999px;
     --radius: var(--radius-lg);
     --density-scale: 1;
     --control-height: 2.5rem;
     --content-gap: 1rem;
     --highlight: 36 20% 100%;
-    --shadow-card: inset 0 0 0 1px hsl(var(--border) / 0.72);
-    --shadow-pop: 0 18px 42px -22px hsl(220 30% 10% / 0.26), 0 2px 6px hsl(220 20% 10% / 0.06);
+    --shadow-card: 0 1px 0 hsl(var(--foreground) / 0.04), 0 1px 2px hsl(var(--foreground) / 0.04);
+    --shadow-pop: 0 2px 6px hsl(var(--foreground) / 0.08), 0 20px 40px hsl(var(--foreground) / 0.1);
   }
 
   .dark {
@@ -141,7 +141,7 @@
 
   body {
     min-height: 100vh;
-    background: linear-gradient(180deg, hsl(var(--background)), hsl(var(--surface-muted)));
+    background: hsl(var(--background));
     color: hsl(var(--foreground));
     font-family: var(--font-sans);
     @apply antialiased;
@@ -169,6 +169,150 @@
   ::selection {
     background: hsl(var(--sky-soft));
     color: hsl(var(--foreground));
+  }
+}
+
+@layer components {
+  .yd-eyebrow {
+    font-family: var(--font-mono);
+    font-size: 0.625rem;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: hsl(var(--foreground-muted));
+  }
+
+  .yd-kbd {
+    display: inline-flex;
+    min-width: 1rem;
+    height: 1rem;
+    align-items: center;
+    justify-content: center;
+    border-radius: 3px;
+    border: 1px solid hsl(var(--border) / 0.7);
+    border-bottom-width: 1.5px;
+    background: hsl(var(--surface-overlay));
+    padding: 0 0.25rem;
+    font-family: var(--font-mono);
+    font-size: 0.625rem;
+    font-weight: 500;
+    letter-spacing: 0;
+    color: hsl(var(--foreground));
+  }
+
+  .yd-pill {
+    display: inline-flex;
+    height: 1.125rem;
+    align-items: center;
+    gap: 0.25rem;
+    border-radius: 3px;
+    border: 1px solid hsl(var(--border) / 0.5);
+    background: hsl(var(--surface-muted));
+    padding: 0 0.375rem;
+    font-family: var(--font-mono);
+    font-size: 0.625rem;
+    letter-spacing: 0.02em;
+    color: hsl(var(--foreground-muted));
+    white-space: nowrap;
+  }
+
+  .yd-pill-sage {
+    border-color: transparent;
+    background: hsl(var(--sun-soft) / 0.8);
+    color: hsl(var(--sun));
+  }
+
+  .yd-pill-warm {
+    border-color: transparent;
+    background: hsl(var(--m-inbox) / 0.1);
+    color: hsl(var(--m-inbox));
+  }
+
+  .yd-pill-amber {
+    border-color: transparent;
+    background: hsl(var(--m-finance) / 0.1);
+    color: hsl(var(--m-finance));
+  }
+
+  .yd-pill-ghost {
+    border-color: hsl(var(--border) / 0.7);
+    border-style: dashed;
+    background: transparent;
+    color: hsl(var(--foreground-subtle));
+  }
+
+  .yd-check {
+    display: inline-flex;
+    width: 0.875rem;
+    height: 0.875rem;
+    flex: 0 0 0.875rem;
+    align-items: center;
+    justify-content: center;
+    border-radius: 3px;
+    border: 1px solid hsl(var(--border-strong) / 0.7);
+    background: hsl(var(--surface));
+    color: hsl(var(--surface));
+    transition: background-color 120ms, border-color 120ms, color 120ms;
+  }
+
+  .yd-check[data-checked='true'] {
+    border-color: hsl(var(--sun));
+    background: hsl(var(--sun));
+    color: hsl(var(--surface));
+  }
+
+  .yd-ghost {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    border-radius: 6px;
+    border: 1px dashed hsl(var(--border) / 0.75);
+    background: transparent;
+    padding: 0.4rem 0.625rem 0.4rem 1.75rem;
+    font-size: 0.78rem;
+    color: hsl(var(--foreground-muted));
+    transition: background-color 120ms, border-color 120ms, color 120ms;
+  }
+
+  .yd-ghost::before {
+    content: '';
+    position: absolute;
+    left: 0.625rem;
+    top: 50%;
+    width: 0.625rem;
+    height: 0.625rem;
+    margin-top: -0.3125rem;
+    border-radius: 999px;
+    background: radial-gradient(circle at 30% 30%, hsl(86 12% 66%) 0 35%, transparent 36%) 0 0 / 100% 100%, hsl(var(--sun-soft));
+  }
+
+  .yd-ghost:hover {
+    border-color: hsl(var(--sun) / 0.4);
+    background: hsl(var(--sun-soft) / 0.45);
+    color: hsl(var(--foreground));
+  }
+
+  .yd-tide {
+    position: relative;
+    height: 1px;
+    background: hsl(var(--sun));
+  }
+
+  .yd-tide::before {
+    content: '';
+    position: absolute;
+    left: -3px;
+    top: -2px;
+    width: 6px;
+    height: 6px;
+    border-radius: 999px;
+    background: hsl(var(--sun));
+    box-shadow: 0 0 0 4px hsl(var(--sun) / 0.12);
+  }
+
+  .yd-lined-margin {
+    background-color: hsl(var(--surface-muted));
+    background-image: repeating-linear-gradient(to bottom, hsl(var(--surface-muted)) 0 27px, transparent 27px 28px);
   }
 }
 

@@ -132,6 +132,24 @@ final class SequencedAPIClient: APIClientProtocol {
         throw APIError.transport("Unexpected delete for \(endpoint.path)")
     }
 
+    func streamAsk(_ payload: AskPayload) -> AsyncThrowingStream<DeskChatSSEEvent, Error> {
+        AsyncThrowingStream { continuation in
+            continuation.finish(throwing: APIError.transport("Unexpected stream ask"))
+        }
+    }
+
+    func listConversations() async throws -> [ConversationSummary] {
+        throw APIError.transport("Unexpected conversation list")
+    }
+
+    func getMessages(conversationId: Int, before: Int?, limit: Int) async throws -> [DeskChatMessage] {
+        throw APIError.transport("Unexpected conversation messages")
+    }
+
+    func createConversation(title: String?) async throws -> ConversationSummary {
+        throw APIError.transport("Unexpected conversation create")
+    }
+
     private func metadata(path: String) -> APIResponseMetadata {
         APIResponseMetadata(path: path, source: .live, receivedAt: Date(), cachedAt: nil, statusCode: 200, message: nil)
     }

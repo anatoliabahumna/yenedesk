@@ -13,13 +13,11 @@ import {
   Sparkles,
   Trash2,
 } from 'lucide-react'
-import { useDeskChatContext } from '@/contexts/DeskChatContext'
-import { Masthead } from '@/components/app/Masthead'
+import { useDeskChatContext } from '@/contexts/deskChatContextValue'
 import { SegmentedControl } from '@/components/app/SegmentedControl'
 import { WeekRibbon } from '@/components/data/WeekRibbon'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { KbdChip } from '@/components/ui/kbd-chip'
 import { ListRow } from '@/components/ui/list-row'
 import { Select } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -30,6 +28,7 @@ import { useToast } from '@/components/ui/use-toast'
 import { apiJsonRequest, apiRequest } from '@/lib/api'
 import { formatRelativeDate } from '@/lib/formatters'
 import { queryKeys } from '@/lib/query'
+import { YDAskBar, YDKbd, YDPill, YDSectionTitle } from '@/components/app/YDPrimitives'
 
 const VIEWS = [
   { id: 'today', label: 'Today' },
@@ -192,13 +191,13 @@ function TaskRow({
   try {
     const context = useDeskChatContext()
     openWithSeed = context.openWithSeed
-  } catch (e) {
+  } catch {
     // Ignored in test environment without provider
   }
 
   return (
     <ListRow
-      className={`items-start p-4 outline-none ${taskAccentClass(task)} ${selected ? 'border-sky/50 bg-sky-soft/70' : ''} ${isDragging ? 'border-primary/60 bg-primary/5' : ''}`}
+      className={`items-start px-4 py-3 outline-none ${taskAccentClass(task)} ${selected ? 'border-primary bg-surface-sunken' : ''} ${isDragging ? 'border-primary/60 bg-primary/5' : ''}`}
       role="listitem"
       tabIndex={0}
       aria-selected={selected ? 'true' : undefined}
@@ -351,6 +350,72 @@ function TaskRow({
   )
 }
 
+function TaskDetailRail({ task }) {
+  if (!task) {
+    return (
+      <aside className="hidden border-l border-border/70 bg-surface px-5 py-5 lg:block">
+        <YDSectionTitle eyebrow="task" title="No selection" />
+        <p className="text-sm leading-6 text-muted-foreground">Select a row to inspect due dates, subtasks, recurrence, and recent activity.</p>
+      </aside>
+    )
+  }
+
+  const completed = Boolean(task.is_completed)
+  const subtaskCount = Number(task.subtask_count || 0)
+  const completedSubtasks = Number(task.completed_subtask_count || 0)
+
+  return (
+    <aside className="hidden min-h-0 overflow-auto border-l border-border/70 bg-surface px-5 py-5 lg:block">
+      <div className="mb-4 flex items-center gap-2">
+        <span className="yd-eyebrow">task · workspace</span>
+        <span className="ml-auto" />
+        <YDPill tone={completed ? 'neutral' : 'sage'}>{completed ? 'done' : 'in progress'}</YDPill>
+      </div>
+
+      <h2 className="font-display text-2xl font-normal leading-tight text-foreground">{task.content}</h2>
+      <p className="mt-2 text-xs text-muted-foreground">
+        Created {task.created_at ? formatRelativeDate(task.created_at) : 'in the workspace'}
+        {task.updated_at ? ` · updated ${formatRelativeDate(task.updated_at)}` : ''}
+      </p>
+
+      <div className="mt-5 grid grid-cols-[90px_1fr] gap-x-3 gap-y-2 rounded-md border border-border/70 bg-surface-muted p-3 text-xs">
+        <span className="font-data text-muted-foreground">due</span>
+        <span className="text-foreground">{task.due_date ? formatRelativeDate(task.due_date) : 'anytime'}</span>
+        <span className="font-data text-muted-foreground">type</span>
+        <span className="text-foreground">{task.type || 'general'}</span>
+        <span className="font-data text-muted-foreground">recur</span>
+        <span className="text-foreground">{task.recurrence_rule ? recurrenceLabel(task.recurrence_rule) : 'none'}</span>
+        <span className="font-data text-muted-foreground">subtasks</span>
+        <span className="text-foreground">{completedSubtasks} of {subtaskCount}</span>
+      </div>
+
+      <div className="mt-5">
+        <YDSectionTitle eyebrow="subtasks" title={`${completedSubtasks} of ${subtaskCount}`} />
+        {subtaskCount ? (
+          <div className="rounded-md border border-border/70 bg-surface-muted p-3">
+            <div className="h-1.5 rounded-full bg-surface-sunken">
+              <div className="h-full rounded-full bg-primary" style={{ width: `${Math.min(100, Math.round((completedSubtasks / subtaskCount) * 100))}%` }} />
+            </div>
+            <p className="mt-2 text-xs text-muted-foreground">{completedSubtasks} completed, {subtaskCount - completedSubtasks} open.</p>
+          </div>
+        ) : (
+          <p className="rounded-md border border-border/70 bg-surface-muted px-3 py-3 text-xs text-muted-foreground">No subtasks attached.</p>
+        )}
+      </div>
+
+      <div className="mt-5">
+        <YDSectionTitle eyebrow="activity" title="Recent" />
+        <div className="space-y-2 text-[11.5px] text-muted-foreground">
+          {task.updated_at ? <div className="flex gap-2"><span className="w-10 font-data">upd</span><span>{formatRelativeDate(task.updated_at)}</span></div> : null}
+          {task.created_at ? <div className="flex gap-2"><span className="w-10 font-data">new</span><span>{formatRelativeDate(task.created_at)}</span></div> : null}
+          {task.due_date ? <div className="flex gap-2"><span className="w-10 font-data">due</span><span>{formatRelativeDate(task.due_date)}</span></div> : null}
+          {task.recurrence_rule ? <div className="flex gap-2"><span className="w-10 font-data">rule</span><span>{recurrenceLabel(task.recurrence_rule)}</span></div> : null}
+        </div>
+      </div>
+    </aside>
+  )
+}
+
 export default function Tasks() {
   const { toast } = useToast()
   const queryClient = useQueryClient()
@@ -375,10 +440,35 @@ export default function Tasks() {
   })
   const tasks = useMemo(() => tasksQuery.data || [], [tasksQuery.data])
   const selectedTask = tasks[selectedIndex] || tasks[0] || null
+  let deskChatContext = null
+  try {
+    deskChatContext = useDeskChatContext()
+  } catch {
+    // Ignored in test environment without provider
+  }
   const weekDays = useMemo(() => buildWeekRibbon(tasks), [tasks])
   const todayIndex = (new Date().getDay() + 6) % 7
   const backlogCount = tasks.filter((task) => !task.is_completed).length
   const overdueCount = tasks.filter((task) => dueState(task) === 'overdue').length
+  const snoozedCount = tasks.filter((task) => (
+    !task.is_completed
+    && task.original_due_date
+    && task.due_date
+    && task.original_due_date !== task.due_date
+  )).length
+
+  const openSelectedTaskInDeskChat = () => {
+    if (!deskChatContext?.openWithSeed || !selectedTask) return
+    deskChatContext.openWithSeed({
+      ref: {
+        module: 'tasks',
+        id: selectedTask.id,
+        title: taskTitle(selectedTask),
+        raw: selectedTask,
+      },
+      prompt: `Help me plan this task: ${taskTitle(selectedTask)}`,
+    })
+  }
 
   useEffect(() => {
     if (tasksQuery.error) toast.error("Couldn't load tasks", tasksQuery.error.message)
@@ -688,36 +778,41 @@ export default function Tasks() {
   }, [view])
 
   return (
-    <div className="space-y-5">
-      <Masthead
-        module="tasks"
-        kicker="Execution"
-        title="Tasks"
-        artifact={(
-          <div className="w-full min-w-64 space-y-3 rounded-md border border-border bg-surface-muted/70 p-3 md:w-80">
+    <div className="flex min-h-screen flex-col bg-surface text-foreground">
+      <header className="border-b border-border/70 bg-surface">
+        <div className="flex flex-col gap-4 px-4 py-4 md:flex-row md:items-end md:px-6">
+          <div className="min-w-0 flex-1">
+            <div className="yd-eyebrow">Tasks · workspace</div>
+            <h1 className="mt-2 font-display text-[clamp(2rem,4vw,3rem)] font-normal leading-none text-foreground">Tasks</h1>
+            <div className="mt-3 flex flex-wrap items-baseline gap-4 text-sm text-muted-foreground">
+              <span><span className="font-data text-foreground">{backlogCount}</span> open</span>
+              <span><span className="font-data text-foreground">{tasks.length}</span> in view</span>
+              <span><span className="font-data text-[hsl(var(--m-inbox))]">{overdueCount}</span> overdue</span>
+              <span><span className="font-data text-muted-foreground">{snoozedCount}</span> snoozed</span>
+            </div>
+          </div>
+
+          <div className="w-full min-w-64 space-y-3 rounded-md border border-border/70 bg-surface-muted p-3 md:w-80">
             <div className="flex items-center justify-between gap-3 text-xs text-muted-foreground">
               <span className="font-data uppercase">Week load</span>
               <span>{backlogCount} open{overdueCount ? ` · ${overdueCount} overdue` : ''}</span>
             </div>
             <WeekRibbon days={weekDays} todayIndex={todayIndex} />
           </div>
-        )}
-      >
-        Daily rows, due pressure, subtasks, snooze, and repeat rules stay close together.
-      </Masthead>
-
-      <Surface className="flex flex-wrap items-center justify-between gap-3 p-3">
-        <SegmentedControl items={VIEWS} value={view} onChange={setView} />
-        <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
-          <KbdChip>J</KbdChip><span>next</span>
-          <KbdChip>K</KbdChip><span>previous</span>
-          <KbdChip>X</KbdChip><span>done</span>
-          <KbdChip>E</KbdChip><span>edit</span>
-          <KbdChip>D</KbdChip><span>delete</span>
         </div>
-      </Surface>
 
-      <Surface as="form" onSubmit={submitTask} className="space-y-3 p-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/70 px-4 py-3 md:px-6">
+          <SegmentedControl items={VIEWS} value={view} onChange={setView} />
+          <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+            <span className="inline-flex items-center gap-1"><YDKbd>J</YDKbd><YDKbd>K</YDKbd> nav</span>
+            <span className="inline-flex items-center gap-1"><YDKbd>X</YDKbd> done</span>
+            <span className="inline-flex items-center gap-1"><YDKbd>E</YDKbd> edit</span>
+            <span className="inline-flex items-center gap-1"><YDKbd>D</YDKbd> delete</span>
+          </div>
+        </div>
+      </header>
+
+      <Surface as="form" onSubmit={submitTask} className="m-4 space-y-3 p-4 md:mx-6">
         <Toolbar
           left={(
             <Textarea
@@ -775,7 +870,7 @@ export default function Tasks() {
       </Surface>
 
       {showHelp ? (
-        <Surface className="grid gap-2 p-4 text-sm text-muted-foreground sm:grid-cols-2 lg:grid-cols-4">
+        <Surface className="mx-4 mb-4 grid gap-2 p-4 text-sm text-muted-foreground sm:grid-cols-2 lg:grid-cols-4 md:mx-6">
           <span><strong className="text-foreground">N</strong> new task</span>
           <span><strong className="text-foreground">J/K</strong> move selection</span>
           <span><strong className="text-foreground">X</strong> complete selection</span>
@@ -788,7 +883,7 @@ export default function Tasks() {
       ) : null}
 
       {view === 'all' ? (
-        <Surface className="p-3">
+        <Surface className="mx-4 mb-4 p-3 md:mx-6">
           <div className="relative max-w-md">
             <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
             <Input ref={searchRef} value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Find older tasks" aria-label="Find older tasks" className="pl-10" />
@@ -796,56 +891,70 @@ export default function Tasks() {
         </Surface>
       ) : null}
 
-      {tasksQuery.isPending ? (
-        <div className="space-y-3" aria-label="Loading tasks">
-          {Array.from({ length: 5 }).map((_, index) => (
-            <Surface key={index} className="p-4">
-              <Skeleton className="h-4 w-2/3" />
-              <Skeleton className="mt-3 h-3 w-1/3" />
-            </Surface>
-          ))}
-        </div>
-      ) : tasks.length ? (
-        <div className="space-y-3" role="list" aria-label={`${VIEWS.find((item) => item.id === view)?.label || 'Tasks'} tasks`}>
-          {tasks.map((task, index) => (
-            <TaskRow
-              key={task.id}
-              task={task}
-              index={index}
-              count={tasks.length}
-              canReorder={canReorder}
-              selected={index === selectedIndex}
-              isDragging={sameTaskId(draggingId, task.id)}
-              onComplete={completeTask}
-              onDelete={deleteTask}
-              onSnooze={snoozeTask}
-              onSubtask={createSubtask}
-              onMove={moveTask}
-              onDragStart={setDraggingId}
-              onDragEnd={() => setDraggingId(null)}
-              onDropTask={dropTask}
-            />
-          ))}
-        </div>
-      ) : (
-        <Surface className="space-y-4 p-5">
-          <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-            <div>
-              <h2 className="text-sm font-semibold text-foreground">{emptyTitle}</h2>
-              <p className="mt-1 text-sm text-muted-foreground">No rows in this view. The week ribbon and backlog stay visible above.</p>
+      <div className="grid flex-1 border-t border-border/70 lg:grid-cols-[minmax(0,1fr)_360px]">
+        <section className="min-h-0 overflow-auto bg-surface px-4 py-4 md:px-6" aria-label="Task sections">
+          <YDSectionTitle eyebrow={VIEWS.find((item) => item.id === view)?.label || 'Tasks'} title="Rows" action={<span>{tasks.length}</span>} />
+          {tasksQuery.isPending ? (
+            <div className="space-y-3" aria-label="Loading tasks">
+              {Array.from({ length: 5 }).map((_, index) => (
+                <Surface key={index} className="p-4">
+                  <Skeleton className="h-4 w-2/3" />
+                  <Skeleton className="mt-3 h-3 w-1/3" />
+                </Surface>
+              ))}
             </div>
-            <Button type="button" variant="outline" onClick={() => inputRef.current?.focus()}>
-              <Plus className="h-4 w-4" aria-hidden="true" />
-              New task
-            </Button>
-          </div>
-          <div className="grid gap-2" aria-label="Empty task rows">
-            {Array.from({ length: 3 }).map((_, index) => (
-              <div key={index} className="h-11 rounded-md border border-dashed border-border bg-surface-muted/60" />
-            ))}
-          </div>
-        </Surface>
-      )}
+          ) : tasks.length ? (
+            <div className="space-y-2" role="list" aria-label={`${VIEWS.find((item) => item.id === view)?.label || 'Tasks'} tasks`}>
+              {tasks.map((task, index) => (
+                <TaskRow
+                  key={task.id}
+                  task={task}
+                  index={index}
+                  count={tasks.length}
+                  canReorder={canReorder}
+                  selected={index === selectedIndex}
+                  isDragging={sameTaskId(draggingId, task.id)}
+                  onComplete={completeTask}
+                  onDelete={deleteTask}
+                  onSnooze={snoozeTask}
+                  onSubtask={createSubtask}
+                  onMove={moveTask}
+                  onDragStart={setDraggingId}
+                  onDragEnd={() => setDraggingId(null)}
+                  onDropTask={dropTask}
+                />
+              ))}
+            </div>
+          ) : (
+            <Surface className="space-y-4 p-5">
+              <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+                <div>
+                  <h2 className="text-sm font-semibold text-foreground">{emptyTitle}</h2>
+                  <p className="mt-1 text-sm text-muted-foreground">No rows in this view. The week ribbon and backlog stay visible above.</p>
+                </div>
+                <Button type="button" variant="outline" onClick={() => inputRef.current?.focus()}>
+                  <Plus className="h-4 w-4" aria-hidden="true" />
+                  New task
+                </Button>
+              </div>
+              <div className="grid gap-2" aria-label="Empty task rows">
+                {Array.from({ length: 3 }).map((_, index) => (
+                  <div key={index} className="h-11 rounded-md border border-dashed border-border bg-surface-muted/60" />
+                ))}
+              </div>
+            </Surface>
+          )}
+        </section>
+
+        <TaskDetailRail task={selectedTask} />
+      </div>
+
+      <div className="border-t border-border/70 bg-surface px-4 py-3 md:px-6">
+        <YDAskBar
+          placeholder="Ask Desk Chat about the selected task…"
+          onClick={deskChatContext?.openWithSeed && selectedTask ? openSelectedTaskInDeskChat : undefined}
+        />
+      </div>
     </div>
   )
 }

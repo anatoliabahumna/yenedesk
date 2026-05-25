@@ -20,6 +20,7 @@ enum APIEndpoints {
     static let dashboardSummary = APIEndpoint("/api/dashboard/summary")
     static let aiAsk = APIEndpoint("/api/ai/ask")
     static let aiConversations = APIEndpoint("/api/ai/conversations")
+    static func aiConversation(_ id: Int) -> APIEndpoint { APIEndpoint("/api/ai/conversations/\(id)") }
     static func aiConversationMessages(_ id: Int, before: Int? = nil, limit: Int = 50) -> APIEndpoint {
         var query = [URLQueryItem(name: "limit", value: String(limit))]
         if let before {
@@ -118,9 +119,30 @@ enum APIEndpoints {
 
 protocol URLSessionDataLoading: Sendable {
     func data(for request: URLRequest) async throws -> (Data, URLResponse)
+    func lines(for request: URLRequest) async throws -> (AsyncThrowingStream<String, Error>, URLResponse)
 }
 
-extension URLSession: URLSessionDataLoading {}
+extension URLSession: URLSessionDataLoading {
+    func lines(for request: URLRequest) async throws -> (AsyncThrowingStream<String, Error>, URLResponse) {
+        let (bytes, response) = try await bytes(for: request)
+        let stream = AsyncThrowingStream<String, Error> { continuation in
+            let task = Task {
+                do {
+                    for try await line in bytes.lines {
+                        continuation.yield(line)
+                    }
+                    continuation.finish()
+                } catch {
+                    continuation.finish(throwing: error)
+                }
+            }
+            continuation.onTermination = { @Sendable _ in
+                task.cancel()
+            }
+        }
+        return (stream, response)
+    }
+}
 
 @MainActor
 protocol APIClientProtocol: AnyObject, Sendable {
@@ -163,7 +185,7 @@ final class APIClient: ObservableObject, APIClientProtocol {
         case delete = "DELETE"
     }
 
-    private let configuration: AppConfiguration
+    let configuration: AppConfiguration
     private let session: any URLSessionDataLoading
     private let encoder: JSONEncoder
     private var cache: OfflineCache?
@@ -475,9 +497,14 @@ final class APIClient: ObservableObject, APIClientProtocol {
         var name: String
     }
 
+    private struct ErrorDelta: Codable {
+        var error: String?
+        var message: String?
+    }
+
     func streamAsk(_ payload: AskPayload) -> AsyncThrowingStream<DeskChatSSEEvent, Error> {
         AsyncThrowingStream { continuation in
-            Task {
+            let task = Task {
                 do {
                     let url = try makeURL(path: "/api/ai/ask", query: [])
                     var request = URLRequest(url: url)
@@ -491,7 +518,7 @@ final class APIClient: ObservableObject, APIClientProtocol {
                     request.setValue("application/json", forHTTPHeaderField: "Content-Type")
                     request.httpBody = try encoder.encode(payload)
                     
-                    let (bytes, response) = try await URLSession.shared.bytes(for: request)
+                    let (lines, response) = try await session.lines(for: request)
                     
                     guard let httpResponse = response as? HTTPURLResponse else {
                         throw APIError.transport("Invalid response type")
@@ -501,29 +528,53 @@ final class APIClient: ObservableObject, APIClientProtocol {
                         throw APIError.server(status: httpResponse.statusCode, message: "SSE connection failed")
                     }
                     
-                    for try await line in bytes.lines {
+                    var currentEvent: String?
+                    var sawDone = false
+                    for try await line in lines {
                         let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
-                        if trimmed.isEmpty { continue }
+                        if trimmed.isEmpty {
+                            currentEvent = nil
+                            continue
+                        }
+
+                        if trimmed.hasPrefix("event:") {
+                            currentEvent = String(trimmed.dropFirst(6)).trimmingCharacters(in: .whitespacesAndNewlines)
+                            continue
+                        }
                         
                         if trimmed.hasPrefix("data:") {
                             let dataString = trimmed.dropFirst(5).trimmingCharacters(in: .whitespacesAndNewlines)
                             if let data = dataString.data(using: .utf8) {
-                                if let tokenData = try? JSONDecoder().decode(TokenDelta.self, from: data) {
+                                if currentEvent == "token", let tokenData = try? JSONDecoder().decode(TokenDelta.self, from: data) {
                                     continuation.yield(DeskChatSSEEvent(kind: .token(tokenData.delta)))
-                                } else if let toolData = try? JSONDecoder().decode(ToolCallDelta.self, from: data) {
+                                } else if currentEvent == "tool_call", let toolData = try? JSONDecoder().decode(ToolCallDelta.self, from: data) {
                                     continuation.yield(DeskChatSSEEvent(kind: .toolCall(name: toolData.toolCall.name)))
-                                } else if let donePayload = try? JSONDecoder().decode(DonePayload.self, from: data) {
+                                } else if currentEvent == "done", let donePayload = try? JSONDecoder().decode(DonePayload.self, from: data) {
+                                    sawDone = true
                                     continuation.yield(DeskChatSSEEvent(kind: .done(donePayload)))
                                     break
+                                } else if currentEvent == "error" {
+                                    let errorPayload = try? JSONDecoder().decode(ErrorDelta.self, from: data)
+                                    let message = errorPayload?.error ?? errorPayload?.message ?? "AI stream failed"
+                                    continuation.yield(DeskChatSSEEvent(kind: .error(message)))
+                                    continuation.finish(throwing: APIError.transport(message))
+                                    return
                                 }
                             }
                         }
+                    }
+                    guard sawDone else {
+                        continuation.finish(throwing: APIError.transport("SSE stream ended before completion"))
+                        return
                     }
                     continuation.finish()
                 } catch {
                     continuation.yield(DeskChatSSEEvent(kind: .error(error.localizedDescription)))
                     continuation.finish(throwing: error)
                 }
+            }
+            continuation.onTermination = { @Sendable _ in
+                task.cancel()
             }
         }
     }

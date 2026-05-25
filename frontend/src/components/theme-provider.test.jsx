@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { applyDensity } from './theme-provider'
+import { applyDensity } from './theme-utils'
 
 describe('applyDensity', () => {
   it('sets the body density contract', () => {
@@ -16,4 +16,3 @@ describe('applyDensity', () => {
     expect(document.body.dataset.density).toBe('cozy')
   })
 })
-

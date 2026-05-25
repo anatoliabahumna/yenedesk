@@ -435,7 +435,7 @@ struct IngestionRow: View {
                     .foregroundStyle(.secondary)
             } else {
                 VStack(alignment: .leading, spacing: 6) {
-                    ForEach(ingestion.draftActions) { action in
+                    ForEach(Array(ingestion.draftActions.enumerated()), id: \.offset) { _, action in
                         Label {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(action.kindLabel).font(.caption.weight(.semibold))
@@ -487,7 +487,7 @@ struct DraftActionsEditor: View {
                         Text("No actions detected. Use Advanced JSON to add actions manually.")
                             .foregroundStyle(.secondary)
                     } else {
-                        ForEach(ingestion.draftActions) { action in
+                        ForEach(Array(ingestion.draftActions.enumerated()), id: \.offset) { _, action in
                             VStack(alignment: .leading, spacing: 4) {
                                 Label(action.kindLabel, systemImage: "checkmark.seal")
                                     .font(.headline)

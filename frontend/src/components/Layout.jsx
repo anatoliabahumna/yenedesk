@@ -10,7 +10,8 @@ import { Button } from './ui/button'
 import { useToast } from './ui/use-toast'
 import { useAuth } from './AuthProvider'
 import { appRoutes } from '@/lib/routes'
-import { DeskChatProvider, useDeskChatContext } from '@/contexts/DeskChatContext'
+import { DeskChatProvider } from '@/contexts/DeskChatContext'
+import { useDeskChatContext } from '@/contexts/deskChatContextValue'
 
 const MotionDiv = motion.div
 
@@ -27,6 +28,7 @@ function LayoutContent() {
   const { toast } = useToast()
   const { logout } = useAuth()
   const prefersReducedMotion = useReducedMotion()
+  const isDeskSurface = ['/', '/inbox', '/tasks'].includes(location.pathname)
 
   useEffect(() => {
     const checkMobile = () => setIsMobile(window.innerWidth < 768)
@@ -90,16 +92,32 @@ function LayoutContent() {
     }
   }, [navigate])
 
+  const handleLogout = async () => {
+    try {
+      await logout()
+      navigate('/login', { replace: true })
+    } catch (error) {
+      toast.error('Sign out failed', error.message)
+    }
+  }
+
   return (
-    <div className="flex min-h-screen bg-transparent text-foreground">
-      <Sidebar isOpen={isSidebarOpen} setIsOpen={setSidebarOpen} isMobile={isMobile} />
+    <div className="flex min-h-screen bg-background text-foreground">
+      <Sidebar
+        isOpen={isSidebarOpen}
+        setIsOpen={setSidebarOpen}
+        isMobile={isMobile}
+        onOpenCommand={() => setCommandOpen(true)}
+        onOpenDeskChat={() => setDeskChatOpen(true)}
+        onLogout={handleLogout}
+      />
 
       <CommandPalette open={isCommandOpen} setOpen={setCommandOpen} />
       
       <DeskChatDrawer open={isDeskChatOpen} onOpenChange={setDeskChatOpen} />
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-20 border-b border-border/70 bg-background/80 backdrop-blur-xl">
+        <header className="sticky top-0 z-20 border-b border-border/70 bg-background/80 backdrop-blur-xl md:hidden">
           <div className="safe-px flex min-h-14 items-center gap-3 py-2">
             {isMobile ? (
               <Button
@@ -116,19 +134,6 @@ function LayoutContent() {
             <div className="min-w-0 flex-1" />
 
             <div className="flex items-center gap-1.5">
-              <Button
-                variant="outline"
-                className="h-9 gap-1.5 border-primary/20 bg-primary/5 text-primary hover:bg-primary/10 hover:text-primary-foreground hidden md:inline-flex rounded-full text-xs font-medium"
-                onClick={() => setDeskChatOpen(true)}
-                aria-label="Open Desk Chat"
-              >
-                <Sparkles className="h-3.5 w-3.5 text-primary shrink-0" />
-                Desk Chat
-                <kbd className="pointer-events-none hidden h-5 select-none items-center gap-0.5 rounded border border-primary/20 bg-background px-1.5 font-mono text-[9px] font-medium text-foreground sm:flex">
-                  <span>⇧⌘</span>A
-                </kbd>
-              </Button>
-
               <Button
                 variant="ghost"
                 size="icon"
@@ -166,14 +171,7 @@ function LayoutContent() {
                 variant="ghost"
                 size="icon"
                 className="h-9 w-9"
-                onClick={async () => {
-                  try {
-                    await logout()
-                    navigate('/login', { replace: true })
-                  } catch (error) {
-                    toast.error('Sign out failed', error.message)
-                  }
-                }}
+                onClick={handleLogout}
                 aria-label="Sign out"
               >
                 <LogOut className="h-4 w-4" />
@@ -183,7 +181,7 @@ function LayoutContent() {
         </header>
 
         <main id="main-content" className="flex-1 overflow-auto">
-          <div className="safe-px py-4 md:py-6">
+          <div className={isDeskSurface ? 'min-h-full' : 'safe-px py-4 md:py-6'}>
             <AnimatePresence mode="wait" initial={false}>
               <MotionDiv
                 key={location.pathname}
@@ -191,7 +189,7 @@ function LayoutContent() {
                 animate={{ opacity: 1, y: 0 }}
                 exit={prefersReducedMotion ? { opacity: 1 } : { opacity: 0 }}
                 transition={{ duration: prefersReducedMotion ? 0 : 0.12 }}
-                className="mx-auto max-w-7xl"
+                className={isDeskSurface ? 'min-h-full' : 'mx-auto max-w-7xl'}
               >
                 {outlet}
               </MotionDiv>

@@ -334,12 +334,12 @@ struct DeskActionCardView: View {
                 
                 if !ingestion.draftActions.isEmpty {
                     VStack(alignment: .leading, spacing: 4) {
-                        ForEach(ingestion.draftActions) { action in
+                        ForEach(Array(ingestion.draftActions.enumerated()), id: \.offset) { _, action in
                             HStack(spacing: 6) {
-                                Image(systemName: actionIcon(action.kind))
+                                Image(systemName: actionIcon(action))
                                     .font(.caption2)
                                     .foregroundStyle(DeskDesign.accent)
-                                Text(action.title)
+                                Text(action.summary)
                                     .font(.caption)
                                     .lineLimit(1)
                             }
@@ -460,14 +460,20 @@ struct DeskActionCardView: View {
         }
     }
     
-    private func actionIcon(_ kind: String) -> String {
-        switch kind {
-        case "task": return "checkmark.circle"
-        case "transaction": return "creditcard"
-        case "note": return "note.text"
-        case "workout": return "figure.run"
-        case "meal": return "fork.knife"
-        default: return "sparkles"
+    private func actionIcon(_ action: DraftAction) -> String {
+        switch action {
+        case .task, .reminder:
+            return "checkmark.circle"
+        case .expense:
+            return "creditcard"
+        case .note:
+            return "note.text"
+        case .workout:
+            return "figure.run"
+        case .meal:
+            return "fork.knife"
+        case .unknown:
+            return "sparkles"
         }
     }
     

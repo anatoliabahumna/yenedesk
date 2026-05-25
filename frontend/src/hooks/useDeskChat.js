@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useContext, useEffect, useRef, useState } from 'react'
 import { apiFetch, onUnauthorized } from '@/lib/api'
 import {
   getActiveConvId,
@@ -8,7 +8,7 @@ import {
   createNewConversation,
   getDeskHeaders,
 } from '@/lib/deskChatClient'
-import { useDeskChatContext } from '@/contexts/DeskChatContext'
+import { DeskChatContext } from '@/contexts/deskChatContextValue'
 
 export const getWelcomeMessage = (scopeLabel) => {
   const label = scopeLabel && scopeLabel !== 'Today' ? scopeLabel : 'your workspace'
@@ -19,24 +19,42 @@ export const getWelcomeMessage = (scopeLabel) => {
   }
 }
 
+export function parseSseFrames(text) {
+  const frames = []
+  const normalized = String(text || '').replace(/\r\n/g, '\n')
+  const parts = normalized.split('\n\n')
+  for (const part of parts) {
+    const lines = part.split('\n')
+    let event = null
+    const dataLines = []
+    for (const rawLine of lines) {
+      const line = rawLine.trimEnd()
+      if (!line || line.startsWith(':')) continue
+      if (line.startsWith('event:')) {
+        event = line.slice(6).trim()
+      } else if (line.startsWith('data:')) {
+        dataLines.push(line.slice(5).trimStart())
+      }
+    }
+    if (event && dataLines.length > 0) {
+      frames.push({ event, data: dataLines.join('\n') })
+    }
+  }
+  return frames
+}
+
 export function useDeskChat() {
   const [messages, setMessages] = useState([])
   const [isStreaming, setIsStreaming] = useState(false)
   const [error, setError] = useState(null)
   
   const abortControllerRef = useRef(null)
-
-  // Retrieve optional context with graceful fallback for tests/out-of-provider flows
-  let context = null
-  try {
-    context = useDeskChatContext()
-  } catch (e) {
-    // Ignored in test setups without DeskChatProvider
-  }
+  const noopSetSeed = useCallback(() => {}, [])
+  const context = useContext(DeskChatContext)
 
   const scope = context?.scope || { module: 'today', route: '/', label: 'Workspace' }
   const seed = context?.seed || null
-  const setSeed = context?.setSeed || (() => {})
+  const setSeed = context?.setSeed || noopSetSeed
   const activeConversationId = context?.activeConversationId || getActiveConvId() || null
   const setActiveConversationId = context?.setActiveConversation || setActiveConvId
 
@@ -103,10 +121,17 @@ export function useDeskChat() {
         setMessages(mapped.length > 0 ? mapped : [getWelcomeMessage(scope.label)])
       }
     } catch (err) {
+      if (err?.status === 404 || err?.message === 'Conversation not found') {
+        clearActiveConvId()
+        setActiveConversationId(null)
+        setMessages([getWelcomeMessage(scope.label)])
+        setError(null)
+        return
+      }
       console.error('Failed to load chat history:', err)
       setError('Could not load chat history.')
     }
-  }, [activeConversationId, scope.label, mapServerMessages])
+  }, [activeConversationId, scope.label, mapServerMessages, setActiveConversationId])
 
   const setActiveConversation = useCallback((id) => {
     setActiveConversationId(id)
@@ -194,31 +219,26 @@ export function useDeskChat() {
       let buffer = ''
       let assistantText = ''
       let activeTools = []
+      let receivedDone = false
 
       while (true) {
         const { done, value } = await reader.read()
         if (done) break
 
         buffer += decoder.decode(value, { stream: true })
-        const lines = buffer.split('\n')
-        buffer = lines.pop() || ''
+        buffer = buffer.replace(/\r\n/g, '\n')
+        const completeFrameEnd = buffer.lastIndexOf('\n\n')
+        if (completeFrameEnd === -1) continue
 
-        let currentEvent = null
+        const completeFrames = buffer.slice(0, completeFrameEnd + 2)
+        buffer = buffer.slice(completeFrameEnd + 2)
 
-        for (const line of lines) {
-          const trimmed = line.trim()
-          if (!trimmed) continue
-
-          if (trimmed.startsWith('event:')) {
-            currentEvent = trimmed.slice(6).trim()
-          } else if (trimmed.startsWith('data:')) {
-            const dataString = trimmed.slice(5).trim()
-            if (!dataString) continue
-
+        for (const frame of parseSseFrames(completeFrames)) {
+          if (!frame.data) continue
             try {
-              const payload = JSON.parse(dataString)
+              const payload = JSON.parse(frame.data)
 
-              if (currentEvent === 'token') {
+              if (frame.event === 'token') {
                 if (payload?.delta) {
                   assistantText += payload.delta
                   setMessages((prev) =>
@@ -229,7 +249,7 @@ export function useDeskChat() {
                     )
                   )
                 }
-              } else if (currentEvent === 'tool_call') {
+              } else if (frame.event === 'tool_call') {
                 const toolName = payload?.tool_call?.name
                 if (toolName && !activeTools.includes(toolName)) {
                   activeTools = [...activeTools, toolName]
@@ -241,7 +261,8 @@ export function useDeskChat() {
                     )
                   )
                 }
-              } else if (currentEvent === 'done') {
+              } else if (frame.event === 'done') {
+                receivedDone = true
                 setMessages((prev) =>
                   prev.map((msg) =>
                     msg.id === assistantMessageId
@@ -255,12 +276,18 @@ export function useDeskChat() {
                       : msg
                   )
                 )
+              } else if (frame.event === 'error') {
+                throw new Error(payload?.error || 'AI stream failed.')
               }
             } catch (e) {
+              if (frame.event === 'error') throw e
               console.error('Error parsing SSE payload JSON:', e)
             }
-          }
         }
+      }
+
+      if (!receivedDone) {
+        throw new Error('AI stream ended before completion.')
       }
     } catch (err) {
       if (err.name === 'AbortError') {
@@ -292,9 +319,13 @@ export function useDeskChat() {
 
   // Ensure welcome message updates dynamically when scope changes and no real messages exist
   useEffect(() => {
-    if (!activeConversationId && (messages.length === 0 || (messages.length === 1 && messages[0].id === 'welcome'))) {
-      setMessages([getWelcomeMessage(scope.label)])
-    }
+    if (activeConversationId) return
+    setMessages((prev) => {
+      if (prev.length === 0 || (prev.length === 1 && prev[0].id === 'welcome')) {
+        return [getWelcomeMessage(scope.label)]
+      }
+      return prev
+    })
   }, [scope.label, activeConversationId])
 
   // Wire 401 unauthenticated listener

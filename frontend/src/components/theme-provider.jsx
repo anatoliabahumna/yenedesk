@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useState } from 'react'
 import { ThemeContext } from './use-theme'
+import { DENSITIES, applyDensity } from './theme-utils'
 
 const STORAGE_KEY = 'theme'
 const DENSITY_STORAGE_KEY = 'density'
 const THEMES = new Set(['light', 'dark', 'system'])
-const DENSITIES = new Set(['compact', 'cozy', 'comfortable'])
 
 function getInitialTheme() {
   if (typeof window === 'undefined') return 'system'
@@ -30,12 +30,6 @@ function resolveTheme(theme) {
   }
 
   return theme === 'dark' ? 'dark' : 'light'
-}
-
-export function applyDensity(density) {
-  if (typeof document === 'undefined') return
-
-  document.body.dataset.density = DENSITIES.has(density) ? density : 'cozy'
 }
 
 function applyTheme(theme) {

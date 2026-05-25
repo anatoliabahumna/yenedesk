@@ -1,9 +1,8 @@
-import React, { createContext, useContext, useState, useEffect } from 'react'
+import React, { useState, useEffect } from 'react'
 import { useLocation } from 'react-router-dom'
 import { getRouteMeta } from '@/lib/routes'
 import { getActiveConvId, setActiveConvId } from '@/lib/deskChatClient'
-
-const DeskChatContext = createContext(null)
+import { DeskChatContext } from './deskChatContextValue'
 
 export function DeskChatProvider({ children }) {
   const location = useLocation()
@@ -49,6 +48,7 @@ export function DeskChatProvider({ children }) {
         open,
         close,
         toggle,
+        openWithSeed,
         scope,
         seed,
         setSeed,
@@ -59,12 +59,4 @@ export function DeskChatProvider({ children }) {
       {children}
     </DeskChatContext.Provider>
   )
-}
-
-export function useDeskChatContext() {
-  const context = useContext(DeskChatContext)
-  if (!context) {
-    throw new Error('useDeskChatContext must be used within a DeskChatProvider')
-  }
-  return context
 }

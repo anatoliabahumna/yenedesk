@@ -15,8 +15,10 @@ actor MockURLSession: URLSessionDataLoading {
     }
 
     private var stubs: [Stub] = []
+    private var lineStubs: [([String], Int, Failure?)] = []
     private var urls: [String] = []
     private var methods: [String] = []
+    private var headers: [[String: String]] = []
 
     func enqueue(statusCode: Int = 200, json: String) {
         stubs.append(Stub(statusCode: statusCode, data: Data(json.utf8), failure: nil))
@@ -26,9 +28,18 @@ actor MockURLSession: URLSessionDataLoading {
         stubs.append(Stub(statusCode: 0, data: Data(), failure: failure))
     }
 
+    func enqueueLines(statusCode: Int = 200, lines: [String]) {
+        lineStubs.append((lines, statusCode, nil))
+    }
+
+    func enqueueLineFailure(_ failure: Failure) {
+        lineStubs.append(([], 0, failure))
+    }
+
     func data(for request: URLRequest) async throws -> (Data, URLResponse) {
         urls.append(request.url?.absoluteString ?? "")
         methods.append(request.httpMethod ?? "")
+        headers.append(request.allHTTPHeaderFields ?? [:])
         guard !stubs.isEmpty else {
             throw URLError(.badServerResponse)
         }
@@ -50,8 +61,41 @@ actor MockURLSession: URLSessionDataLoading {
         return (stub.data, response)
     }
 
+    func lines(for request: URLRequest) async throws -> (AsyncThrowingStream<String, Error>, URLResponse) {
+        urls.append(request.url?.absoluteString ?? "")
+        methods.append(request.httpMethod ?? "")
+        headers.append(request.allHTTPHeaderFields ?? [:])
+        guard !lineStubs.isEmpty else {
+            throw URLError(.badServerResponse)
+        }
+        let stub = lineStubs.removeFirst()
+        if let failure = stub.2 {
+            switch failure {
+            case .url(let code):
+                throw URLError(code)
+            case .cancellation:
+                throw URLError(.cancelled)
+            }
+        }
+        let response = HTTPURLResponse(
+            url: request.url ?? URL(string: "https://example.com")!,
+            statusCode: stub.1,
+            httpVersion: nil,
+            headerFields: nil
+        )!
+        let lines = stub.0
+        let stream = AsyncThrowingStream<String, Error> { continuation in
+            for line in lines {
+                continuation.yield(line)
+            }
+            continuation.finish()
+        }
+        return (stream, response)
+    }
+
     func requestedURLs() -> [String] { urls }
     func requestedMethods() -> [String] { methods }
+    func requestedHeaders() -> [[String: String]] { headers }
     func requestCount() -> Int { urls.count }
 }
 
@@ -198,11 +242,106 @@ final class APIClientTests: XCTestCase {
         }
     }
 
-    private func makeClient(baseURL: String = "https://example.com", session: MockURLSession) -> APIClient {
+    func testStreamAskUsesInjectedSessionAndParsesEvents() async throws {
+        let session = MockURLSession()
+        await session.enqueueLines(lines: [
+            "event: token",
+            "data: {\"delta\":\"Hel\"}",
+            "",
+            "event: tool_call",
+            "data: {\"tool_call\":{\"name\":\"query_data\"}}",
+            "",
+            "event: done",
+            "data: {\"mode\":\"assistant\",\"reply\":\"Hello\",\"ingestionId\":null}",
+            ""
+        ])
+        let client = makeClient(session: session)
+
+        var events: [DeskChatSSEEvent] = []
+        for try await event in client.streamAsk(AskPayload(question: "Hello", scope: nil, contextRef: nil)) {
+            events.append(event)
+        }
+
+        XCTAssertEqual(events, [
+            DeskChatSSEEvent(kind: .token("Hel")),
+            DeskChatSSEEvent(kind: .toolCall(name: "query_data")),
+            DeskChatSSEEvent(kind: .done(DonePayload(mode: "assistant", reply: "Hello", ingestionId: nil)))
+        ])
+        let urls = await session.requestedURLs()
+        let methods = await session.requestedMethods()
+        XCTAssertEqual(urls, ["https://example.com/api/ai/ask"])
+        XCTAssertEqual(methods, ["POST"])
+    }
+
+    func testStreamAskIncludesActiveConversationHeaderAndSurfacesServerErrors() async throws {
+        let session = MockURLSession()
+        await session.enqueueLines(statusCode: 404, lines: [])
+        let client = makeClient(session: session, activeConversationId: "42")
+
+        do {
+            for try await _ in client.streamAsk(AskPayload(question: "Hello", scope: nil, contextRef: nil)) {}
+            XCTFail("Expected stream error")
+        } catch APIError.server(let status, _) {
+            XCTAssertEqual(status, 404)
+        } catch {
+            XCTFail("Unexpected error: \(error)")
+        }
+
+        let headers = await session.requestedHeaders()
+        XCTAssertEqual(headers.first?["X-YeneDesk-Conversation-Id"], "42")
+    }
+
+    func testStreamAskSurfacesSSEErrorFrames() async throws {
+        let session = MockURLSession()
+        await session.enqueueLines(lines: [
+            "event: error",
+            "data: {\"error\":\"upstream unavailable\"}",
+            ""
+        ])
+        let client = makeClient(session: session)
+        var events: [DeskChatSSEEvent] = []
+
+        do {
+            for try await event in client.streamAsk(AskPayload(question: "Hello", scope: nil, contextRef: nil)) {
+                events.append(event)
+            }
+            XCTFail("Expected stream error")
+        } catch APIError.transport(let message) {
+            XCTAssertTrue(message.contains("upstream unavailable"))
+        } catch {
+            XCTFail("Unexpected error: \(error)")
+        }
+
+        XCTAssertEqual(events, [
+            DeskChatSSEEvent(kind: .error("upstream unavailable"))
+        ])
+    }
+
+    func testStreamAskFailsWhenStreamEndsWithoutDone() async throws {
+        let session = MockURLSession()
+        await session.enqueueLines(lines: [
+            "event: token",
+            "data: {\"delta\":\"partial\"}",
+            ""
+        ])
+        let client = makeClient(session: session)
+
+        do {
+            for try await _ in client.streamAsk(AskPayload(question: "Hello", scope: nil, contextRef: nil)) {}
+            XCTFail("Expected stream error")
+        } catch APIError.transport(let message) {
+            XCTAssertTrue(message.contains("ended before completion"))
+        } catch {
+            XCTFail("Unexpected error: \(error)")
+        }
+    }
+
+    private func makeClient(baseURL: String = "https://example.com", session: MockURLSession, activeConversationId: String? = nil) -> APIClient {
         let suiteName = "APIClientTests.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suiteName)!
         defaults.removePersistentDomain(forName: suiteName)
         let configuration = AppConfiguration(defaultBaseURL: baseURL, defaults: defaults)
+        configuration.activeConversationId = activeConversationId
         return APIClient(configuration: configuration, session: session)
     }
 

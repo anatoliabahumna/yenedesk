@@ -966,6 +966,13 @@ describe('dashboard configuration', () => {
 
     const answerRequest = JSON.parse(aiFetch.calls[1].options.body);
     assert.equal(answerRequest.messages.at(-1).content.includes('Review launch checklist'), true);
+    const firstRequest = JSON.parse(aiFetch.calls[0].options.body);
+    assert.equal(
+      firstRequest.messages.filter((message) => (
+        message.role === 'user' && String(message.content).includes('what are my tasks?')
+      )).length,
+      1,
+    );
   });
 
   it('redirects deprecated dashboard ask to the AI ask route', async () => {
@@ -989,6 +996,18 @@ describe('dashboard configuration', () => {
                 id: 'call_query',
                 function: {
                   name: 'query_data',
+                  arguments: '',
+                },
+              }],
+            },
+          }],
+        }),
+        sseData({
+          choices: [{
+            delta: {
+              tool_calls: [{
+                index: 0,
+                function: {
                   arguments: JSON.stringify({ module: 'tasks', period: 'all', filter: '' }),
                 },
               }],
@@ -1037,6 +1056,44 @@ describe('dashboard configuration', () => {
         reply: 'You have one open task.',
       },
     });
+  });
+
+  it('emits an SSE error frame when the streaming model request fails after headers flush', async () => {
+    const originalFetch = global.fetch;
+    global.fetch = async (url) => {
+      if (!String(url).includes('api.fireworks.ai')) {
+        throw new Error(`Unhandled fetch URL in test: ${url}`);
+      }
+      return {
+        ok: false,
+        status: 503,
+        text: async () => 'upstream unavailable',
+      };
+    };
+    cleanups.push(() => {
+      global.fetch = originalFetch;
+    });
+
+    const { request } = setupTestApp({
+      env: {
+        FIREWORKS_API_KEY: 'test-key',
+        FIREWORKS_MODEL: 'test-model',
+      },
+    });
+
+    const response = await request.post('/api/ai/ask', {
+      headers: {
+        Accept: 'text/event-stream',
+        'X-YeneDesk-Device-Id': 'ios-device-error',
+      },
+      body: { question: 'stream should report errors' },
+    });
+    const events = parseSseEvents(response.text);
+
+    assert.equal(response.status, 200);
+    assert.equal(String(response.headers['content-type']).includes('text/event-stream'), true);
+    assert.equal(events.at(-1).event, 'error');
+    assert.equal(events.at(-1).data.error.includes('upstream unavailable'), true);
   });
 });
 
@@ -1577,5 +1634,126 @@ describe('desk chat conversations and messages routes', () => {
     assert.equal(renameRes.status, 200);
     assert.equal(renameRes.body.conversation.title, 'Renamed Sub-Chat');
   });
-});
 
+  it('treats device ids with SQL wildcard characters as literal conversation owners', async () => {
+    const { request } = setupTestApp();
+
+    const ownerRes = await request.post('/api/ai/conversations', {
+      headers: { 'X-YeneDesk-Device-Id': 'literal-device' },
+      body: { title: 'Private literal chat' },
+    });
+    assert.equal(ownerRes.status, 200);
+
+    for (const deviceId of ['%', '_']) {
+      const listRes = await request.get('/api/ai/conversations', {
+        headers: { 'X-YeneDesk-Device-Id': deviceId },
+      });
+      assert.equal(listRes.status, 200);
+      assert.equal(listRes.body.conversations.length, 0);
+    }
+  });
+
+  it('sends ask messages to the selected database conversation', async () => {
+    const aiFetch = mockAiFetch([{ textContent: 'Selected thread reply.' }]);
+    cleanups.push(aiFetch.restore);
+
+    const { request } = setupTestApp({
+      env: {
+        FIREWORKS_API_KEY: 'test-key',
+        FIREWORKS_MODEL: 'test-model',
+      },
+    });
+
+    const createRes = await request.post('/api/ai/conversations', {
+      headers: { 'X-YeneDesk-Device-Id': 'flow-device' },
+      body: { title: 'Selected Chat' },
+    });
+    const convId = createRes.body.conversation.id;
+
+    const askRes = await request.post('/api/ai/ask', {
+      headers: {
+        'X-YeneDesk-Device-Id': 'flow-device',
+        'X-YeneDesk-Conversation-Id': String(convId),
+      },
+      body: { question: 'write into this thread' },
+    });
+    assert.equal(askRes.status, 200);
+
+    const messagesRes = await request.get(`/api/ai/conversations/${convId}/messages`, {
+      headers: { 'X-YeneDesk-Device-Id': 'flow-device' },
+    });
+    assert.equal(messagesRes.status, 200);
+    assert.deepEqual(messagesRes.body.messages.map((message) => [message.role, message.content]), [
+      ['user', 'write into this thread'],
+      ['assistant', 'Selected thread reply.'],
+    ]);
+  });
+
+  it('returns 404 when ask targets a conversation owned by another device', async () => {
+    const { request } = setupTestApp();
+    const createRes = await request.post('/api/ai/conversations', {
+      headers: { 'X-YeneDesk-Device-Id': 'owner-device' },
+      body: { title: 'Private Chat' },
+    });
+
+    const askRes = await request.post('/api/ai/ask', {
+      headers: {
+        'X-YeneDesk-Device-Id': 'other-device',
+        'X-YeneDesk-Conversation-Id': String(createRes.body.conversation.id),
+      },
+      body: { question: 'should not write' },
+    });
+
+    assert.equal(askRes.status, 404);
+  });
+
+  it('returns a real 404 before starting SSE when ask streams to another device conversation', async () => {
+    const { request } = setupTestApp();
+    const createRes = await request.post('/api/ai/conversations', {
+      headers: { 'X-YeneDesk-Device-Id': 'stream-owner-device' },
+      body: { title: 'Private Stream Chat' },
+    });
+
+    const askRes = await request.post('/api/ai/ask', {
+      headers: {
+        Accept: 'text/event-stream',
+        'X-YeneDesk-Device-Id': 'stream-other-device',
+        'X-YeneDesk-Conversation-Id': String(createRes.body.conversation.id),
+      },
+      body: { question: 'should not stream' },
+    });
+
+    assert.equal(askRes.status, 404);
+    assert.equal(String(askRes.headers['content-type']).includes('text/event-stream'), false);
+  });
+
+  it('deletes owned conversations and messages but hides mismatched devices', async () => {
+    const { request, db } = setupTestApp();
+
+    const createRes = await request.post('/api/ai/conversations', {
+      headers: { 'X-YeneDesk-Device-Id': 'delete-device' },
+      body: { title: 'Delete Me' },
+    });
+    const convId = createRes.body.conversation.id;
+    db.prepare('INSERT INTO ai_messages (conversation_id, role, content) VALUES (?, ?, ?)')
+      .run(convId, 'user', 'remove me');
+
+    const mismatchRes = await request.delete(`/api/ai/conversations/${convId}`, {
+      headers: { 'X-YeneDesk-Device-Id': 'other-delete-device' },
+    });
+    assert.equal(mismatchRes.status, 404);
+    assert.equal(db.prepare('SELECT COUNT(*) AS count FROM ai_messages WHERE conversation_id = ?').get(convId).count, 1);
+
+    const deleteRes = await request.delete(`/api/ai/conversations/${convId}`, {
+      headers: { 'X-YeneDesk-Device-Id': 'delete-device' },
+    });
+    assert.equal(deleteRes.status, 204);
+    assert.equal(db.prepare('SELECT COUNT(*) AS count FROM ai_messages WHERE conversation_id = ?').get(convId).count, 0);
+    assert.equal(db.prepare('SELECT COUNT(*) AS count FROM ai_conversations WHERE id = ?').get(convId).count, 0);
+
+    const messagesRes = await request.get(`/api/ai/conversations/${convId}/messages`, {
+      headers: { 'X-YeneDesk-Device-Id': 'delete-device' },
+    });
+    assert.equal(messagesRes.status, 404);
+  });
+});

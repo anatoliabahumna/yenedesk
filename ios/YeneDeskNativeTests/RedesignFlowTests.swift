@@ -281,6 +281,24 @@ final class RedesignAPIClient: APIClientProtocol {
         throw APIError.transport("Unexpected DELETE \(endpoint.path)")
     }
 
+    func streamAsk(_ payload: AskPayload) -> AsyncThrowingStream<DeskChatSSEEvent, Error> {
+        AsyncThrowingStream { continuation in
+            continuation.finish(throwing: APIError.transport("Unexpected stream ask"))
+        }
+    }
+
+    func listConversations() async throws -> [ConversationSummary] {
+        throw APIError.transport("Unexpected conversation list")
+    }
+
+    func getMessages(conversationId: Int, before: Int?, limit: Int) async throws -> [DeskChatMessage] {
+        throw APIError.transport("Unexpected conversation messages")
+    }
+
+    func createConversation(title: String?) async throws -> ConversationSummary {
+        throw APIError.transport("Unexpected conversation create")
+    }
+
     private func settingsResponse() -> SettingsResponse {
         SettingsResponse(values: settings.mapValues { .bool($0) })
     }

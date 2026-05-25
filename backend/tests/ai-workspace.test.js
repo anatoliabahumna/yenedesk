@@ -44,6 +44,20 @@ test('tool registry parse purpose includes parse tools and excludes answer_query
   assert.equal(names.includes('answer_query'), false);
 });
 
+test('capture_items JSON schema allows fields normalized by capture payload handling', () => {
+  const captureTool = getToolDefinitions({ purpose: 'parse' })
+    .find((tool) => tool.function.name === 'capture_items');
+  const variants = captureTool.function.parameters.properties.items.items.oneOf;
+  const note = variants.find((variant) => variant.properties.kind.enum.includes('note'));
+  const journal = variants.find((variant) => variant.properties.kind.enum.includes('journal'));
+  const reminder = variants.find((variant) => variant.properties.kind.enum.includes('reminder'));
+
+  assert.ok(note.properties.tags);
+  assert.ok(journal.properties.tags);
+  assert.ok(reminder.properties.recurrence_rule);
+  assert.ok(reminder.properties.subtasks);
+});
+
 // ---------------------------------------------------------------------------
 // Existing tests: normalizeParsedItems
 // ---------------------------------------------------------------------------

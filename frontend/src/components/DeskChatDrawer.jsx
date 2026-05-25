@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { ArrowRight, Eraser, Sparkles, Square, History } from 'lucide-react'
+import { ArrowRight, Check, Eraser, History, Pencil, Sparkles, Square, Trash2, X } from 'lucide-react'
 import {
   Drawer,
   DrawerBody,
@@ -11,8 +11,9 @@ import {
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { useDeskChat } from '@/hooks/useDeskChat'
-import { useDeskChatContext } from '@/contexts/DeskChatContext'
-import { listConversations, getActiveConvId } from '@/lib/deskChatClient'
+import { useDeskChatContext } from '@/contexts/deskChatContextValue'
+import { deleteConversation, listConversations, renameConversation } from '@/lib/deskChatClient'
+import { DeleteConfirmDialog } from '@/components/app/DeleteConfirmDialog'
 import { DeskChatBubble } from './DeskChatBubble'
 
 export function DeskChatDrawer({ open, onOpenChange }) {
@@ -23,7 +24,6 @@ export function DeskChatDrawer({ open, onOpenChange }) {
     sendMessage,
     stopStreaming,
     clearChat,
-    loadHistory,
     setActiveConversation,
     startNewConversation,
     retry,
@@ -33,6 +33,11 @@ export function DeskChatDrawer({ open, onOpenChange }) {
   const [railOpen, setRailOpen] = useState(false)
   const [conversations, setConversations] = useState([])
   const [loadingConversations, setLoadingConversations] = useState(false)
+  const [editingConversationId, setEditingConversationId] = useState(null)
+  const [editingTitle, setEditingTitle] = useState('')
+  const [railError, setRailError] = useState(null)
+  const [deleteTarget, setDeleteTarget] = useState(null)
+  const [deletingConversationId, setDeletingConversationId] = useState(null)
   
   const [input, setInput] = useState('')
   const chatEndRef = useRef(null)
@@ -56,6 +61,7 @@ export function DeskChatDrawer({ open, onOpenChange }) {
   // Lazy-load history rail only when rail is open
   const loadConversationsList = async () => {
     setLoadingConversations(true)
+    setRailError(null)
     try {
       const res = await listConversations({ limit: 50 })
       if (res && res.conversations) {
@@ -63,6 +69,7 @@ export function DeskChatDrawer({ open, onOpenChange }) {
       }
     } catch (e) {
       console.error('Failed to load conversations list', e)
+      setRailError('Could not load chats.')
     } finally {
       setLoadingConversations(false)
     }
@@ -86,6 +93,60 @@ export function DeskChatDrawer({ open, onOpenChange }) {
     if (!text || isStreaming) return
     sendMessage(text)
     setInput('')
+  }
+
+  const beginRename = (conversation) => {
+    setEditingConversationId(conversation.id)
+    setEditingTitle(conversation.title || conversation.last_user_message || `Chat #${conversation.id}`)
+    setRailError(null)
+  }
+
+  const cancelRename = () => {
+    setEditingConversationId(null)
+    setEditingTitle('')
+  }
+
+  const submitRename = async (conversationId) => {
+    const title = editingTitle.trim()
+    if (!title) return
+    const previous = conversations
+    setConversations((items) => items.map((item) => (
+      item.id === conversationId ? { ...item, title } : item
+    )))
+    cancelRename()
+    try {
+      await renameConversation(conversationId, title)
+      await loadConversationsList()
+    } catch (e) {
+      console.error('Failed to rename conversation', e)
+      setConversations(previous)
+      setRailError('Rename failed.')
+      await loadConversationsList()
+    }
+  }
+
+  const confirmDeleteConversation = async () => {
+    if (!deleteTarget) return
+    const conversationId = deleteTarget.id
+    const previous = conversations
+    setRailError(null)
+    setDeletingConversationId(conversationId)
+    setConversations((items) => items.filter((item) => item.id !== conversationId))
+    try {
+      await deleteConversation(conversationId)
+      if (String(conversationId) === String(activeConversationId)) {
+        clearChat()
+      }
+      setDeleteTarget(null)
+      await loadConversationsList()
+    } catch (e) {
+      console.error('Failed to delete conversation', e)
+      setConversations(previous)
+      setRailError('Delete failed.')
+      await loadConversationsList()
+    } finally {
+      setDeletingConversationId(null)
+    }
   }
 
   const handleKeyDown = (event) => {
@@ -115,6 +176,11 @@ export function DeskChatDrawer({ open, onOpenChange }) {
                 </Button>
               </div>
               <div className="flex-1 overflow-y-auto p-2 space-y-1.5 scrollbar-thin">
+                {railError && (
+                  <div className="rounded border border-rose-500/20 bg-rose-50/50 p-1.5 text-[10px] text-rose-600">
+                    {railError}
+                  </div>
+                )}
                 {loadingConversations ? (
                   <div className="text-[10px] text-muted-foreground p-2">Loading threads...</div>
                 ) : conversations.length === 0 ? (
@@ -123,23 +189,58 @@ export function DeskChatDrawer({ open, onOpenChange }) {
                   conversations.map((c) => {
                     const isActive = String(c.id) === String(activeConversationId)
                     return (
-                      <button
+                      <div
                         key={c.id}
-                        onClick={() => setActiveConversation(c.id)}
-                        className={`w-full text-left p-2 rounded-md transition-colors flex flex-col gap-0.5 group text-xs ${
+                        className={`w-full p-2 rounded-md transition-colors flex flex-col gap-1 group text-xs ${
                           isActive
                             ? 'bg-primary/10 text-primary font-medium border border-primary/20'
                             : 'hover:bg-muted/60 text-muted-foreground hover:text-foreground border border-transparent'
                         }`}
                       >
-                        <span className="truncate font-sans font-medium leading-tight">
-                          {c.title || c.last_user_message || `Chat #${c.id}`}
-                        </span>
+                        {editingConversationId === c.id ? (
+                          <div className="flex items-center gap-1">
+                            <input
+                              value={editingTitle}
+                              onChange={(event) => setEditingTitle(event.target.value)}
+                              onKeyDown={(event) => {
+                                if (event.key === 'Enter') submitRename(c.id)
+                                if (event.key === 'Escape') cancelRename()
+                              }}
+                              aria-label="Conversation title"
+                              className="min-w-0 flex-1 rounded border border-border bg-background px-1.5 py-1 text-[11px] text-foreground outline-none focus:ring-1 focus:ring-ring"
+                              autoFocus
+                            />
+                            <Button variant="ghost" size="icon" className="h-6 w-6" title="Save title" onClick={() => submitRename(c.id)}>
+                              <Check className="h-3 w-3" />
+                            </Button>
+                            <Button variant="ghost" size="icon" className="h-6 w-6" title="Cancel rename" onClick={cancelRename}>
+                              <X className="h-3 w-3" />
+                            </Button>
+                          </div>
+                        ) : (
+                          <div className="flex items-start gap-1">
+                            <button
+                              type="button"
+                              onClick={() => setActiveConversation(c.id)}
+                              className="min-w-0 flex-1 text-left"
+                            >
+                              <span className="block truncate font-sans font-medium leading-tight">
+                                {c.title || c.last_user_message || `Chat #${c.id}`}
+                              </span>
+                            </button>
+                            <Button variant="ghost" size="icon" className="h-6 w-6 opacity-70 hover:opacity-100" title="Rename chat" onClick={() => beginRename(c)}>
+                              <Pencil className="h-3 w-3" />
+                            </Button>
+                            <Button variant="ghost" size="icon" className="h-6 w-6 text-muted-foreground hover:text-rose-600 opacity-70 hover:opacity-100" title="Delete chat" onClick={() => setDeleteTarget(c)}>
+                              <Trash2 className="h-3 w-3" />
+                            </Button>
+                          </div>
+                        )}
                         <span className="text-[9px] text-muted-foreground/50 flex items-center justify-between w-full mt-0.5">
                           <span>{new Date(c.updated_at).toLocaleDateString()}</span>
                           <span>{c.message_count} msgs</span>
                         </span>
-                      </button>
+                      </div>
                     )
                   })
                 )}
@@ -286,6 +387,16 @@ export function DeskChatDrawer({ open, onOpenChange }) {
           </div>
         </div>
       </DrawerContent>
+      <DeleteConfirmDialog
+        isOpen={Boolean(deleteTarget)}
+        onClose={(open) => {
+          if (!open && !deletingConversationId) setDeleteTarget(null)
+        }}
+        onConfirm={confirmDeleteConversation}
+        isDeleting={Boolean(deletingConversationId)}
+        title="Delete chat?"
+        description="This permanently removes the selected conversation and its messages."
+      />
     </Drawer>
   )
 }

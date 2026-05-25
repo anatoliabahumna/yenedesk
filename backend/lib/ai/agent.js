@@ -196,9 +196,10 @@ async function completeStep({
   surface,
   toolChoice,
   attachments,
+  systemPrompt,
 }) {
   return chatComplete({
-    system: parsePrompt.systemPrefix,
+    system: systemPrompt,
     messages,
     tools: AGENT_TOOLS,
     toolChoice,
@@ -206,6 +207,14 @@ async function completeStep({
     maxTokens: 700,
     attachments,
   }, providerOptions(options, surface));
+}
+
+function buildSystemPrompt(options = {}) {
+  const parts = [parsePrompt.systemPrefix];
+  if (options.scope) {
+    parts.push(`[Active module: ${options.scope.module}] [Current route: ${options.scope.route}]`);
+  }
+  return parts.join('\n\n');
 }
 
 async function runAgent({
@@ -222,13 +231,8 @@ async function runAgent({
   const text = inputText(input);
   const attachments = Array.isArray(inputValue(input, 'attachments')) ? inputValue(input, 'attachments') : [];
   const today = inputValue(input, 'today') || options.today || getLocalDateString();
+  const systemPrompt = buildSystemPrompt(options);
   const messages = [];
-  if (options.scope) {
-    messages.push({
-      role: 'system',
-      content: `[Active module: ${options.scope.module}] [Current route: ${options.scope.route}]`,
-    });
-  }
   messages.push(
     ...loadThread(conversationId).map(messageFromRow),
     { role: 'user', content: `${parsePrompt.todaySuffix(today)}\n\n${text}` }
@@ -245,6 +249,7 @@ async function runAgent({
       surface,
       toolChoice: 'auto',
       attachments: stepAttachments,
+      systemPrompt,
     });
     let toolCalls = getToolCalls(message);
     calls.push({ step, tool_calls: toolCalls.map((call) => call.name).filter(Boolean) });
@@ -259,6 +264,7 @@ async function runAgent({
           surface,
           toolChoice: 'required',
           attachments: stepAttachments,
+          systemPrompt,
         });
         toolCalls = getToolCalls(message);
         calls.push({

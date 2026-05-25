@@ -90,7 +90,7 @@ final class DeskChatViewModel: ObservableObject {
         defer { isLoading = false }
         
         do {
-            try await api.delete(APIEndpoint("/api/ai/conversations/\(conversationId)"))
+            try await api.delete(APIEndpoints.aiConversation(conversationId))
             if config.activeConversationId == String(conversationId) {
                 config.activeConversationId = nil
                 self.messages = []
@@ -135,7 +135,7 @@ final class DeskChatViewModel: ObservableObject {
             )
             messages.append(userMsg)
             
-            var assistantMsg = DeskChatMessage(
+            let assistantMsg = DeskChatMessage(
                 id: -(messages.count + 2),
                 role: "assistant",
                 content: "",
@@ -174,8 +174,12 @@ final class DeskChatViewModel: ObservableObject {
                     }
                     
                     if !Task.isCancelled {
+                        let streamedMessages = await MainActor.run { self.messages }
                         try? await Task.sleep(nanoseconds: 500_000_000)
                         await self.load()
+                        await MainActor.run {
+                            self.restoreMissingOptimisticMessages(from: streamedMessages)
+                        }
                     }
                 } catch {
                     await MainActor.run {
@@ -219,5 +223,20 @@ final class DeskChatViewModel: ObservableObject {
     func openWithSeed(_ seed: AskContextRef) {
         self.activeSeed = seed
         self.activeScope = AskScope(module: seed.module, route: "/\(seed.module)")
+    }
+
+    private func restoreMissingOptimisticMessages(from streamedMessages: [DeskChatMessage]) {
+        let pendingMessages = streamedMessages.filter { $0.id < 0 }
+        guard !pendingMessages.isEmpty else { return }
+
+        let missingMessages = pendingMessages.filter { pending in
+            !messages.contains { current in
+                current.role == pending.role &&
+                current.content == pending.content &&
+                current.ingestionId == pending.ingestionId
+            }
+        }
+
+        messages.append(contentsOf: missingMessages)
     }
 }
