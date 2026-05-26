@@ -15,7 +15,7 @@ export function DeleteConfirmDialog({ isOpen, onClose, onConfirm, isDeleting, ti
             Cancel
           </Button>
           <Button variant="destructive" onClick={onConfirm} disabled={isDeleting}>
-            {isDeleting ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+            {isDeleting ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : null}
             Delete
           </Button>
         </DialogFooter>

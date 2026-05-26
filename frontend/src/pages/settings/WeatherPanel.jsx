@@ -1,15 +1,15 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { CloudSun, Loader2, MapPin, Save } from 'lucide-react'
 import { SectionCard } from '@/components/app/SectionCard'
 import { Button } from '@/components/ui/button'
+import { FieldLabel } from '@/components/ui/field-label'
 import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
 import { Select } from '@/components/ui/select'
 import { useToast } from '@/components/ui/use-toast'
 import { apiJsonRequest } from '@/lib/api'
 import { queryKeys } from '@/lib/query'
-import { StatusChip, StatusRows } from './shared'
+import { StatusRows } from './shared'
 
 const EMPTY_WEATHER_LOCATION = {
   location: '',
@@ -19,8 +19,6 @@ const EMPTY_WEATHER_LOCATION = {
 }
 
 export function WeatherPanel({
-  density = 'cozy',
-  onDensityChange = () => {},
   theme = 'system',
   onThemeChange = () => {},
 }) {
@@ -29,6 +27,7 @@ export function WeatherPanel({
   const [weatherLocation, setWeatherLocation] = useState(EMPTY_WEATHER_LOCATION)
   const [weatherSearch, setWeatherSearch] = useState('')
   const [cityResults, setCityResults] = useState([])
+  const citySearchInFlightRef = useRef(false)
 
   const weatherLocationQuery = useQuery({
     queryKey: queryKeys.settingsWeatherLocation,
@@ -47,6 +46,9 @@ export function WeatherPanel({
     },
     onError: (error) => {
       toast.error('Search failed', error.message)
+    },
+    onSettled: () => {
+      citySearchInFlightRef.current = false
     },
   })
 
@@ -89,8 +91,9 @@ export function WeatherPanel({
 
   const searchCity = () => {
     const query = weatherSearch.trim()
-    if (!query) return
+    if (!query || citySearchInFlightRef.current || citySearchMutation.isPending) return
 
+    citySearchInFlightRef.current = true
     setCityResults([])
     citySearchMutation.mutate(query)
   }
@@ -134,80 +137,59 @@ export function WeatherPanel({
       label: 'Timezone',
       value: weatherLocation.timezone || 'Not set',
     },
-    {
-      label: 'Coordinates',
-      value: weatherLocation.latitude && weatherLocation.longitude
-        ? `${Number(weatherLocation.latitude).toFixed(2)}, ${Number(weatherLocation.longitude).toFixed(2)}`
-        : 'Not set',
-    },
   ]
 
   return (
     <SectionCard
       title="Workspace"
       description="Local appearance preferences and the weather location used on the dashboard."
-      action={
-        weatherLocation.location ? (
-          <StatusChip tone="success">
-            <MapPin className="mr-1 h-3 w-3" aria-hidden="true" />
-            {weatherLocation.location}
-          </StatusChip>
-        ) : (
-          <StatusChip tone="warning">Weather not set</StatusChip>
-        )
-      }
     >
       <div className="space-y-6">
         <div className="border-b border-border/70 pb-5">
           <div className="grid gap-3 sm:grid-cols-[1fr_12rem] sm:items-center">
             <div>
-              <h3 className="font-medium text-foreground">Appearance</h3>
-              <p className="text-sm text-muted-foreground">Theme and density stay local to this device.</p>
+              <h3 className="text-sm font-semibold leading-5 text-foreground">Appearance</h3>
+              <p className="text-sm leading-5 text-muted-foreground">Theme stays local to this device.</p>
             </div>
             <div className="grid gap-2">
-              <Select
-                aria-label="Theme"
-                value={theme}
-                onChange={(event) => onThemeChange(event.target.value)}
-              >
-                <option value="system">System</option>
-                <option value="light">Light</option>
-                <option value="dark">Dark</option>
-              </Select>
-              <Select
-                aria-label="Density"
-                value={density}
-                onChange={(event) => onDensityChange(event.target.value)}
-              >
-                <option value="compact">Compact</option>
-                <option value="cozy">Cozy</option>
-                <option value="comfortable">Comfortable</option>
-              </Select>
+              <div className="space-y-1.5">
+                <FieldLabel htmlFor="workspace-theme">Theme</FieldLabel>
+                <Select
+                  id="workspace-theme"
+                  value={theme}
+                  onChange={(event) => onThemeChange(event.target.value)}
+                >
+                  <option value="system">System</option>
+                  <option value="light">Light</option>
+                  <option value="dark">Dark</option>
+                </Select>
+              </div>
             </div>
           </div>
         </div>
 
         <div className="space-y-4">
           <div>
-            <h3 className="font-medium text-foreground">Location</h3>
-            <p className="text-sm text-muted-foreground">Search for a city. Coordinates and timezone come from the selected result.</p>
+            <h3 className="text-sm font-semibold leading-5 text-foreground">Location</h3>
+            <p className="text-sm leading-5 text-muted-foreground">Search for a city. The selected result sets dashboard weather and timezone.</p>
           </div>
 
           {weatherLocationQuery.isLoading ? (
-            <div className="flex items-center gap-2 py-4 text-sm text-muted-foreground">
+            <div className="flex items-center gap-2 py-4 text-sm text-muted-foreground" role="status" aria-live="polite">
               <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-              Loading weather location...
+              Loading weather location…
             </div>
           ) : (
             <>
               <div className="space-y-2">
-                <Label htmlFor="weather-search">Find City</Label>
+                <FieldLabel htmlFor="weather-search">Find city</FieldLabel>
                 <div className="flex flex-col gap-2 sm:flex-row">
                   <Input
                     id="weather-search"
                     value={weatherSearch}
                     onChange={(event) => setWeatherSearch(event.target.value)}
                     placeholder="Berlin, Paris, Amsterdam"
+                    disabled={isSearchingCity}
                     onKeyDown={(event) => {
                       if (event.key === 'Enter') {
                         event.preventDefault()
@@ -217,8 +199,11 @@ export function WeatherPanel({
                   />
                   <Button type="button" variant="outline" onClick={searchCity} disabled={isSearchingCity || !weatherSearch.trim()}>
                     {isSearchingCity ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <CloudSun className="h-4 w-4" aria-hidden="true" />}
-                    Search
+                    {isSearchingCity ? 'Searching cities' : 'Search'}
                   </Button>
+                </div>
+                <div className="sr-only" role="status" aria-live="polite" aria-atomic="true">
+                  {isSearchingCity ? 'Searching cities.' : ''}
                 </div>
               </div>
 
@@ -229,16 +214,13 @@ export function WeatherPanel({
                       key={`${city.id}-${city.latitude}-${city.longitude}`}
                       type="button"
                       onClick={() => selectCity(city)}
-                      className="flex w-full items-center gap-3 py-3 text-left text-sm transition-colors hover:bg-accent/50"
+                      className="flex min-h-11 w-full items-center gap-3 rounded-md px-2 py-3 text-left text-sm transition-colors hover:bg-accent/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1"
                     >
                       <MapPin className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
                       <span className="flex-1">
                         <span className="font-medium text-foreground">{city.name}</span>
                         {city.admin1 ? <span className="text-muted-foreground">, {city.admin1}</span> : null}
                         {city.country ? <span className="text-muted-foreground"> - {city.country}</span> : null}
-                      </span>
-                      <span className="text-xs text-muted-foreground">
-                        {city.latitude?.toFixed?.(2)}, {city.longitude?.toFixed?.(2)}
                       </span>
                     </button>
                   ))}
@@ -250,7 +232,7 @@ export function WeatherPanel({
               <div className="flex justify-end border-t border-border pt-4">
                 <Button onClick={saveWeatherLocation} disabled={isSavingWeather}>
                   {isSavingWeather ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Save className="h-4 w-4" aria-hidden="true" />}
-                  Use City
+                  Use city
                 </Button>
               </div>
             </>

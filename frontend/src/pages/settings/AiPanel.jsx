@@ -52,9 +52,9 @@ export function AiPanel() {
       action={<StatusChip tone={config.ai.configured ? 'success' : 'warning'}>{config.ai.configured ? 'Connected' : 'Not connected'}</StatusChip>}
     >
       {configQuery.isLoading ? (
-        <div className="flex items-center gap-2 py-4 text-sm text-muted-foreground">
+        <div className="flex items-center gap-2 py-4 text-sm text-muted-foreground" role="status" aria-live="polite">
           <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-          Loading integration status...
+          Loading integration status…
         </div>
       ) : (
         <div className="space-y-4">
@@ -64,9 +64,9 @@ export function AiPanel() {
             <p className="text-sm text-muted-foreground">
               {config.ai.configured ? 'AI is ready to answer workspace questions and parse captures.' : 'Set the missing value on the server to enable AI parsing.'}
             </p>
-            <Button variant="outline" onClick={() => reloadConfig()} data-busy={configQuery.isFetching}>
+            <Button variant="outline" onClick={() => reloadConfig()} disabled={configQuery.isFetching}>
               {configQuery.isFetching ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <RefreshCcw className="h-4 w-4" aria-hidden="true" />}
-              Refresh Status
+              Refresh status
             </Button>
           </div>
         </div>

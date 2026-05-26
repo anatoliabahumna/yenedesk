@@ -96,8 +96,9 @@ export default function Review() {
 
   if (isLoading) {
     return (
-      <div className="flex min-h-[40vh] items-center justify-center">
-        <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+      <div className="flex min-h-[40vh] items-center justify-center" role="status" aria-live="polite">
+        <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" aria-hidden="true" />
+        <span className="sr-only">Loading weekly review…</span>
       </div>
     )
   }
@@ -115,7 +116,7 @@ export default function Review() {
           </div>
         )}
       >
-        Completed, written, spent, trained, and ate: a compact record of the week.
+        A compact record of what you completed, wrote, spent, trained, and planned to eat this week.
       </Masthead>
 
       <div className="flex justify-end">
@@ -128,7 +129,7 @@ export default function Review() {
       <StatStrip items={summaryItems} />
 
       {error ? (
-        <div className="rounded-xl border border-destructive/20 bg-destructive/5 px-4 py-3 text-sm text-destructive">
+        <div role="alert" className="rounded-xl border border-destructive/20 bg-destructive/5 px-4 py-3 text-sm text-destructive">
           Some review data could not be loaded. The summary may be incomplete.
         </div>
       ) : null}
@@ -136,7 +137,7 @@ export default function Review() {
       <div className="grid gap-6 lg:grid-cols-[1.1fr_0.9fr]">
         <SectionCard
           title="Completed"
-          description="Items currently marked done that still belong in your recent working set."
+          description="Tasks marked done during the current week."
         >
           {completedTasks.length ? (
             <div className="space-y-3">
@@ -154,8 +155,8 @@ export default function Review() {
         </SectionCard>
 
         <SectionCard
-          title="Carry Forward"
-          description="Open items that were already hanging around before this week."
+          title="Carry forward"
+          description="Open items created or due before this week."
         >
           {carryoverTasks.length ? (
             <div className="space-y-3">
@@ -172,7 +173,7 @@ export default function Review() {
               ))}
             </div>
           ) : (
-            <p className="text-sm text-muted-foreground">Nothing carried over.</p>
+            <p className="text-sm text-muted-foreground">No carryover. This week starts clean.</p>
           )}
         </SectionCard>
       </div>
@@ -189,7 +190,7 @@ export default function Review() {
               ))}
             </div>
           ) : (
-            <p className="text-sm text-muted-foreground">No notes this week.</p>
+            <p className="text-sm text-muted-foreground">Capture notes this week and they will appear here.</p>
           )}
         </SectionCard>
 
@@ -213,12 +214,12 @@ export default function Review() {
                 ))}
               </div>
             ) : (
-              <p className="text-sm text-muted-foreground">No workouts this week.</p>
+              <p className="text-sm text-muted-foreground">Log a workout to make this review useful.</p>
             )}
           </SectionCard>
 
           <SectionCard
-            title="Spent And Ate"
+            title="Spent and ate"
             description="Money and meal context for your weekly decisions."
           >
             <div className="space-y-4">
@@ -235,7 +236,7 @@ export default function Review() {
                     ))}
                   </div>
                 ) : (
-                  <p className="mt-2 text-sm text-muted-foreground">No transactions this week.</p>
+                  <p className="mt-2 text-sm text-muted-foreground">Add transactions to review this week's spending.</p>
                 )}
               </div>
 
@@ -247,12 +248,12 @@ export default function Review() {
                       <ListRow
                         key={meal.id}
                         title={`${meal.type} · ${formatRelativeDate(meal.date)}`}
-                        subtitle={meal.note || 'No note attached.'}
+                        subtitle={meal.note || 'Prep notes not added yet.'}
                       />
                     ))}
                   </div>
                 ) : (
-                  <p className="mt-2 text-sm text-muted-foreground">No meals planned this week.</p>
+                  <p className="mt-2 text-sm text-muted-foreground">Plan meals to compare food context with the week.</p>
                 )}
               </div>
             </div>

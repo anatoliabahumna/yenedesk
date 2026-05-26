@@ -424,20 +424,26 @@ export default function Notes() {
                 })}
                 aria-label={`Ask about ${note.title}`}
               >
-                <Sparkles className="h-3.5 w-3.5" />
+                <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
               </Button>
             )}
-            <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => handleToggleDashboardPin(note)} aria-label={note.is_dashboard_pinned ? 'Remove from dashboard' : 'Pin to dashboard'}>
-              <LayoutDashboard className={`h-3.5 w-3.5 ${note.is_dashboard_pinned ? 'text-primary' : ''}`} />
+            <Button
+              variant="ghost"
+              size="icon"
+              className="h-7 w-7"
+              onClick={() => handleToggleDashboardPin(note)}
+              aria-label={note.is_dashboard_pinned ? `Remove ${note.title} from dashboard` : `Pin ${note.title} to dashboard`}
+            >
+              <LayoutDashboard className={`h-3.5 w-3.5 ${note.is_dashboard_pinned ? 'text-primary' : ''}`} aria-hidden="true" />
             </Button>
-            <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => handleTogglePin(note)} aria-label={note.is_pinned ? 'Unpin' : 'Pin'}>
-              {note.is_pinned ? <PinOff className="h-3.5 w-3.5" /> : <Pin className="h-3.5 w-3.5" />}
+            <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => handleTogglePin(note)} aria-label={note.is_pinned ? `Unpin ${note.title}` : `Pin ${note.title}`}>
+              {note.is_pinned ? <PinOff className="h-3.5 w-3.5" aria-hidden="true" /> : <Pin className="h-3.5 w-3.5" aria-hidden="true" />}
             </Button>
             <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => openHistory(note)} aria-label={`History for ${note.title}`}>
-              <History className="h-3.5 w-3.5" />
+              <History className="h-3.5 w-3.5" aria-hidden="true" />
             </Button>
             <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => handleEdit(note)} aria-label={`Edit ${note.title}`}>
-              <Edit className="h-3.5 w-3.5" />
+              <Edit className="h-3.5 w-3.5" aria-hidden="true" />
             </Button>
             <Button
               variant="ghost"
@@ -446,7 +452,7 @@ export default function Notes() {
               onClick={() => { setNoteToDelete(note); setIsDeleteDialogOpen(true) }}
               aria-label={`Delete ${note.title}`}
             >
-              <Trash2 className="h-3.5 w-3.5" />
+              <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
             </Button>
           </div>
         )}
@@ -458,7 +464,7 @@ export default function Notes() {
                 key={tag}
                 type="button"
                 onClick={() => setTagFilter(tag)}
-                className="rounded-md border border-border bg-muted px-2 py-0.5 text-xs text-muted-foreground transition-colors hover:text-foreground"
+                className="inline-flex min-h-7 items-center rounded-md border border-border bg-muted px-2.5 text-xs text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1"
               >
                 #{tag}
               </button>
@@ -471,7 +477,8 @@ export default function Notes() {
 
   if (isLoading && !notes.length) {
     return (
-      <div className="grid gap-4 lg:grid-cols-[minmax(18rem,0.75fr)_minmax(0,1.25fr)]" aria-label="Loading notes">
+      <div className="grid gap-4 lg:grid-cols-[minmax(18rem,0.75fr)_minmax(0,1.25fr)]" role="status" aria-live="polite">
+        <span className="sr-only">Loading notes…</span>
         <Surface className="space-y-3 p-4">
           {Array.from({ length: 5 }).map((_, index) => (
             <div key={index} className="space-y-2">
@@ -524,14 +531,14 @@ export default function Notes() {
           </div>
         )}
       >
-        Search, journals, notes, tags, and revision history stay in one paper bench.
+        Search, journals, notes, tags, and revision history stay in one workspace.
       </Masthead>
 
       <Surface className="flex flex-wrap items-center justify-between gap-3 p-3">
         <div className="flex flex-wrap gap-2">
           <Button variant="outline" onClick={openTodayJournal}>
             <StickyNote className="h-4 w-4" aria-hidden="true" />
-            Today Journal
+            Today journal
           </Button>
           <a
             href="/api/notes/export"
@@ -542,7 +549,7 @@ export default function Notes() {
         </div>
         <Button onClick={openNewDialog}>
           <Plus className="h-4 w-4" aria-hidden="true" />
-          New Note
+          New note
         </Button>
       </Surface>
 
@@ -553,6 +560,7 @@ export default function Notes() {
             <Input
               name="note_search"
               placeholder="Search notes…"
+              aria-label="Search notes"
               className="pl-10 pr-10"
               value={searchQuery}
               onChange={(event) => setSearchQuery(event.target.value)}
@@ -561,14 +569,14 @@ export default function Notes() {
               <button
                 type="button"
                 onClick={() => setSearchQuery('')}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground transition-colors hover:text-foreground"
+                className="absolute right-2 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 aria-label="Clear search"
               >
-                <X className="h-4 w-4" />
+                <X className="h-4 w-4" aria-hidden="true" />
               </button>
             ) : null}
           </div>
-          <SegmentedControl items={filterItems} value={kindFilter} onChange={setKindFilter} className="w-full max-w-full lg:w-auto" />
+          <SegmentedControl items={filterItems} value={kindFilter} onChange={setKindFilter} label="Note filters" className="w-full max-w-full lg:w-auto" />
         </div>
       </Surface>
 
@@ -647,7 +655,7 @@ export default function Notes() {
           {!searchQuery ? (
             <Button onClick={openNewDialog}>
               <Plus className="h-4 w-4" aria-hidden="true" />
-              Create Note
+              Create note
             </Button>
           ) : null}
         </Surface>
@@ -666,8 +674,8 @@ export default function Notes() {
           <DialogHeader>
             <div className="flex items-center justify-between gap-2">
               <div>
-                <DialogTitle>{currentNote ? 'Edit Note' : 'New Note'}</DialogTitle>
-                <DialogDescription>Title and body. The title is optional.</DialogDescription>
+                <DialogTitle>{currentNote ? 'Edit note' : 'New note'}</DialogTitle>
+                <DialogDescription>Add a title before saving. Body text is optional.</DialogDescription>
               </div>
               <div className="flex items-center gap-1">
                 <Button
@@ -678,7 +686,7 @@ export default function Notes() {
                   onClick={() => setIsFullscreen((currentValue) => !currentValue)}
                   aria-label={isFullscreen ? 'Exit fullscreen' : 'Fullscreen'}
                 >
-                  {isFullscreen ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
+                  {isFullscreen ? <Minimize2 className="h-4 w-4" aria-hidden="true" /> : <Maximize2 className="h-4 w-4" aria-hidden="true" />}
                 </Button>
                 <Button
                   type="button"
@@ -688,7 +696,7 @@ export default function Notes() {
                   onClick={() => handleDialogClose(false)}
                   aria-label="Close editor"
                 >
-                  <X className="h-4 w-4" />
+                  <X className="h-4 w-4" aria-hidden="true" />
                 </Button>
               </div>
             </div>
@@ -705,13 +713,16 @@ export default function Notes() {
                   if (formErrors.title) setFormErrors({ ...formErrors, title: '' })
                 }}
                 className={formErrors.title ? 'border-destructive' : ''}
+                aria-invalid={formErrors.title ? 'true' : undefined}
+                aria-describedby={formErrors.title ? 'note-title-error' : undefined}
+                aria-errormessage={formErrors.title ? 'note-title-error' : undefined}
                 disabled={isSubmitting}
                 autoFocus
               />
-              {formErrors.title ? <p className="text-sm text-destructive">{formErrors.title}</p> : null}
+              {formErrors.title ? <p id="note-title-error" className="text-sm text-destructive" role="alert">{formErrors.title}</p> : null}
             </div>
             <div className="space-y-2">
-              <Label htmlFor="content">Content</Label>
+              <Label id="note-content-label">Content</Label>
               <Suspense fallback={<div className="min-h-48 rounded-md border border-border bg-muted/40" />}>
                 <RichEditor
                   content={formData.content}
@@ -719,6 +730,7 @@ export default function Notes() {
                   disabled={isSubmitting}
                   placeholder="Write your note…"
                   fullscreen={isFullscreen}
+                  ariaLabelledBy="note-content-label"
                 />
               </Suspense>
             </div>
@@ -747,7 +759,7 @@ export default function Notes() {
                 Cancel
               </Button>
               <Button type="submit" disabled={isSubmitting}>
-                {isSubmitting ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+                {isSubmitting ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : null}
               {currentNote ? 'Update' : 'Create'}
             </Button>
           </DialogFooter>
@@ -759,11 +771,11 @@ export default function Notes() {
       <Dialog open={showUnsavedWarning} onOpenChange={setShowUnsavedWarning}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Discard Changes</DialogTitle>
+            <DialogTitle>Discard changes</DialogTitle>
             <DialogDescription>You have unsaved edits.</DialogDescription>
           </DialogHeader>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setShowUnsavedWarning(false)}>Keep Editing</Button>
+            <Button variant="outline" onClick={() => setShowUnsavedWarning(false)}>Keep editing</Button>
             <Button
               variant="destructive"
               onClick={() => {
@@ -820,13 +832,13 @@ export default function Notes() {
       <Dialog open={isDeleteDialogOpen} onOpenChange={setIsDeleteDialogOpen}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Delete Note</DialogTitle>
+            <DialogTitle>Delete note</DialogTitle>
             <DialogDescription>This note will be removed permanently.</DialogDescription>
           </DialogHeader>
           <DialogFooter>
             <Button variant="outline" onClick={() => setIsDeleteDialogOpen(false)}>Cancel</Button>
             <Button variant="destructive" onClick={handleDelete} disabled={isDeleting}>
-              {isDeleting ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+              {isDeleting ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : null}
               Delete
             </Button>
           </DialogFooter>

@@ -6,7 +6,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Skeleton } from '@/components/ui/skeleton'
 import { Surface } from '@/components/ui/surface'
 import { useToast } from '@/components/ui/use-toast'
-import { SegmentedControl } from '@/components/app/SegmentedControl'
+import { SegmentedControl, SegmentedPanel } from '@/components/app/SegmentedControl'
 import { DeleteConfirmDialog } from '@/components/app/DeleteConfirmDialog'
 import { RecipeDialog } from './components/RecipeDialog'
 import { PlanDialog } from './components/PlanDialog'
@@ -17,11 +17,16 @@ import { getLocalDateString } from '@/lib/dates'
 import { formatShortDate } from '@/lib/formatters'
 
 const VIEWS = [
-  { id: 'plans', label: 'Meal Plans', icon: Calendar },
+  { id: 'plans', label: 'Meal plans', icon: Calendar },
   { id: 'recipes', label: 'Recipes', icon: BookOpen },
 ]
 
 const WEEK_LABELS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
+
+function planCountLabel(count) {
+  if (!count) return 'empty'
+  return `${count} ${count === 1 ? 'plan' : 'plans'}`
+}
 
 function buildMealWeek(mealPlans) {
   const today = new Date()
@@ -48,8 +53,8 @@ function MealWeekStrip({ days, onSelectDate }) {
           onClick={() => onSelectDate(day.key)}
           aria-label={`${day.label} ${formatShortDate(day.key)} meal slot`}
         >
-          <span className="text-[11px] font-medium text-foreground">{day.label}</span>
-          <span className="mt-0.5 font-data text-[10px] uppercase text-muted-foreground">{day.plans.length ? `${day.plans.length} plan` : 'empty'}</span>
+          <span className="text-xs font-medium text-foreground">{day.label}</span>
+          <span className="mt-0.5 yd-eyebrow">{planCountLabel(day.plans.length)}</span>
         </button>
       ))}
     </div>
@@ -66,6 +71,7 @@ export default function Meals({ embedded = false } = {}) {
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false)
   const [showUnsavedWarning, setShowUnsavedWarning] = useState(false)
   const [highlightedId, setHighlightedId] = useState(null)
+  const highlightTimerRef = useRef(null)
 
   const [isRecipeDialogOpen, setIsRecipeDialogOpen] = useState(false)
   const [currentRecipe, setCurrentRecipe] = useState(null)
@@ -85,6 +91,17 @@ export default function Meals({ embedded = false } = {}) {
   const [formErrors, setFormErrors] = useState({})
   const weekDays = useMemo(() => buildMealWeek(mealPlans), [mealPlans])
   const plannedThisWeek = weekDays.filter((day) => day.plans.length > 0).length
+
+  useEffect(() => () => window.clearTimeout(highlightTimerRef.current), [])
+
+  const flashHighlight = (id) => {
+    window.clearTimeout(highlightTimerRef.current)
+    setHighlightedId(id)
+    highlightTimerRef.current = window.setTimeout(() => {
+      setHighlightedId(null)
+      highlightTimerRef.current = null
+    }, 3000)
+  }
 
   useEffect(() => {
     const recipeChanges =
@@ -131,8 +148,7 @@ export default function Meals({ embedded = false } = {}) {
       toast.success(currentRecipe ? 'Recipe updated' : 'Recipe created')
 
       if (!currentRecipe && saved.id) {
-        setHighlightedId(saved.id)
-        window.setTimeout(() => setHighlightedId(null), 3000)
+        flashHighlight(saved.id)
       }
     } catch (error) {
       toast.error('Failed to save recipe', error.message)
@@ -156,8 +172,7 @@ export default function Meals({ embedded = false } = {}) {
       toast.success(currentPlan ? 'Meal plan updated' : 'Meal plan created')
 
       if (!currentPlan && saved.id) {
-        setHighlightedId(saved.id)
-        window.setTimeout(() => setHighlightedId(null), 3000)
+        flashHighlight(saved.id)
       }
     } catch (error) {
       toast.error('Failed to save meal plan', error.message)
@@ -275,7 +290,8 @@ export default function Meals({ embedded = false } = {}) {
 
   if (isLoading) {
     return (
-      <div className="space-y-6">
+      <div className="space-y-6" role="status" aria-live="polite">
+        <span className="sr-only">Loading meals…</span>
         <Skeleton className="h-24 w-full" />
         <Skeleton className="h-10 w-64" />
         <Surface className="overflow-hidden">
@@ -324,35 +340,46 @@ export default function Meals({ embedded = false } = {}) {
       )}
 
       <Surface className="p-3">
-        <SegmentedControl items={VIEWS} value={view} onChange={setView} />
+        <SegmentedControl
+          items={VIEWS}
+          value={view}
+          onChange={setView}
+          label="Meal views"
+          semantic="tabs"
+          idPrefix="meal-view"
+        />
       </Surface>
 
       {view === 'plans' ? (
-        <MealPlanList
-          mealPlans={mealPlans}
-          recipes={recipes}
-          highlightedId={highlightedId}
-          onNew={openNewPlan}
-          onEdit={openEditPlan}
-          onDelete={(plan) => {
-            setItemToDelete(plan)
-            setDeleteType('plan')
-            setIsDeleteDialogOpen(true)
-          }}
-        />
+        <SegmentedPanel idPrefix="meal-view" value="plans">
+          <MealPlanList
+            mealPlans={mealPlans}
+            recipes={recipes}
+            highlightedId={highlightedId}
+            onNew={openNewPlan}
+            onEdit={openEditPlan}
+            onDelete={(plan) => {
+              setItemToDelete(plan)
+              setDeleteType('plan')
+              setIsDeleteDialogOpen(true)
+            }}
+          />
+        </SegmentedPanel>
       ) : (
-        <RecipeList
-          recipes={recipes}
-          mealPlans={mealPlans}
-          highlightedId={highlightedId}
-          onNew={openNewRecipe}
-          onEdit={openEditRecipe}
-          onDelete={(recipe) => {
-            setItemToDelete(recipe)
-            setDeleteType('recipe')
-            setIsDeleteDialogOpen(true)
-          }}
-        />
+        <SegmentedPanel idPrefix="meal-view" value="recipes">
+          <RecipeList
+            recipes={recipes}
+            mealPlans={mealPlans}
+            highlightedId={highlightedId}
+            onNew={openNewRecipe}
+            onEdit={openEditRecipe}
+            onDelete={(recipe) => {
+              setItemToDelete(recipe)
+              setDeleteType('recipe')
+              setIsDeleteDialogOpen(true)
+            }}
+          />
+        </SegmentedPanel>
       )}
 
       <RecipeDialog
@@ -381,15 +408,15 @@ export default function Meals({ embedded = false } = {}) {
       <Dialog open={showUnsavedWarning} onOpenChange={setShowUnsavedWarning}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Discard Changes</DialogTitle>
+            <DialogTitle>Discard changes</DialogTitle>
             <DialogDescription>You have unsaved edits in the current meal form.</DialogDescription>
           </DialogHeader>
           <DialogFooter>
             <Button variant="outline" onClick={() => setShowUnsavedWarning(false)}>
-              Keep Editing
+              Keep editing
             </Button>
             <Button variant="destructive" onClick={confirmCloseDialog}>
-              Discard Changes
+              Discard changes
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -400,7 +427,7 @@ export default function Meals({ embedded = false } = {}) {
         onClose={setIsDeleteDialogOpen}
         onConfirm={handleDelete}
         isDeleting={isDeleting}
-        title={deleteType === 'recipe' ? 'Delete Recipe' : 'Delete Meal Plan'}
+        title={deleteType === 'recipe' ? 'Delete recipe' : 'Delete meal plan'}
         description="This item will be removed permanently."
       />
     </div>

@@ -39,16 +39,16 @@ export function YDSectionTitle({ eyebrow, title, action, className }) {
     <div className={cn('mb-2 flex items-baseline gap-2.5', className)}>
       <div className="flex min-w-0 flex-1 items-baseline gap-2.5">
         {eyebrow ? <span className="yd-eyebrow shrink-0">{eyebrow}</span> : null}
-        {title ? <span className="truncate text-[13px] font-semibold tracking-normal text-foreground">{title}</span> : null}
+        {title ? <span className="truncate text-sm font-semibold tracking-normal text-foreground">{title}</span> : null}
       </div>
-      {action ? <div className="shrink-0 text-[11px] text-muted-foreground">{action}</div> : null}
+      {action ? <div className="yd-section-action shrink-0 yd-meta">{action}</div> : null}
     </div>
   )
 }
 
 export function YDTimeChip({ time = 'local', temp = '—', cond = 'weather', className }) {
   return (
-    <div className={cn('inline-flex items-center gap-2.5 rounded-[5px] bg-surface-muted px-2.5 py-1 font-data text-[11px] text-foreground', className)}>
+    <div className={cn('inline-flex items-center gap-2.5 rounded-[5px] bg-surface-muted px-2.5 py-1 yd-meta text-foreground', className)}>
       <span>{time}</span>
       <span className="h-2.5 w-px bg-border/80" aria-hidden="true" />
       <Cloud className="h-3 w-3" aria-hidden="true" />
@@ -58,7 +58,7 @@ export function YDTimeChip({ time = 'local', temp = '—', cond = 'weather', cla
   )
 }
 
-export function YDAskBar({ placeholder = 'Ask Desk Chat…', onClick, actionLabel = 'Desk Chat', className }) {
+export function YDAskBar({ placeholder = 'Ask Desk Chat…', onClick, actionLabel = 'Desk Chat', shortcut, className }) {
   const interactive = typeof onClick === 'function'
 
   return (
@@ -67,7 +67,7 @@ export function YDAskBar({ placeholder = 'Ask Desk Chat…', onClick, actionLabe
       onClick={interactive ? onClick : undefined}
       disabled={!interactive}
       className={cn(
-        'flex w-full items-center gap-2.5 rounded-lg border border-border/80 bg-surface-muted px-3 py-2 text-left text-[12.5px] text-muted-foreground transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+        'flex w-full items-center gap-2.5 rounded-lg border border-border/80 bg-surface-muted px-3 py-2 text-left text-xs text-muted-foreground transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
         interactive ? 'hover:border-border hover:bg-surface' : 'cursor-not-allowed opacity-70',
         className,
       )}
@@ -76,8 +76,8 @@ export function YDAskBar({ placeholder = 'Ask Desk Chat…', onClick, actionLabe
     >
       <Sparkles className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden="true" />
       <span className="min-w-0 flex-1 truncate">{placeholder}</span>
-      {actionLabel ? <span className="hidden font-data text-[10px] text-muted-foreground sm:inline">{actionLabel}</span> : null}
-      {interactive ? <YDKbd>⌘K</YDKbd> : null}
+      {actionLabel ? <span className="hidden yd-meta sm:inline">{actionLabel}</span> : null}
+      {interactive && shortcut ? <YDKbd>{shortcut}</YDKbd> : null}
     </button>
   )
 }
@@ -89,9 +89,9 @@ export function YDStat({ label, value, sub, tone = 'neutral' }) {
         <span className={cn('font-data text-lg font-medium leading-none', tone === 'warm' ? 'text-[hsl(var(--m-inbox))]' : 'text-foreground')}>
           {value}
         </span>
-        {sub ? <span className="font-data text-[10px] text-muted-foreground">{sub}</span> : null}
+        {sub ? <span className="yd-meta">{sub}</span> : null}
       </div>
-      <span className="font-data text-[9.5px] uppercase tracking-[0.12em] text-muted-foreground">{label}</span>
+      <span className="yd-eyebrow">{label}</span>
     </div>
   )
 }

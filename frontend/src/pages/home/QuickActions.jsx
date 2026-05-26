@@ -10,6 +10,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { SegmentedControl } from '@/components/app/SegmentedControl'
 
@@ -78,33 +79,46 @@ export function UniversalCaptureDialog({
             items={CAPTURE_TYPES}
             value={captureType}
             onChange={setCaptureType}
-            className="grid w-full grid-cols-2 overflow-visible bg-muted/30 border border-border/20 p-1 sm:grid-cols-5 [&_[role=tab]]:min-w-0 [&_[role=tab]]:px-2 [&_[role=tab]]:text-xs sm:[&_[role=tab]]:min-w-0"
+            label="Capture type"
+            className="grid w-full grid-cols-2 overflow-visible bg-muted/30 border border-border/20 p-1 sm:grid-cols-5 [&_[data-segmented-item]]:min-w-0 [&_[data-segmented-item]]:px-2 [&_[data-segmented-item]]:text-xs sm:[&_[data-segmented-item]]:min-w-0"
           />
 
           {showTitle ? (
-            <Input
-              value={title}
-              onChange={(event) => setTitle(event.target.value)}
-              placeholder="Title (optional)"
-              className="border-primary/20 bg-transparent focus-visible:border-primary"
-            />
+            <div className="space-y-2">
+              <Label htmlFor="capture-title">Capture title</Label>
+              <Input
+                id="capture-title"
+                value={title}
+                onChange={(event) => setTitle(event.target.value)}
+                placeholder="Optional title"
+                className="border-primary/20 bg-transparent focus-visible:border-primary"
+              />
+            </div>
           ) : null}
 
-          <Textarea
-            value={content}
-            onChange={(event) => setContent(event.target.value)}
-            placeholder={showTitle ? 'Save note' : 'Add details'}
-            className="min-h-[180px] resize-none border-primary/20 bg-primary/[0.02] focus-visible:border-primary"
-          />
+          <div className="space-y-2">
+            <Label htmlFor="capture-details">Capture details</Label>
+            <Textarea
+              id="capture-details"
+              value={content}
+              onChange={(event) => setContent(event.target.value)}
+              placeholder={showTitle ? 'Write the note…' : 'Add details…'}
+              className="min-h-[180px] resize-none border-primary/20 bg-primary/[0.02] focus-visible:border-primary"
+            />
+          </div>
 
           {showDueDate ? (
-            <Input
-              type="date"
-              value={dueDate}
-              onChange={(event) => setDueDate(event.target.value)}
-              onInput={(event) => setDueDate(event.currentTarget.value)}
-              className="w-fit border-primary/20 bg-transparent font-data focus-visible:border-primary"
-            />
+            <div className="space-y-2">
+              <Label htmlFor="capture-due-date">Capture due date</Label>
+              <Input
+                id="capture-due-date"
+                type="date"
+                value={dueDate}
+                onChange={(event) => setDueDate(event.target.value)}
+                onInput={(event) => setDueDate(event.currentTarget.value)}
+                className="w-fit border-primary/20 bg-transparent font-data focus-visible:border-primary"
+              />
+            </div>
           ) : null}
         </div>
 

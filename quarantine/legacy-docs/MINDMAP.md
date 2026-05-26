@@ -172,7 +172,7 @@ frontend/
     │   ├── Layout.jsx             # Sidebar + topbar + 'g+key' shortcut router
     │   ├── Sidebar.jsx
     │   ├── CommandPalette.jsx     # cmdk-based palette, hits /api/commands/preview+execute
-    │   ├── theme-provider.jsx, use-theme.js  # paper/graphite + density
+    │   ├── theme-provider.jsx, use-theme.js  # paper/graphite theme
     │   ├── app/        # Masthead, PageHeader, StatStrip, SectionCard, SegmentedControl, EmptyState, dialogs
     │   ├── brand/      # BrandMark
     │   ├── command/    # CommandPreview chip row

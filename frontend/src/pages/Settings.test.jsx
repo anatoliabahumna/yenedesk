@@ -200,19 +200,72 @@ describe('Settings', () => {
 
     renderSettings()
 
-    const searchInput = await screen.findByLabelText('Find City')
+    const searchInput = await screen.findByLabelText('Find city')
     fireEvent.change(searchInput, { target: { value: 'Warsaw' } })
     fireEvent.click(screen.getByRole('button', { name: 'Search' }))
 
-    await screen.findByRole('button', { name: /Warsaw/i })
+    const warsawResult = await screen.findByRole('button', { name: /Warsaw/i })
+    expect(warsawResult).toHaveClass('focus-visible:ring-2')
+    expect(warsawResult).not.toHaveTextContent('52.23')
+    expect(warsawResult).not.toHaveTextContent('21.01')
     expect(globalThis.fetch).toHaveBeenCalledWith(
       '/api/dashboard/weather-search?q=Warsaw',
       expect.objectContaining({ credentials: 'same-origin' }),
     )
 
-    fireEvent.click(screen.getByRole('button', { name: /Warsaw/i }))
+    fireEvent.click(warsawResult)
     await waitFor(() => expect(screen.getAllByText('Warsaw, Mazovia, Poland')).not.toHaveLength(0))
     expect(screen.queryByLabelText('City Name')).not.toBeInTheDocument()
+  })
+
+  it('ignores duplicate weather city searches while a request is pending', async () => {
+    let resolveCitySearch = () => {}
+    const citySearchResponse = new Promise((resolve) => {
+      resolveCitySearch = () => resolve(mockJsonResponse({ results: [] }))
+    })
+
+    globalThis.fetch = vi.fn(async (url, options = {}) => {
+      if (url === '/api/integrations/status' && (!options.method || options.method === 'GET')) {
+        return mockJsonResponse(createStatusResponse())
+      }
+
+      if (url === '/api/dashboard/weather-location' && (!options.method || options.method === 'GET')) {
+        return mockJsonResponse(createWeatherLocationResponse())
+      }
+
+      if (url === '/api/settings' && (!options.method || options.method === 'GET')) {
+        return mockJsonResponse(createCoreSettingsResponse())
+      }
+
+      if (url === '/api/backup/list') {
+        return mockJsonResponse([])
+      }
+
+      if (url === '/api/integrations/telegram/webhook') {
+        return mockJsonResponse({ webhookInfo: { url: '' } })
+      }
+
+      if (url === '/api/dashboard/weather-search?q=Warsaw') {
+        return citySearchResponse
+      }
+
+      throw new Error(`Unhandled request: ${options.method || 'GET'} ${url}`)
+    })
+
+    renderSettings()
+
+    const searchInput = await screen.findByLabelText('Find city')
+    fireEvent.change(searchInput, { target: { value: 'Warsaw' } })
+    fireEvent.keyDown(searchInput, { key: 'Enter', code: 'Enter' })
+    fireEvent.keyDown(searchInput, { key: 'Enter', code: 'Enter' })
+
+    await waitFor(() => expect(searchInput).toBeDisabled())
+    expect(screen.getByRole('button', { name: 'Searching cities' })).toBeDisabled()
+    expect(screen.getByRole('status')).toHaveTextContent('Searching cities.')
+    expect(globalThis.fetch.mock.calls.filter(([url]) => url === '/api/dashboard/weather-search?q=Warsaw')).toHaveLength(1)
+
+    resolveCitySearch()
+    await waitFor(() => expect(searchInput).not.toBeDisabled())
   })
 
   it('renders the weather panel independently', async () => {
@@ -220,14 +273,50 @@ describe('Settings', () => {
 
     renderSettingsPanel(<WeatherPanel theme="light" />)
 
-    expect(await screen.findByLabelText('Find City')).toBeInTheDocument()
+    expect(await screen.findByLabelText('Find city')).toBeInTheDocument()
     expect(screen.getByLabelText('Theme')).toHaveValue('light')
-    expect(screen.getByLabelText('Density')).toHaveValue('cozy')
-    expect(screen.getAllByText('Warsaw, PL')).not.toHaveLength(0)
+    const cityMatches = screen.getAllByText(/Warsaw,?\s*PL/)
+    expect(cityMatches).toHaveLength(1)
+    expect(cityMatches[0].closest('dd')?.previousElementSibling).toHaveTextContent('City')
+    expect(screen.queryByText('Coordinates')).not.toBeInTheDocument()
     expect(screen.queryByLabelText('City Name')).not.toBeInTheDocument()
   })
 
-  it('shows Light, Dark, and System theme options with density', async () => {
+  it('announces weather location loading', () => {
+    globalThis.fetch = vi.fn(() => new Promise(() => {}))
+
+    renderSettingsPanel(<WeatherPanel theme="light" />)
+
+    expect(screen.getByRole('status')).toHaveTextContent('Loading weather location')
+  })
+
+  it('disables Telegram webhook refresh when the bot token is missing', async () => {
+    globalThis.fetch = vi.fn(async (url, options = {}) => {
+      if (url === '/api/integrations/status' && (!options.method || options.method === 'GET')) {
+        return mockJsonResponse(createStatusResponse({
+          telegram: {
+            configured: false,
+            botTokenSet: false,
+            allowedUserIdSet: true,
+            webhookSecretSet: true,
+            appBaseUrlSet: true,
+          },
+        }))
+      }
+
+      throw new Error(`Unhandled request: ${options.method || 'GET'} ${url}`)
+    })
+
+    renderSettingsPanel(<TelegramPanel />)
+
+    expect(await screen.findByRole('button', { name: 'Check webhook' })).toBeDisabled()
+    expect(globalThis.fetch).not.toHaveBeenCalledWith(
+      '/api/integrations/telegram/webhook',
+      expect.any(Object),
+    )
+  })
+
+  it('shows Light, Dark, and System theme options', async () => {
     mockSettingsEndpoints()
 
     renderSettings()
@@ -237,7 +326,6 @@ describe('Settings', () => {
     expect(screen.getByRole('option', { name: 'Light' })).toBeInTheDocument()
     expect(screen.getByRole('option', { name: 'Dark' })).toBeInTheDocument()
     expect(screen.getByRole('option', { name: 'System' })).toBeInTheDocument()
-    expect(screen.getByLabelText('Density')).toBeInTheDocument()
   })
 
   it('renders the core settings panel independently', async () => {
@@ -245,8 +333,22 @@ describe('Settings', () => {
 
     renderSettingsPanel(<CorePanel />)
 
-    expect(await screen.findByLabelText('Timezone')).toHaveValue('Europe/Warsaw')
-    expect(screen.getByLabelText('Finance Currency')).toHaveValue('USD')
+    const timezone = await screen.findByLabelText('Timezone')
+    expect(timezone).toHaveValue('Europe/Warsaw')
+    expect(timezone).toHaveAttribute('aria-describedby', 'user-timezone-hint')
+    expect(screen.getByText('Used for natural-language due dates, recurrence, and journal dates.')).toHaveAttribute('id', 'user-timezone-hint')
+
+    const currency = screen.getByLabelText('Finance Currency')
+    expect(currency).toHaveValue('USD')
+    expect(currency).toHaveAttribute('aria-describedby', 'finance-currency-hint')
+  })
+
+  it('announces core settings loading', () => {
+    globalThis.fetch = vi.fn(() => new Promise(() => {}))
+
+    renderSettingsPanel(<CorePanel />)
+
+    expect(screen.getByRole('status')).toHaveTextContent('Loading core settings')
   })
 
   it('renders the backup panel independently', async () => {
@@ -264,7 +366,8 @@ describe('Settings', () => {
     renderSettingsPanel(<BackupPanel />)
 
     expect(await screen.findByText('workspace-snapshot.enc')).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Download' })).toHaveAttribute('href', '/api/backup/backup-1/download')
+    expect(screen.getByLabelText('Backup passphrase')).toHaveAttribute('aria-describedby', 'backup-passphrase-hint')
+    expect(screen.getByRole('link', { name: 'Download workspace-snapshot.enc' })).toHaveAttribute('href', '/api/backup/backup-1/download')
   })
 
   it('renders the AI panel independently', async () => {

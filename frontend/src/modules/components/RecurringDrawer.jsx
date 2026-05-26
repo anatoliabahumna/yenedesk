@@ -16,13 +16,13 @@ import { Textarea } from '@/components/ui/textarea'
 import { getLocalDateString } from '@/lib/dates'
 
 const WEEKDAYS = [
-  { value: '1', label: 'Monday' },
-  { value: '2', label: 'Tuesday' },
-  { value: '3', label: 'Wednesday' },
-  { value: '4', label: 'Thursday' },
-  { value: '5', label: 'Friday' },
-  { value: '6', label: 'Saturday' },
-  { value: '0', label: 'Sunday' },
+  { value: 'mon', label: 'Monday' },
+  { value: 'tue', label: 'Tuesday' },
+  { value: 'wed', label: 'Wednesday' },
+  { value: 'thu', label: 'Thursday' },
+  { value: 'fri', label: 'Friday' },
+  { value: 'sat', label: 'Saturday' },
+  { value: 'sun', label: 'Sunday' },
 ]
 
 const MONTH_DAYS = [
@@ -45,16 +45,40 @@ export function RecurringDrawer({ categories, open, onOpenChange, onSubmit, isSu
     amount: '',
     next_due_date: getLocalDateString(),
     frequency: 'monthly',
-    weekday: '1',
+    weekday: 'mon',
     monthDay: '1',
     time: '09:00',
     note: '',
   })
+  const [formErrors, setFormErrors] = useState({})
 
-  const updateForm = (key, value) => setForm((current) => ({ ...current, [key]: value }))
+  const updateForm = (key, value) => {
+    setForm((current) => ({ ...current, [key]: value }))
+    setFormErrors((current) => (current[key] ? { ...current, [key]: '' } : current))
+  }
+
+  const validateForm = () => {
+    const errors = {}
+    const amount = Number(form.amount)
+
+    if (!form.category_id && !defaultCategory) errors.category_id = 'Create or choose a category first'
+    if (!Number.isFinite(amount) || amount <= 0) errors.amount = 'Amount must be greater than 0'
+    if (!form.next_due_date) errors.next_due_date = 'Next due date is required'
+    if (!form.time) errors.time = 'Time is required'
+
+    setFormErrors(errors)
+    return Object.keys(errors).length === 0
+  }
+
+  const handleOpenChange = (nextOpen) => {
+    if (!nextOpen) setFormErrors({})
+    onOpenChange(nextOpen)
+  }
 
   const submit = async (event) => {
     event.preventDefault()
+    if (!validateForm()) return
+
     const success = await onSubmit({
       category_id: Number(form.category_id || defaultCategory),
       amount: Number(form.amount),
@@ -71,20 +95,26 @@ export function RecurringDrawer({ categories, open, onOpenChange, onSubmit, isSu
         next_due_date: getLocalDateString(),
         note: '',
       }))
+      setFormErrors({})
       onOpenChange(false)
     }
   }
 
   return (
-    <Drawer open={open} onOpenChange={onOpenChange}>
+    <Drawer open={open} onOpenChange={handleOpenChange}>
       <DrawerContent>
         <DrawerHeader>
           <DrawerTitle>New recurring transaction</DrawerTitle>
           <DrawerDescription>Choose a category, amount, next date, and repeat schedule.</DrawerDescription>
         </DrawerHeader>
         <DrawerBody>
-          <form onSubmit={submit} className="space-y-4">
-            <Field label="Category" htmlFor="recurring-category">
+          <form onSubmit={submit} className="space-y-4" noValidate>
+            <Field
+              label="Category"
+              htmlFor="recurring-category"
+              error={formErrors.category_id}
+              hint={!categories.length ? 'Create a finance category before adding a recurring transaction.' : undefined}
+            >
               <Select
                 id="recurring-category"
                 value={form.category_id || defaultCategory}
@@ -97,7 +127,7 @@ export function RecurringDrawer({ categories, open, onOpenChange, onSubmit, isSu
             </Field>
 
             <div className="grid gap-4 sm:grid-cols-2">
-              <Field label="Amount" htmlFor="recurring-amount">
+              <Field label="Amount" htmlFor="recurring-amount" error={formErrors.amount}>
                 <Input
                   id="recurring-amount"
                   type="number"
@@ -105,16 +135,14 @@ export function RecurringDrawer({ categories, open, onOpenChange, onSubmit, isSu
                   min="0.01"
                   value={form.amount}
                   onChange={(event) => updateForm('amount', event.target.value)}
-                  required
                 />
               </Field>
-              <Field label="Next due date" htmlFor="recurring-next-date">
+              <Field label="Next due date" htmlFor="recurring-next-date" error={formErrors.next_due_date}>
                 <Input
                   id="recurring-next-date"
                   type="date"
                   value={form.next_due_date}
                   onChange={(event) => updateForm('next_due_date', event.target.value)}
-                  required
                 />
               </Field>
             </div>
@@ -130,13 +158,12 @@ export function RecurringDrawer({ categories, open, onOpenChange, onSubmit, isSu
                   <option value="weekly">Weekly</option>
                 </Select>
               </Field>
-              <Field label="Time" htmlFor="recurring-time">
+              <Field label="Time" htmlFor="recurring-time" error={formErrors.time}>
                 <Input
                   id="recurring-time"
                   type="time"
                   value={form.time}
                   onChange={(event) => updateForm('time', event.target.value)}
-                  required
                 />
               </Field>
             </div>
@@ -173,10 +200,10 @@ export function RecurringDrawer({ categories, open, onOpenChange, onSubmit, isSu
             </Field>
 
             <div className="flex justify-end gap-2 border-t border-border pt-4">
-              <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+              <Button type="button" variant="outline" onClick={() => handleOpenChange(false)}>
                 Cancel
               </Button>
-              <Button type="submit" disabled={isSubmitting || !form.amount || !form.next_due_date}>
+              <Button type="submit" disabled={isSubmitting}>
                 <Repeat2 className="h-4 w-4" aria-hidden="true" />
                 Add recurring
               </Button>

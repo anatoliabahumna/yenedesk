@@ -11,15 +11,15 @@ export function DiscardChangesDialog({
     <Dialog open={isOpen} onOpenChange={onOpenChange}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Discard Changes</DialogTitle>
+          <DialogTitle>Discard changes</DialogTitle>
           <DialogDescription>{description}</DialogDescription>
         </DialogHeader>
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>
-            Keep Editing
+            Keep editing
           </Button>
           <Button variant="destructive" onClick={onDiscard}>
-            Discard Changes
+            Discard changes
           </Button>
         </DialogFooter>
       </DialogContent>

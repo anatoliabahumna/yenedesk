@@ -40,7 +40,6 @@ describe('command parser', () => {
     assert.equal(parseCommand('plan pasta Wednesday', { reference, timezone: 'UTC' }).draft.meal.date, '2026-05-20');
     assert.equal(parseCommand('go finance', { reference, timezone: 'UTC' }).route, '/finance');
     assert.equal(parseCommand('theme dark', { reference, timezone: 'UTC' }).draft.setting.theme, 'dark');
-    assert.equal(parseCommand('density compact', { reference, timezone: 'UTC' }).draft.setting.density, 'compact');
   });
 });
 
@@ -115,12 +114,6 @@ describe('command routes', () => {
       });
       assert.equal(theme.status, 201);
       assert.deepEqual(theme.body.result.clientAction, { type: 'theme', value: 'dark' });
-
-      const density = await request.post('/api/commands/execute', {
-        body: { text: 'density compact' },
-      });
-      assert.equal(density.status, 201);
-      assert.deepEqual(density.body.result.clientAction, { type: 'density', value: 'compact' });
     } finally {
       cleanup();
     }

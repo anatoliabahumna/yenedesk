@@ -84,17 +84,17 @@ function buildWeekBars(workouts) {
 
 function WeeklyBars({ bars }) {
   return (
-    <div className="grid grid-cols-7 items-end gap-1.5" aria-label="Weekly workout bars">
+    <div className="grid grid-cols-7 items-end gap-1.5" role="list" aria-label="Weekly workout bars">
       {bars.map((bar) => (
-        <div key={bar.label} className="flex min-h-24 flex-col justify-end gap-1">
+        <div key={bar.label} className="flex min-h-24 flex-col justify-end gap-1" role="listitem" aria-label={`${bar.label}: ${bar.minutes} minutes`}>
           <div className="flex h-16 items-end rounded-md bg-surface-sunken px-1">
             <div
               className={`w-full rounded-sm ${bar.minutes > 0 ? 'bg-[hsl(var(--m-fitness))]' : 'bg-border/70'}`}
               style={{ height: `${bar.percent}%` }}
-              aria-label={`${bar.label} ${bar.minutes} minutes`}
+              aria-hidden="true"
             />
           </div>
-          <span className="text-center font-data text-[10px] uppercase text-muted-foreground">{bar.label}</span>
+          <span className="text-center yd-eyebrow">{bar.label}</span>
         </div>
       ))}
     </div>
@@ -124,6 +124,18 @@ export default function Fitness({ embedded = false } = {}) {
   const [formErrors, setFormErrors] = useState({})
   const [highlightedWorkoutId, setHighlightedWorkoutId] = useState(null)
   const originalFormData = useRef(initialFormState)
+  const highlightTimerRef = useRef(null)
+
+  useEffect(() => () => window.clearTimeout(highlightTimerRef.current), [])
+
+  const flashWorkoutHighlight = (id) => {
+    window.clearTimeout(highlightTimerRef.current)
+    setHighlightedWorkoutId(id)
+    highlightTimerRef.current = window.setTimeout(() => {
+      setHighlightedWorkoutId(null)
+      highlightTimerRef.current = null
+    }, 3000)
+  }
 
   useEffect(() => {
     setHasUnsavedChanges(
@@ -188,8 +200,7 @@ export default function Fitness({ embedded = false } = {}) {
       setFormErrors({})
       toast.success(currentWorkout ? 'Workout updated' : 'Workout logged')
       if (!currentWorkout && savedWorkout.id) {
-        setHighlightedWorkoutId(savedWorkout.id)
-        window.setTimeout(() => setHighlightedWorkoutId(null), 3000)
+        flashWorkoutHighlight(savedWorkout.id)
       }
     } catch (error) {
       toast.error('Failed to save workout', error.message)
@@ -245,7 +256,8 @@ export default function Fitness({ embedded = false } = {}) {
 
   if (isLoading) {
     return (
-      <div className="space-y-6">
+      <div className="space-y-6" role="status" aria-live="polite">
+        <span className="sr-only">Loading fitness…</span>
         <Skeleton className="h-20 w-full" />
         <Skeleton className="h-10 w-full" />
         <Surface className="overflow-hidden">
@@ -308,7 +320,7 @@ export default function Fitness({ embedded = false } = {}) {
         <div className="flex justify-end">
           <Button onClick={openNewDialog}>
             <Plus className="h-4 w-4" aria-hidden="true" />
-            Log Activity
+            Log activity
           </Button>
         </div>
       ) : null}
@@ -326,29 +338,34 @@ export default function Fitness({ embedded = false } = {}) {
                             {group.totalCalories > 0 ? ` · ${formatNumber(group.totalCalories)} cal` : ''}
                           </span>
                     </DateGroupHeader>
-                    {group.items.map((workout) => (
-                      <ListRow
-                        key={workout.id}
-                        className={highlightedWorkoutId === workout.id ? 'ring-2 ring-primary/20' : ''}
-                        title={workout.note || 'No note'}
-                        subtitle={`${formatShortDate(workout.date)} · ${workout.duration_minutes ? `${formatNumber(workout.duration_minutes)}m` : 'No duration'}`}
-                        meta={[
-                          workout.calories_burned ? `${formatNumber(workout.calories_burned)} calories` : null,
-                          workout.steps ? `${formatNumber(workout.steps)} steps` : null,
-                        ].filter(Boolean).join(' · ')}
-                        leading={<Badge tone={getActivityTone(workout.type)}>{workout.type || 'General'}</Badge>}
-                        trailing={(
-                          <div className="flex justify-end gap-1">
-                            <Button variant="secondary" size="icon" className="h-8 w-8 bg-background" onClick={() => handleEdit(workout)} aria-label={`Edit ${workout.type}`}>
-                              <Edit className="h-3.5 w-3.5" />
-                            </Button>
-                            <Button variant="secondary" size="icon" className="h-8 w-8 bg-background text-destructive" onClick={() => { setWorkoutToDelete(workout); setIsDeleteDialogOpen(true) }} aria-label={`Delete ${workout.type}`}>
-                              <Trash2 className="h-3.5 w-3.5" />
-                            </Button>
-                          </div>
-                        )}
-                      />
-                    ))}
+                    {group.items.map((workout) => {
+                      const workoutName = `${workout.type || 'Workout'} ${formatShortDate(workout.date)}`
+                      const durationLabel = workout.duration_minutes ? `${formatNumber(workout.duration_minutes)}m` : 'Duration not set'
+
+                      return (
+                        <ListRow
+                          key={workout.id}
+                          className={highlightedWorkoutId === workout.id ? 'ring-2 ring-primary/20' : ''}
+                          title={workout.note || workout.type || 'Workout'}
+                          subtitle={`${formatShortDate(workout.date)} · ${durationLabel}`}
+                          meta={[
+                            workout.calories_burned ? `${formatNumber(workout.calories_burned)} calories` : null,
+                            workout.steps ? `${formatNumber(workout.steps)} steps` : null,
+                          ].filter(Boolean).join(' · ')}
+                          leading={<Badge tone={getActivityTone(workout.type)}>{workout.type || 'General'}</Badge>}
+                          trailing={(
+                            <div className="flex justify-end gap-1">
+                              <Button variant="secondary" size="icon" className="h-8 w-8 bg-background" onClick={() => handleEdit(workout)} aria-label={`Edit workout ${workoutName}`}>
+                                <Edit className="h-3.5 w-3.5" aria-hidden="true" />
+                              </Button>
+                              <Button variant="secondary" size="icon" className="h-8 w-8 bg-background text-destructive" onClick={() => { setWorkoutToDelete(workout); setIsDeleteDialogOpen(true) }} aria-label={`Delete workout ${workoutName}`}>
+                                <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                              </Button>
+                            </div>
+                          )}
+                        />
+                      )
+                    })}
                   </Fragment>
                 ))}
         </TableShell>
@@ -357,11 +374,11 @@ export default function Fitness({ embedded = false } = {}) {
           <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
             <div>
               <h2 className="text-sm font-semibold text-foreground">No activities yet</h2>
-              <p className="mt-1 text-sm text-muted-foreground">The weekly frame stays ready with zero-minute days.</p>
+              <p className="mt-1 text-sm text-muted-foreground">Log an activity to start the weekly view.</p>
             </div>
             <Button onClick={openNewDialog}>
               <Plus className="h-4 w-4" aria-hidden="true" />
-              Log Activity
+              Log activity
             </Button>
           </div>
           <WeeklyBars bars={weekBars} />
@@ -372,18 +389,28 @@ export default function Fitness({ embedded = false } = {}) {
       <Dialog open={isDialogOpen} onOpenChange={handleDialogClose}>
         <DialogContent className="sm:max-w-[560px]">
           <DialogHeader>
-            <DialogTitle>{currentWorkout ? 'Edit Activity' : 'Log Activity'}</DialogTitle>
+            <DialogTitle>{currentWorkout ? 'Edit activity' : 'Log activity'}</DialogTitle>
             <DialogDescription>Capture the key numbers and a note for context.</DialogDescription>
           </DialogHeader>
           <form onSubmit={handleSubmit} className="space-y-4">
             <div className="grid gap-4 md:grid-cols-2">
               <div className="space-y-2">
                 <Label htmlFor="date">Date</Label>
-                <Input id="date" name="date" type="date" value={formData.date} onChange={(e) => setFormData({ ...formData, date: e.target.value })} className={formErrors.date ? 'border-destructive' : ''} />
-                {formErrors.date ? <p className="text-sm text-destructive">{formErrors.date}</p> : null}
+                <Input
+                  id="date"
+                  name="date"
+                  type="date"
+                  value={formData.date}
+                  onChange={(e) => setFormData({ ...formData, date: e.target.value })}
+                  className={formErrors.date ? 'border-destructive' : ''}
+                  aria-invalid={formErrors.date ? 'true' : undefined}
+                  aria-describedby={formErrors.date ? 'fitness-date-error' : undefined}
+                  aria-errormessage={formErrors.date ? 'fitness-date-error' : undefined}
+                />
+                {formErrors.date ? <p id="fitness-date-error" className="text-sm text-destructive" role="alert">{formErrors.date}</p> : null}
               </div>
               <div className="space-y-2">
-                <Label htmlFor="type">Activity Type</Label>
+              <Label htmlFor="type">Activity type</Label>
                 <Select id="type" name="type" value={formData.type} onChange={(e) => setFormData({ ...formData, type: e.target.value })}>
                   <option value="Gym">Gym</option>
                   <option value="Running">Running</option>
@@ -398,15 +425,51 @@ export default function Fitness({ embedded = false } = {}) {
             <div className="grid gap-4 md:grid-cols-3">
               <div className="space-y-2">
                 <Label htmlFor="duration" className="flex items-center gap-1"><Timer className="h-3 w-3" aria-hidden="true" /> Minutes</Label>
-                <Input id="duration" name="duration_minutes" type="number" placeholder="0" value={formData.duration_minutes} onChange={(e) => setFormData({ ...formData, duration_minutes: e.target.value })} />
+                <Input
+                  id="duration"
+                  name="duration_minutes"
+                  type="number"
+                  placeholder="0"
+                  value={formData.duration_minutes}
+                  onChange={(e) => setFormData({ ...formData, duration_minutes: e.target.value })}
+                  className={formErrors.duration ? 'border-destructive' : ''}
+                  aria-invalid={formErrors.duration ? 'true' : undefined}
+                  aria-describedby={formErrors.duration ? 'fitness-duration-error' : undefined}
+                  aria-errormessage={formErrors.duration ? 'fitness-duration-error' : undefined}
+                />
+                {formErrors.duration ? <p id="fitness-duration-error" className="text-sm text-destructive" role="alert">{formErrors.duration}</p> : null}
               </div>
               <div className="space-y-2">
                 <Label htmlFor="calories" className="flex items-center gap-1"><Flame className="h-3 w-3" aria-hidden="true" /> Calories</Label>
-                <Input id="calories" name="calories_burned" type="number" placeholder="0" value={formData.calories_burned} onChange={(e) => setFormData({ ...formData, calories_burned: e.target.value })} />
+                <Input
+                  id="calories"
+                  name="calories_burned"
+                  type="number"
+                  placeholder="0"
+                  value={formData.calories_burned}
+                  onChange={(e) => setFormData({ ...formData, calories_burned: e.target.value })}
+                  className={formErrors.calories ? 'border-destructive' : ''}
+                  aria-invalid={formErrors.calories ? 'true' : undefined}
+                  aria-describedby={formErrors.calories ? 'fitness-calories-error' : undefined}
+                  aria-errormessage={formErrors.calories ? 'fitness-calories-error' : undefined}
+                />
+                {formErrors.calories ? <p id="fitness-calories-error" className="text-sm text-destructive" role="alert">{formErrors.calories}</p> : null}
               </div>
               <div className="space-y-2">
                 <Label htmlFor="steps" className="flex items-center gap-1"><Activity className="h-3 w-3" aria-hidden="true" /> Steps</Label>
-                <Input id="steps" name="steps" type="number" placeholder="0" value={formData.steps} onChange={(e) => setFormData({ ...formData, steps: e.target.value })} />
+                <Input
+                  id="steps"
+                  name="steps"
+                  type="number"
+                  placeholder="0"
+                  value={formData.steps}
+                  onChange={(e) => setFormData({ ...formData, steps: e.target.value })}
+                  className={formErrors.steps ? 'border-destructive' : ''}
+                  aria-invalid={formErrors.steps ? 'true' : undefined}
+                  aria-describedby={formErrors.steps ? 'fitness-steps-error' : undefined}
+                  aria-errormessage={formErrors.steps ? 'fitness-steps-error' : undefined}
+                />
+                {formErrors.steps ? <p id="fitness-steps-error" className="text-sm text-destructive" role="alert">{formErrors.steps}</p> : null}
               </div>
             </div>
             <div className="space-y-2">
@@ -416,8 +479,8 @@ export default function Fitness({ embedded = false } = {}) {
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => handleDialogClose(false)}>Cancel</Button>
               <Button type="submit" disabled={isSubmitting}>
-                {isSubmitting ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-                {currentWorkout ? 'Update' : 'Log Activity'}
+                {isSubmitting ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : null}
+                {currentWorkout ? 'Update' : 'Log activity'}
               </Button>
             </DialogFooter>
           </form>
@@ -428,11 +491,11 @@ export default function Fitness({ embedded = false } = {}) {
       <Dialog open={showUnsavedWarning} onOpenChange={setShowUnsavedWarning}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Discard Changes</DialogTitle>
+            <DialogTitle>Discard changes</DialogTitle>
             <DialogDescription>You have unsaved edits.</DialogDescription>
           </DialogHeader>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setShowUnsavedWarning(false)}>Keep Editing</Button>
+            <Button variant="outline" onClick={() => setShowUnsavedWarning(false)}>Keep editing</Button>
             <Button variant="destructive" onClick={() => { setShowUnsavedWarning(false); setIsDialogOpen(false); setFormData(initialFormState); setCurrentWorkout(null); setFormErrors({}); setHasUnsavedChanges(false) }}>Discard</Button>
           </DialogFooter>
         </DialogContent>
@@ -443,7 +506,7 @@ export default function Fitness({ embedded = false } = {}) {
         onClose={setIsDeleteDialogOpen}
         onConfirm={handleDelete}
         isDeleting={isDeleting}
-        title="Delete Activity"
+        title="Delete activity"
         description="This entry will be removed permanently."
       />
     </div>

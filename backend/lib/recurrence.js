@@ -24,6 +24,9 @@ const MONTH_NAMES = [
   'November',
   'December',
 ];
+// Keep validated daily schedules inside JavaScript Date's practical range when
+// nextOccurrence advances from an existing task date.
+const MAX_DAILY_INTERVAL = 3660;
 
 function parseTime(text) {
   if (text == null) return null;
@@ -49,7 +52,9 @@ function parseRule(text) {
   if (schedule === 'daily' || schedule.startsWith('daily:')) {
     const intervalText = schedule === 'daily' ? '1' : schedule.slice('daily:'.length);
     if (!/^[1-9]\d*$/.test(intervalText)) return null;
-    rule = { kind: 'daily', interval: Number(intervalText) };
+    const interval = Number(intervalText);
+    if (!Number.isSafeInteger(interval) || interval > MAX_DAILY_INTERVAL) return null;
+    rule = { kind: 'daily', interval };
   } else if (schedule === 'weekdays') {
     rule = { kind: 'weekdays' };
   } else if (schedule.startsWith('weekly:')) {
@@ -346,6 +351,7 @@ function humanize(value) {
 
 module.exports = {
   humanize,
+  MAX_DAILY_INTERVAL,
   nextOccurrence,
   parseRule,
   _private: {

@@ -20,7 +20,7 @@ export function ShortcutsDialog({ open, onOpenChange }) {
               <span className="text-sm text-foreground">{shortcut.label}</span>
               <span className="flex items-center gap-1">
                 {shortcut.keys.map((key) => (
-                  <kbd key={key} className="rounded-md border border-border bg-background px-2 py-1 font-mono text-xs text-foreground">
+                  <kbd key={key} className="yd-kbd h-7 min-w-7 rounded-md bg-background px-2 text-foreground">
                     {key}
                   </kbd>
                 ))}

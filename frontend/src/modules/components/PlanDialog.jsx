@@ -11,7 +11,7 @@ export function PlanDialog({ isOpen, onOpenChange, currentPlan, form, setForm, f
     <Dialog open={isOpen} onOpenChange={onOpenChange}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>{currentPlan ? 'Edit Meal Plan' : 'New Meal Plan'}</DialogTitle>
+          <DialogTitle>{currentPlan ? 'Edit meal plan' : 'New meal plan'}</DialogTitle>
           <DialogDescription>Use plans to anchor recipes to the days you intend to cook them.</DialogDescription>
         </DialogHeader>
         <form onSubmit={onSubmit} className="space-y-4">
@@ -25,8 +25,11 @@ export function PlanDialog({ isOpen, onOpenChange, currentPlan, form, setForm, f
                 value={form.date}
                 onChange={(event) => setForm({ ...form, date: event.target.value })}
                 className={formErrors.date ? 'border-destructive' : ''}
+                aria-invalid={formErrors.date ? 'true' : undefined}
+                aria-describedby={formErrors.date ? 'plan-date-error' : undefined}
+                aria-errormessage={formErrors.date ? 'plan-date-error' : undefined}
               />
-              {formErrors.date ? <p className="text-sm text-destructive">{formErrors.date}</p> : null}
+              {formErrors.date ? <p id="plan-date-error" className="text-sm text-destructive" role="alert">{formErrors.date}</p> : null}
             </div>
             <div className="space-y-2">
               <Label htmlFor="plan-type">Meal Type</Label>
@@ -74,8 +77,8 @@ export function PlanDialog({ isOpen, onOpenChange, currentPlan, form, setForm, f
               Cancel
             </Button>
             <Button type="submit" disabled={isSubmitting}>
-              {isSubmitting ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-              {currentPlan ? 'Update Meal Plan' : 'Create Meal Plan'}
+              {isSubmitting ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : null}
+              {currentPlan ? 'Update meal plan' : 'Create meal plan'}
             </Button>
           </DialogFooter>
         </form>

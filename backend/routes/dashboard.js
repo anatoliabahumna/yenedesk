@@ -66,7 +66,7 @@ const DEFAULT_WEATHER = {
 
 const DEFAULT_QUOTE = {
   text: 'Stay close to what matters, and let the noise wait.',
-  author: 'Yene Desk',
+  author: 'YeneDesk',
   source: 'Fallback',
   sourceUrl: 'https://zenquotes.io/',
 };

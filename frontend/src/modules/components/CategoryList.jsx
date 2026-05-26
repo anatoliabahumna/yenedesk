@@ -26,7 +26,7 @@ export function CategoryList({ categories, transactions, onEdit, onDelete, onNew
         icon={Tag}
         title="No categories yet"
         description="Create income and expense categories to organize transactions."
-        action={<Button onClick={onNew}><Plus className="h-4 w-4" aria-hidden="true" />New Category</Button>}
+        action={<Button onClick={onNew}><Plus className="h-4 w-4" aria-hidden="true" />New category</Button>}
       />
     )
   }
@@ -36,7 +36,7 @@ export function CategoryList({ categories, transactions, onEdit, onDelete, onNew
       <div className="flex justify-end">
         <Button onClick={onNew}>
           <Plus className="h-4 w-4" aria-hidden="true" />
-          New Category
+          New category
         </Button>
       </div>
 
@@ -59,10 +59,10 @@ export function CategoryList({ categories, transactions, onEdit, onDelete, onNew
                 <div className="flex items-center gap-1">
                   <Badge tone={category.kind === 'income' ? 'success' : 'danger'}>{category.kind}</Badge>
                   <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => onEdit(category)} aria-label={`Edit ${category.name}`}>
-                    <Edit className="h-3.5 w-3.5" />
+                    <Edit className="h-3.5 w-3.5" aria-hidden="true" />
                   </Button>
                   <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => onDelete(category)} aria-label={`Delete ${category.name}`}>
-                    <Trash2 className="h-3.5 w-3.5" />
+                    <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                   </Button>
                 </div>
               )}

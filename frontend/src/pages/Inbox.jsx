@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Loader2, Pencil, RefreshCcw, XCircle, CheckCircle2, Sparkles } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { FieldLabel } from '@/components/ui/field-label'
 import { Input } from '@/components/ui/input'
 import { ListRow } from '@/components/ui/list-row'
 import { Select } from '@/components/ui/select'
@@ -12,6 +13,25 @@ import { useInboxData } from '@/hooks/useInboxData'
 import { formatDateTime } from '@/lib/formatters'
 import { useOptionalDeskChatContext } from '@/contexts/deskChatContextValue'
 import { YDAskBar, YDKbd, YDPill, YDSectionTitle } from '@/components/app/YDPrimitives'
+
+const RECURRENCE_PLACEHOLDER = 'monthly:1@09:00 or weekdays@08:30'
+
+function DraftField({ id, label, children, className = '' }) {
+  return (
+    <div className={`space-y-1.5 ${className}`}>
+      <FieldLabel htmlFor={id} className="block">{label}</FieldLabel>
+      {children}
+    </div>
+  )
+}
+
+function applyErrorMessage(error) {
+  const detail = error?.data?.ingestion?.error_message
+  if (typeof detail === 'string' && detail.trim()) {
+    return detail.trim()
+  }
+  return error.message
+}
 
 function formatActionSummary(action) {
   if (action.kind === 'note' || action.kind === 'journal') {
@@ -46,13 +66,19 @@ function formatActionSummary(action) {
   return action.kind
 }
 
-function DraftActionEditor({ action, onChange }) {
+function DraftActionEditor({ action, onChange, formId }) {
   if (action.kind === 'note' || action.kind === 'journal') {
     return (
       <div className="space-y-3">
-        <Input value={action.title} onChange={(event) => onChange({ ...action, title: event.target.value })} />
-        <Textarea value={action.content} onChange={(event) => onChange({ ...action, content: event.target.value })} className="min-h-[140px]" />
-        <Input value={(action.tags || []).join(', ')} onChange={(event) => onChange({ ...action, tags: event.target.value.split(',').map((tag) => tag.trim()).filter(Boolean) })} placeholder="Tags" />
+        <DraftField id={`${formId}-title`} label="Draft title">
+          <Input id={`${formId}-title`} value={action.title || ''} onChange={(event) => onChange({ ...action, title: event.target.value })} />
+        </DraftField>
+        <DraftField id={`${formId}-content`} label="Draft content">
+          <Textarea id={`${formId}-content`} value={action.content || ''} onChange={(event) => onChange({ ...action, content: event.target.value })} className="min-h-[140px]" />
+        </DraftField>
+        <DraftField id={`${formId}-tags`} label="Draft tags">
+          <Input id={`${formId}-tags`} value={(action.tags || []).join(', ')} onChange={(event) => onChange({ ...action, tags: event.target.value.split(',').map((tag) => tag.trim()).filter(Boolean) })} placeholder="Tags separated by comma" />
+        </DraftField>
       </div>
     )
   }
@@ -60,14 +86,23 @@ function DraftActionEditor({ action, onChange }) {
   if (action.kind === 'reminder') {
     return (
       <div className="space-y-3">
-        <Input value={action.content} onChange={(event) => onChange({ ...action, content: event.target.value })} />
-        <Input
-          value={action.due_date || ''}
-          onChange={(event) => onChange({ ...action, due_date: event.target.value || null })}
-          placeholder="YYYY-MM-DD or ISO datetime"
-        />
-        <Input value={action.recurrence_rule || ''} onChange={(event) => onChange({ ...action, recurrence_rule: event.target.value || null })} placeholder="Repeat rule, e.g. weekdays@09:00" />
-        <Textarea value={(action.subtasks || []).join('\n')} onChange={(event) => onChange({ ...action, subtasks: event.target.value.split('\n').map((item) => item.trim()).filter(Boolean) })} placeholder="Subtasks, one per line" />
+        <DraftField id={`${formId}-content`} label="Reminder text">
+          <Input id={`${formId}-content`} value={action.content || ''} onChange={(event) => onChange({ ...action, content: event.target.value })} />
+        </DraftField>
+        <DraftField id={`${formId}-due-date`} label="Reminder due date">
+          <Input
+            id={`${formId}-due-date`}
+            value={action.due_date || ''}
+            onChange={(event) => onChange({ ...action, due_date: event.target.value || null })}
+            placeholder="YYYY-MM-DD or ISO datetime"
+          />
+        </DraftField>
+        <DraftField id={`${formId}-repeat-rule`} label="Reminder repeat rule">
+          <Input id={`${formId}-repeat-rule`} value={action.recurrence_rule || ''} onChange={(event) => onChange({ ...action, recurrence_rule: event.target.value || null })} placeholder={RECURRENCE_PLACEHOLDER} />
+        </DraftField>
+        <DraftField id={`${formId}-subtasks`} label="Reminder subtasks">
+          <Textarea id={`${formId}-subtasks`} value={(action.subtasks || []).join('\n')} onChange={(event) => onChange({ ...action, subtasks: event.target.value.split('\n').map((item) => item.trim()).filter(Boolean) })} placeholder="One subtask per line" />
+        </DraftField>
       </div>
     )
   }
@@ -75,18 +110,29 @@ function DraftActionEditor({ action, onChange }) {
   if (action.kind === 'task') {
     return (
       <div className="space-y-3">
-        <Input value={action.content} onChange={(event) => onChange({ ...action, content: event.target.value })} />
-        <Select value={action.type || 'general'} onChange={(event) => onChange({ ...action, type: event.target.value })}>
-          <option value="general">General</option>
-          <option value="focus">Focus</option>
-        </Select>
-        <Input
-          value={action.due_date || ''}
-          onChange={(event) => onChange({ ...action, due_date: event.target.value || null })}
-          placeholder="Optional due date"
-        />
-        <Input value={action.recurrence_rule || ''} onChange={(event) => onChange({ ...action, recurrence_rule: event.target.value || null })} placeholder="Repeat rule" />
-        <Textarea value={(action.subtasks || []).join('\n')} onChange={(event) => onChange({ ...action, subtasks: event.target.value.split('\n').map((item) => item.trim()).filter(Boolean) })} placeholder="Subtasks, one per line" />
+        <DraftField id={`${formId}-content`} label="Task text">
+          <Input id={`${formId}-content`} value={action.content || ''} onChange={(event) => onChange({ ...action, content: event.target.value })} />
+        </DraftField>
+        <DraftField id={`${formId}-type`} label="Task type">
+          <Select id={`${formId}-type`} value={action.type || 'general'} onChange={(event) => onChange({ ...action, type: event.target.value })}>
+            <option value="general">General</option>
+            <option value="focus">Focus</option>
+          </Select>
+        </DraftField>
+        <DraftField id={`${formId}-due-date`} label="Task due date">
+          <Input
+            id={`${formId}-due-date`}
+            value={action.due_date || ''}
+            onChange={(event) => onChange({ ...action, due_date: event.target.value || null })}
+            placeholder="YYYY-MM-DD or natural phrase"
+          />
+        </DraftField>
+        <DraftField id={`${formId}-repeat-rule`} label="Task repeat rule">
+          <Input id={`${formId}-repeat-rule`} value={action.recurrence_rule || ''} onChange={(event) => onChange({ ...action, recurrence_rule: event.target.value || null })} placeholder={RECURRENCE_PLACEHOLDER} />
+        </DraftField>
+        <DraftField id={`${formId}-subtasks`} label="Task subtasks">
+          <Textarea id={`${formId}-subtasks`} value={(action.subtasks || []).join('\n')} onChange={(event) => onChange({ ...action, subtasks: event.target.value.split('\n').map((item) => item.trim()).filter(Boolean) })} placeholder="One subtask per line" />
+        </DraftField>
       </div>
     )
   }
@@ -94,19 +140,31 @@ function DraftActionEditor({ action, onChange }) {
   if (action.kind === 'workout') {
     return (
       <div className="grid gap-3 md:grid-cols-2">
-        <Input value={action.date} onChange={(event) => onChange({ ...action, date: event.target.value })} placeholder="YYYY-MM-DD" />
-        <Select value={action.type || 'Gym'} onChange={(event) => onChange({ ...action, type: event.target.value })}>
-          <option value="Gym">Gym</option>
-          <option value="Running">Running</option>
-          <option value="Cycling">Cycling</option>
-          <option value="Walking">Walking</option>
-          <option value="Yoga">Yoga</option>
-          <option value="Sports">Sports</option>
-        </Select>
-        <Input type="number" value={action.duration_minutes} onChange={(event) => onChange({ ...action, duration_minutes: Number(event.target.value || 0) })} placeholder="Minutes" />
-        <Input type="number" value={action.calories_burned} onChange={(event) => onChange({ ...action, calories_burned: Number(event.target.value || 0) })} placeholder="Calories" />
-        <Input type="number" value={action.steps} onChange={(event) => onChange({ ...action, steps: Number(event.target.value || 0) })} placeholder="Steps" />
-        <Input value={action.note || ''} onChange={(event) => onChange({ ...action, note: event.target.value })} placeholder="Optional note" />
+        <DraftField id={`${formId}-date`} label="Workout date">
+          <Input id={`${formId}-date`} value={action.date || ''} onChange={(event) => onChange({ ...action, date: event.target.value })} placeholder="YYYY-MM-DD" />
+        </DraftField>
+        <DraftField id={`${formId}-type`} label="Workout type">
+          <Select id={`${formId}-type`} value={action.type || 'Gym'} onChange={(event) => onChange({ ...action, type: event.target.value })}>
+            <option value="Gym">Gym</option>
+            <option value="Running">Running</option>
+            <option value="Cycling">Cycling</option>
+            <option value="Walking">Walking</option>
+            <option value="Yoga">Yoga</option>
+            <option value="Sports">Sports</option>
+          </Select>
+        </DraftField>
+        <DraftField id={`${formId}-duration`} label="Workout duration minutes">
+          <Input id={`${formId}-duration`} type="number" value={action.duration_minutes || 0} onChange={(event) => onChange({ ...action, duration_minutes: Number(event.target.value || 0) })} placeholder="Minutes" />
+        </DraftField>
+        <DraftField id={`${formId}-calories`} label="Workout calories burned">
+          <Input id={`${formId}-calories`} type="number" value={action.calories_burned || 0} onChange={(event) => onChange({ ...action, calories_burned: Number(event.target.value || 0) })} placeholder="Calories" />
+        </DraftField>
+        <DraftField id={`${formId}-steps`} label="Workout steps">
+          <Input id={`${formId}-steps`} type="number" value={action.steps || 0} onChange={(event) => onChange({ ...action, steps: Number(event.target.value || 0) })} placeholder="Steps" />
+        </DraftField>
+        <DraftField id={`${formId}-note`} label="Workout note">
+          <Input id={`${formId}-note`} value={action.note || ''} onChange={(event) => onChange({ ...action, note: event.target.value })} placeholder="Optional note" />
+        </DraftField>
       </div>
     )
   }
@@ -114,15 +172,27 @@ function DraftActionEditor({ action, onChange }) {
   if (action.kind === 'expense') {
     return (
       <div className="grid gap-3 md:grid-cols-2">
-        <Input type="number" step="0.01" value={action.amount} onChange={(event) => onChange({ ...action, amount: Number(event.target.value || 0) })} placeholder="Amount" />
-        <Input value={action.date} onChange={(event) => onChange({ ...action, date: event.target.value })} placeholder="YYYY-MM-DD" />
-        <Input value={action.category_name || action.category_hint || ''} onChange={(event) => onChange({ ...action, category_name: event.target.value })} placeholder="Category" />
-        <Select value={action.category_kind || 'expense'} onChange={(event) => onChange({ ...action, category_kind: event.target.value })}>
-          <option value="expense">Expense</option>
-          <option value="income">Income</option>
-        </Select>
-        <Input value={action.recurrence_rule || ''} onChange={(event) => onChange({ ...action, recurrence_rule: event.target.value || null })} placeholder="Repeat rule" />
-        <Textarea value={action.note || ''} onChange={(event) => onChange({ ...action, note: event.target.value })} placeholder="Optional note" className="md:col-span-2" />
+        <DraftField id={`${formId}-amount`} label="Transaction amount">
+          <Input id={`${formId}-amount`} type="number" step="0.01" value={action.amount || 0} onChange={(event) => onChange({ ...action, amount: Number(event.target.value || 0) })} placeholder="Amount" />
+        </DraftField>
+        <DraftField id={`${formId}-date`} label="Transaction date">
+          <Input id={`${formId}-date`} value={action.date || ''} onChange={(event) => onChange({ ...action, date: event.target.value })} placeholder="YYYY-MM-DD" />
+        </DraftField>
+        <DraftField id={`${formId}-category`} label="Transaction category">
+          <Input id={`${formId}-category`} value={action.category_name || action.category_hint || ''} onChange={(event) => onChange({ ...action, category_name: event.target.value })} placeholder="Category" />
+        </DraftField>
+        <DraftField id={`${formId}-kind`} label="Transaction kind">
+          <Select id={`${formId}-kind`} value={action.category_kind || 'expense'} onChange={(event) => onChange({ ...action, category_kind: event.target.value })}>
+            <option value="expense">Expense</option>
+            <option value="income">Income</option>
+          </Select>
+        </DraftField>
+        <DraftField id={`${formId}-repeat-rule`} label="Transaction repeat rule">
+          <Input id={`${formId}-repeat-rule`} value={action.recurrence_rule || ''} onChange={(event) => onChange({ ...action, recurrence_rule: event.target.value || null })} placeholder={RECURRENCE_PLACEHOLDER} />
+        </DraftField>
+        <DraftField id={`${formId}-note`} label="Transaction note" className="md:col-span-2">
+          <Textarea id={`${formId}-note`} value={action.note || ''} onChange={(event) => onChange({ ...action, note: event.target.value })} placeholder="Optional note" />
+        </DraftField>
       </div>
     )
   }
@@ -130,9 +200,15 @@ function DraftActionEditor({ action, onChange }) {
   if (action.kind === 'budget') {
     return (
       <div className="grid gap-3 md:grid-cols-3">
-        <Input value={action.category_name} onChange={(event) => onChange({ ...action, category_name: event.target.value })} placeholder="Category" />
-        <Input type="number" step="0.01" value={action.amount} onChange={(event) => onChange({ ...action, amount: Number(event.target.value || 0) })} placeholder="Amount" />
-        <Input value={action.month || ''} onChange={(event) => onChange({ ...action, month: event.target.value || undefined })} placeholder="YYYY-MM" />
+        <DraftField id={`${formId}-category`} label="Budget category">
+          <Input id={`${formId}-category`} value={action.category_name || ''} onChange={(event) => onChange({ ...action, category_name: event.target.value })} placeholder="Category" />
+        </DraftField>
+        <DraftField id={`${formId}-amount`} label="Budget amount">
+          <Input id={`${formId}-amount`} type="number" step="0.01" value={action.amount || 0} onChange={(event) => onChange({ ...action, amount: Number(event.target.value || 0) })} placeholder="Amount" />
+        </DraftField>
+        <DraftField id={`${formId}-month`} label="Budget month">
+          <Input id={`${formId}-month`} value={action.month || ''} onChange={(event) => onChange({ ...action, month: event.target.value || undefined })} placeholder="YYYY-MM" />
+        </DraftField>
       </div>
     )
   }
@@ -140,14 +216,20 @@ function DraftActionEditor({ action, onChange }) {
   if (action.kind === 'meal') {
     return (
       <div className="grid gap-3 md:grid-cols-2">
-        <Input value={action.date} onChange={(event) => onChange({ ...action, date: event.target.value })} placeholder="YYYY-MM-DD" />
-        <Select value={action.type || 'dinner'} onChange={(event) => onChange({ ...action, type: event.target.value })}>
-          <option value="breakfast">Breakfast</option>
-          <option value="lunch">Lunch</option>
-          <option value="dinner">Dinner</option>
-          <option value="snack">Snack</option>
-        </Select>
-        <Textarea value={action.note || ''} onChange={(event) => onChange({ ...action, note: event.target.value })} placeholder="Meal note" className="md:col-span-2" />
+        <DraftField id={`${formId}-date`} label="Meal date">
+          <Input id={`${formId}-date`} value={action.date || ''} onChange={(event) => onChange({ ...action, date: event.target.value })} placeholder="YYYY-MM-DD" />
+        </DraftField>
+        <DraftField id={`${formId}-type`} label="Meal type">
+          <Select id={`${formId}-type`} value={action.type || 'dinner'} onChange={(event) => onChange({ ...action, type: event.target.value })}>
+            <option value="breakfast">Breakfast</option>
+            <option value="lunch">Lunch</option>
+            <option value="dinner">Dinner</option>
+            <option value="snack">Snack</option>
+          </Select>
+        </DraftField>
+        <DraftField id={`${formId}-note`} label="Meal note" className="md:col-span-2">
+          <Textarea id={`${formId}-note`} value={action.note || ''} onChange={(event) => onChange({ ...action, note: event.target.value })} placeholder="Meal plan details" />
+        </DraftField>
       </div>
     )
   }
@@ -163,6 +245,7 @@ export default function InboxPage() {
   const [draftActions, setDraftActions] = useState([])
   const [isSavingEdit, setIsSavingEdit] = useState(false)
   const [selectedId, setSelectedId] = useState(null)
+  const pendingRowRefs = useRef(new Map())
 
   const openWithSeed = useOptionalDeskChatContext()?.openWithSeed
 
@@ -202,9 +285,15 @@ export default function InboxPage() {
     })
   }
 
-  const selectByIndex = useCallback((nextIndex) => {
+  const selectByIndex = useCallback((nextIndex, { focus = false } = {}) => {
     const next = pending[nextIndex]
-    if (next) setSelectedId(next.id)
+    if (!next) return
+    setSelectedId(next.id)
+    if (focus) {
+      window.requestAnimationFrame(() => {
+        pendingRowRefs.current.get(String(next.id))?.focus()
+      })
+    }
   }, [pending])
 
   const handleApply = useCallback(async (ingestionId) => {
@@ -213,7 +302,7 @@ export default function InboxPage() {
       await confirmIngestion(ingestionId)
       toast.success('Capture applied')
     } catch (error) {
-      toast.error('Apply failed', error.message)
+      toast.error('Apply failed', applyErrorMessage(error))
     } finally {
       setBusyId(null)
     }
@@ -231,6 +320,33 @@ export default function InboxPage() {
     }
   }, [cancelIngestion, toast])
 
+  const handleInboxShortcut = useCallback((event) => {
+    if (editingIngestion) return
+    if (event.target instanceof HTMLElement && event.target.closest('input, textarea, select, [contenteditable="true"]')) return
+    const key = event.key.toLowerCase()
+
+    if (key === 'j') {
+      event.preventDefault()
+      selectByIndex(Math.min(selectedIndex + 1, Math.max(pending.length - 1, 0)), { focus: true })
+    }
+    if (key === 'k') {
+      event.preventDefault()
+      selectByIndex(Math.max(selectedIndex - 1, 0), { focus: true })
+    }
+    if ((key === 'a' || key === 'c') && selectedIngestion) {
+      event.preventDefault()
+      handleApply(selectedIngestion.id)
+    }
+    if ((key === 'r' || key === 'x') && selectedIngestion) {
+      event.preventDefault()
+      handleReject(selectedIngestion.id)
+    }
+    if (key === 'e' && selectedIngestion) {
+      event.preventDefault()
+      openEditor(selectedIngestion)
+    }
+  }, [editingIngestion, handleApply, handleReject, pending.length, selectByIndex, selectedIndex, selectedIngestion])
+
   useEffect(() => {
     if (!pending.length) {
       setSelectedId(null)
@@ -241,40 +357,19 @@ export default function InboxPage() {
 
   useEffect(() => {
     const handler = (event) => {
-      if (editingIngestion) return
       if (event.target instanceof HTMLElement && event.target.closest('input, textarea, select, button, [contenteditable="true"]')) return
-      const key = event.key.toLowerCase()
-
-      if (key === 'j') {
-        event.preventDefault()
-        selectByIndex(Math.min(selectedIndex + 1, Math.max(pending.length - 1, 0)))
-      }
-      if (key === 'k') {
-        event.preventDefault()
-        selectByIndex(Math.max(selectedIndex - 1, 0))
-      }
-      if ((key === 'a' || key === 'c') && selectedIngestion) {
-        event.preventDefault()
-        handleApply(selectedIngestion.id)
-      }
-      if ((key === 'r' || key === 'x') && selectedIngestion) {
-        event.preventDefault()
-        handleReject(selectedIngestion.id)
-      }
-      if (key === 'e' && selectedIngestion) {
-        event.preventDefault()
-        openEditor(selectedIngestion)
-      }
+      handleInboxShortcut(event)
     }
 
     window.addEventListener('keydown', handler)
     return () => window.removeEventListener('keydown', handler)
-  }, [editingIngestion, handleApply, handleReject, pending, selectByIndex, selectedIndex, selectedIngestion])
+  }, [handleInboxShortcut])
 
   if (isLoading) {
     return (
-      <div className="flex min-h-[40vh] items-center justify-center">
-        <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+      <div className="flex min-h-[40vh] items-center justify-center" role="status" aria-live="polite">
+        <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" aria-hidden="true" />
+        <span className="sr-only">Loading inbox captures…</span>
       </div>
     )
   }
@@ -290,7 +385,7 @@ export default function InboxPage() {
             <YDPill tone={sourceBreakdown.telegram ? 'warm' : 'neutral'}>telegram {sourceBreakdown.telegram || 0}</YDPill>
           </div>
           <span className="ml-auto" />
-          <span className="inline-flex items-center gap-1.5 text-[11.5px] text-muted-foreground">
+          <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
             queue <span className="font-data text-foreground">{hasItems ? 'active' : 'clear'}</span>
             <span className="h-1 w-1 rounded-full bg-primary" aria-hidden="true" />
           </span>
@@ -302,7 +397,7 @@ export default function InboxPage() {
 
         <div className="flex flex-col gap-3 px-4 pb-4 md:flex-row md:items-end md:px-6">
           <div className="min-w-0 flex-1">
-            <h1 className="font-display text-[clamp(2rem,4vw,3rem)] font-normal leading-none text-foreground">Inbox</h1>
+            <h1 className="yd-display-xl font-normal leading-none">Inbox</h1>
             <p className="mt-2 text-sm text-muted-foreground">
               <span className="font-data text-foreground">{pending.length}</span> drafts waiting · review before they touch the workspace
             </p>
@@ -336,14 +431,19 @@ export default function InboxPage() {
                 <ListRow
                   key={ingestion.id}
                   selected={String(selectedIngestion?.id) === String(ingestion.id)}
-                  aria-selected={String(selectedIngestion?.id) === String(ingestion.id) ? 'true' : undefined}
+                  ref={(node) => {
+                    const id = String(ingestion.id)
+                    if (node) pendingRowRefs.current.set(id, node)
+                    else pendingRowRefs.current.delete(id)
+                  }}
+                  onKeyDown={handleInboxShortcut}
                   onClick={() => setSelectedId(ingestion.id)}
                   title={ingestion.raw_text || 'Pending capture'}
                   subtitle={`${ingestion.provider} · ${formatDateTime(ingestion.created_at)}`}
                   meta={`${ingestion.draft_actions?.length || 0} draft action${ingestion.draft_actions?.length === 1 ? '' : 's'}`}
                   className="px-5 py-3"
-                  titleClassName="text-[12.5px]"
-                  subtitleClassName="text-[11.5px]"
+                  titleClassName="text-xs"
+                  subtitleClassName="text-xs"
                   trailing={openWithSeed ? (
                     <span
                       className="flex h-8 w-8 items-center justify-center rounded-full text-primary"
@@ -403,12 +503,12 @@ export default function InboxPage() {
 
                 <div>
                   <YDSectionTitle eyebrow="reasoning · 3 steps" title="Trust layer" />
-                  <div className="space-y-2 text-[12.5px]">
+                  <div className="space-y-2 text-xs">
                     {['Matched the source text to a structured draft', 'Kept the action pending until confirmation', 'Will update workspace records only after approval'].map((text, index) => (
                       <div key={text} className="flex items-center gap-2">
-                        <span className="flex h-4 w-4 items-center justify-center rounded border border-border bg-surface-muted font-data text-[9.5px] text-muted-foreground">{index + 1}</span>
+                        <span className="flex h-4 w-4 items-center justify-center rounded border border-border bg-surface-muted font-data text-xs text-muted-foreground">{index + 1}</span>
                         <span className="text-foreground">{text}</span>
-                        <span className="ml-auto font-data text-[10px] text-muted-foreground">{index === 0 ? 'parse' : index === 1 ? 'local' : 'safe'}</span>
+                        <span className="ml-auto yd-meta">{index === 0 ? 'parse' : index === 1 ? 'local' : 'safe'}</span>
                       </div>
                     ))}
                   </div>
@@ -444,7 +544,7 @@ export default function InboxPage() {
                     {busyId === selectedIngestion.id ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <CheckCircle2 className="h-4 w-4" aria-hidden="true" />}
                     Confirm <YDKbd className="border-white/20 bg-white/15 text-primary-foreground">C</YDKbd>
                   </Button>
-                  <span className="ml-auto text-[11px] text-muted-foreground">Nothing is touched until you confirm.</span>
+                  <span className="ml-auto text-xs text-muted-foreground">Nothing is touched until you confirm.</span>
                 </div>
               </div>
             ) : null}
@@ -482,7 +582,7 @@ export default function InboxPage() {
       <Dialog open={Boolean(editingIngestion)} onOpenChange={(open) => !open && setEditingIngestion(null)}>
         <DialogContent className="max-w-3xl">
           <DialogHeader>
-            <DialogTitle>Edit Capture</DialogTitle>
+            <DialogTitle>Edit capture</DialogTitle>
             <DialogDescription>
               Adjust the parsed actions before they are applied to the workspace.
             </DialogDescription>
@@ -497,6 +597,7 @@ export default function InboxPage() {
                 </div>
                 <DraftActionEditor
                   action={action}
+                  formId={`inbox-draft-action-${index}`}
                   onChange={(nextAction) => {
                     setDraftActions((current) => current.map((item, actionIndex) => (
                       actionIndex === index ? nextAction : item
@@ -530,7 +631,7 @@ export default function InboxPage() {
               }}
             >
               {isSavingEdit ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : null}
-              Save Changes
+              Save changes
             </Button>
           </DialogFooter>
         </DialogContent>

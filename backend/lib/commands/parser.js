@@ -123,16 +123,6 @@ function parseCommand(text, options = {}) {
     });
   }
 
-  const density = /^density\s+(compact|cozy|comfortable)$/.exec(lower);
-  if (density) {
-    return previewResponse({
-      intent: 'setting',
-      badges: ['Density', density[1]],
-      draft: { setting: { density: density[1] } },
-      needsConfirmation: false,
-    });
-  }
-
   if (/^note\s+/i.test(raw)) {
     const content = raw.replace(/^note\s+/i, '').trim();
     if (!content) return null;

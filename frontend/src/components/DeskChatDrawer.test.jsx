@@ -1,6 +1,6 @@
 import { fireEvent, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
-import { beforeAll, describe, expect, it, vi } from 'vitest'
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { renderWithProviders } from '@/test/test-utils'
 import { DeskChatDrawer } from './DeskChatDrawer'
 import { DeskChatProvider } from '@/contexts/DeskChatContext'
@@ -16,6 +16,25 @@ beforeAll(() => {
 })
 
 describe('DeskChatDrawer', () => {
+  function mockCompactRail(matches = false) {
+    window.matchMedia = vi.fn().mockImplementation((query) => ({
+      matches,
+      media: query,
+      onchange: null,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    }))
+  }
+
+  beforeEach(() => {
+    mockCompactRail(false)
+    window.localStorage.clear()
+    window.HTMLElement.prototype.scrollIntoView.mockClear?.()
+  })
+
   function streamResponse(chunks) {
     return {
       ok: true,
@@ -48,7 +67,31 @@ describe('DeskChatDrawer', () => {
     )
 
     expect(screen.getByRole('heading', { name: 'Desk Chat' })).toBeInTheDocument()
-    expect(screen.getByText(/I am your YeneDesk Desk Chat/i)).toBeInTheDocument()
+    expect(screen.getByText(/Hi, I am Desk Chat/i)).toBeInTheDocument()
+    expect(screen.getByRole('log', { name: 'Chat messages' })).toBeInTheDocument()
+  })
+
+  it('renders with legacy media query listeners', () => {
+    const addListener = vi.fn()
+    const removeListener = vi.fn()
+    window.matchMedia = vi.fn().mockImplementation((query) => ({
+      matches: false,
+      media: query,
+      addListener,
+      removeListener,
+    }))
+
+    const { unmount } = renderWithProviders(
+      <MemoryRouter>
+        <DeskChatProvider>
+          <DeskChatDrawer open={true} onOpenChange={vi.fn()} />
+        </DeskChatProvider>
+      </MemoryRouter>,
+    )
+
+    expect(addListener).toHaveBeenCalledTimes(2)
+    unmount()
+    expect(removeListener).toHaveBeenCalledTimes(2)
   })
 
   it('allows typing and triggers token stream when form is submitted', async () => {
@@ -69,7 +112,7 @@ describe('DeskChatDrawer', () => {
       </MemoryRouter>
     )
 
-    const textarea = screen.getByPlaceholderText(/Ask Desk Chat/i)
+    const textarea = screen.getByLabelText('Desk Chat message')
     fireEvent.change(textarea, { target: { value: 'hi desk chat' } })
     expect(textarea.value).toBe('hi desk chat')
 
@@ -102,13 +145,13 @@ describe('DeskChatDrawer', () => {
       </MemoryRouter>
     )
 
-    const textarea = screen.getByPlaceholderText(/Ask Desk Chat/i)
+    const textarea = screen.getByLabelText('Desk Chat message')
     fireEvent.change(textarea, { target: { value: 'hi desk chat' } })
     fireEvent.keyDown(textarea, { key: 'Enter', shiftKey: false })
 
     await waitFor(() => {
       expect(screen.queryByText('hi desk chat')).not.toBeInTheDocument()
-      expect(screen.getByText(/I am your YeneDesk Desk Chat/i)).toBeInTheDocument()
+      expect(screen.getByText(/Hi, I am Desk Chat/i)).toBeInTheDocument()
     })
   })
 
@@ -131,7 +174,7 @@ describe('DeskChatDrawer', () => {
       </MemoryRouter>
     )
 
-    const textarea = screen.getByPlaceholderText(/Ask Desk Chat/i)
+    const textarea = screen.getByLabelText('Desk Chat message')
     fireEvent.change(textarea, { target: { value: 'split stream' } })
     fireEvent.keyDown(textarea, { key: 'Enter', shiftKey: false })
 
@@ -153,7 +196,7 @@ describe('DeskChatDrawer', () => {
       </MemoryRouter>
     )
 
-    const textarea = screen.getByPlaceholderText(/Ask Desk Chat/i)
+    const textarea = screen.getByLabelText('Desk Chat message')
     fireEvent.change(textarea, { target: { value: 'fail stream' } })
     fireEvent.keyDown(textarea, { key: 'Enter', shiftKey: false })
 
@@ -161,6 +204,7 @@ describe('DeskChatDrawer', () => {
       expect(screen.getByText('upstream unavailable')).toBeInTheDocument()
       expect(screen.getByText('Failed to complete request. Please try again.')).toBeInTheDocument()
     })
+    expect(screen.getByRole('alert')).toHaveTextContent('upstream unavailable')
   })
 
   it('keeps selected conversation id when sending to an active thread', async () => {
@@ -187,7 +231,7 @@ describe('DeskChatDrawer', () => {
       </MemoryRouter>
     )
 
-    const textarea = screen.getByPlaceholderText(/Ask Desk Chat/i)
+    const textarea = screen.getByLabelText('Desk Chat message')
     fireEvent.change(textarea, { target: { value: 'use selected' } })
     fireEvent.keyDown(textarea, { key: 'Enter', shiftKey: false })
 
@@ -241,24 +285,166 @@ describe('DeskChatDrawer', () => {
       </MemoryRouter>
     )
 
-    fireEvent.click(screen.getByTitle('Toggle Chat History'))
+    fireEvent.click(screen.getByRole('button', { name: /toggle chat history/i }))
     expect(await screen.findByText('Old title')).toBeInTheDocument()
 
-    fireEvent.click(screen.getByTitle('Rename chat'))
+    fireEvent.click(screen.getByRole('button', { name: /rename old title/i }))
     const titleInput = screen.getByLabelText('Conversation title')
     fireEvent.change(titleInput, { target: { value: 'New title' } })
-    fireEvent.click(screen.getByTitle('Save title'))
+    fireEvent.click(screen.getByRole('button', { name: /save title for old title/i }))
     expect(await screen.findByText('New title')).toBeInTheDocument()
 
-    fireEvent.click(screen.getByTitle('Delete chat'))
+    fireEvent.click(screen.getByRole('button', { name: /rename new title/i }))
+    fireEvent.keyDown(screen.getByLabelText('Conversation title'), { key: 'Escape' })
+    expect(screen.getByText('Chat history')).toBeInTheDocument()
+    expect(screen.queryByLabelText('Conversation title')).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: /delete new title/i }))
     expect(screen.getByRole('heading', { name: 'Delete chat?' })).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
     expect(await screen.findByText('New title')).toBeInTheDocument()
 
-    fireEvent.click(screen.getByTitle('Delete chat'))
+    fireEvent.click(screen.getByRole('button', { name: /delete new title/i }))
     fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
     await waitFor(() => {
       expect(screen.queryByText('New title')).not.toBeInTheDocument()
+    })
+  })
+
+  it('loads the history rail once when it opens', async () => {
+    globalThis.fetch = vi.fn((url) => {
+      if (String(url).startsWith('/api/ai/conversations?')) {
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          headers: { get: () => 'application/json' },
+          json: async () => ({
+            conversations: [
+              { id: 7, title: 'Only chat', updated_at: '2026-05-20T10:00:00Z', message_count: 1 },
+            ],
+          }),
+        })
+      }
+      return Promise.reject(new Error(`Unexpected ${url}`))
+    })
+
+    renderWithProviders(
+      <MemoryRouter>
+        <DeskChatProvider>
+          <DeskChatDrawer open={true} onOpenChange={vi.fn()} />
+        </DeskChatProvider>
+      </MemoryRouter>,
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: /toggle chat history/i }))
+
+    expect(await screen.findByText('Only chat')).toBeInTheDocument()
+    await waitFor(() => {
+      expect(globalThis.fetch).toHaveBeenCalledTimes(1)
+    })
+  })
+
+  it('keeps the compact history rail inside the Desk Chat dialog', async () => {
+    mockCompactRail(true)
+    globalThis.fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      headers: { get: () => 'application/json' },
+      json: async () => ({ conversations: [] }),
+    })
+
+    renderWithProviders(
+      <MemoryRouter>
+        <DeskChatProvider>
+          <DeskChatDrawer open={true} onOpenChange={vi.fn()} />
+        </DeskChatProvider>
+      </MemoryRouter>
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: /toggle chat history/i }))
+
+    expect(screen.getByRole('dialog', { name: /desk chat/i })).toBeInTheDocument()
+    const rail = await screen.findByRole('region', { name: /chat history/i })
+    expect(screen.queryByRole('dialog', { name: /chat history/i })).not.toBeInTheDocument()
+    expect(document.querySelector('[aria-hidden="true"][inert]')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Close' })).not.toBeInTheDocument()
+
+    fireEvent.keyDown(rail, { key: 'Escape' })
+    expect(screen.queryByRole('region', { name: /chat history/i })).not.toBeInTheDocument()
+  })
+
+  it('announces history rail load failures', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+    globalThis.fetch = vi.fn((url) => {
+      if (String(url).startsWith('/api/ai/conversations?')) {
+        return Promise.reject(new Error('network down'))
+      }
+      return Promise.reject(new Error(`Unexpected ${url}`))
+    })
+
+    renderWithProviders(
+      <MemoryRouter>
+        <DeskChatProvider>
+          <DeskChatDrawer open={true} onOpenChange={vi.fn()} />
+        </DeskChatProvider>
+      </MemoryRouter>
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: /toggle chat history/i }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not load chats.')
+    consoleError.mockRestore()
+  })
+
+  it('announces chat history loading', () => {
+    globalThis.fetch = vi.fn((url) => {
+      if (String(url).startsWith('/api/ai/conversations?')) {
+        return new Promise(() => {})
+      }
+      return Promise.reject(new Error(`Unexpected ${url}`))
+    })
+
+    renderWithProviders(
+      <MemoryRouter>
+        <DeskChatProvider>
+          <DeskChatDrawer open={true} onOpenChange={vi.fn()} />
+        </DeskChatProvider>
+      </MemoryRouter>
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: /toggle chat history/i }))
+
+    expect(screen.getByRole('status')).toHaveTextContent('Loading chats')
+  })
+
+  it('scrolls to new messages after the user sends from older history', async () => {
+    globalThis.fetch = vi.fn().mockResolvedValue(streamResponse([
+      'event: done\ndata: {"reply": "Back at the bottom", "mode": "assistant", "draftActions": []}\n\n'
+    ]))
+
+    renderWithProviders(
+      <MemoryRouter>
+        <DeskChatProvider>
+          <DeskChatDrawer open={true} onOpenChange={vi.fn()} />
+        </DeskChatProvider>
+      </MemoryRouter>
+    )
+
+    const messagesRegion = screen.getByRole('log', { name: 'Chat messages' })
+    Object.defineProperties(messagesRegion, {
+      clientHeight: { value: 120, configurable: true },
+      scrollHeight: { value: 1000, configurable: true },
+      scrollTop: { value: 0, configurable: true },
+    })
+    fireEvent.scroll(messagesRegion)
+    window.HTMLElement.prototype.scrollIntoView.mockClear()
+
+    const textarea = screen.getByLabelText('Desk Chat message')
+    fireEvent.change(textarea, { target: { value: 'show my new prompt' } })
+    fireEvent.keyDown(textarea, { key: 'Enter', shiftKey: false })
+
+    await waitFor(() => {
+      expect(window.HTMLElement.prototype.scrollIntoView).toHaveBeenCalled()
     })
   })
 })

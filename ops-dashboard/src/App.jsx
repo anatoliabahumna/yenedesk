@@ -81,6 +81,8 @@ const settingsTabs = [
   { id: 'budget', label: 'Budget', icon: Wallet },
 ]
 
+const EMPTY_PROVIDERS = []
+
 function field(configEnv, key) {
   return configEnv?.fields?.find((item) => item.key === key) || null
 }
@@ -135,6 +137,16 @@ function TextArea({ className, ...props }) {
   )
 }
 
+function copyToClipboard(text) {
+  if (!text) return
+  try {
+    const writeResult = navigator.clipboard?.writeText?.(String(text))
+    if (writeResult?.catch) writeResult.catch(() => {})
+  } catch {
+    // Clipboard access can be blocked outside secure browser contexts.
+  }
+}
+
 function OwnerSetupScreen({ onConfigured }) {
   const [username, setUsername] = useState('owner')
   const [password, setPassword] = useState('')
@@ -143,6 +155,7 @@ function OwnerSetupScreen({ onConfigured }) {
   const [error, setError] = useState('')
   const [pending, setPending] = useState(false)
   const score = Math.min(100, Math.round((password.length / 16) * 60) + (/[A-Z]/.test(password) ? 10 : 0) + (/\d/.test(password) ? 10 : 0) + (/[^A-Za-z0-9]/.test(password) ? 20 : 0))
+  const passwordMismatch = error === 'The passwords do not match.'
 
   async function handleSubmit(event) {
     event.preventDefault()
@@ -181,11 +194,20 @@ function OwnerSetupScreen({ onConfigured }) {
             <div className="flex flex-col gap-2">
               <Label htmlFor="setup-password">Password</Label>
               <Input id="setup-password" type="password" autoComplete="new-password" value={password} onChange={(event) => setPassword(event.target.value)} />
-              <Progress value={score} />
+              <Progress value={score} aria-label="Password strength" />
             </div>
             <div className="flex flex-col gap-2">
               <Label htmlFor="setup-confirm">Confirm password</Label>
-              <Input id="setup-confirm" type="password" autoComplete="new-password" value={confirm} onChange={(event) => setConfirm(event.target.value)} />
+              <Input
+                id="setup-confirm"
+                type="password"
+                autoComplete="new-password"
+                value={confirm}
+                onChange={(event) => setConfirm(event.target.value)}
+                aria-invalid={passwordMismatch ? 'true' : undefined}
+                aria-describedby={passwordMismatch ? 'setup-error' : undefined}
+                aria-errormessage={passwordMismatch ? 'setup-error' : undefined}
+              />
             </div>
             <div className="flex flex-col gap-2">
               <Label htmlFor="setup-token">Setup token</Label>
@@ -194,7 +216,7 @@ function OwnerSetupScreen({ onConfigured }) {
             {error ? (
               <Alert variant="destructive">
                 <AlertTitle>Account setup failed</AlertTitle>
-                <AlertDescription>{error}</AlertDescription>
+                <AlertDescription id="setup-error">{error}</AlertDescription>
               </Alert>
             ) : null}
             <Button disabled={pending || password.length < 12 || password !== confirm} type="submit">
@@ -250,12 +272,21 @@ function LoginScreen({ authStatus, onLogin }) {
             </div>
             <div className="flex flex-col gap-2">
               <Label htmlFor="password">Password</Label>
-              <Input id="password" type="password" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} />
+              <Input
+                id="password"
+                type="password"
+                autoComplete="current-password"
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
+                aria-invalid={error ? 'true' : undefined}
+                aria-describedby={error ? 'login-error' : undefined}
+                aria-errormessage={error ? 'login-error' : undefined}
+              />
             </div>
             {error ? (
               <Alert variant="destructive">
                 <AlertTitle>Sign in failed</AlertTitle>
-                <AlertDescription>{error}</AlertDescription>
+                <AlertDescription id="login-error">{error}</AlertDescription>
               </Alert>
             ) : null}
             <Button disabled={pending} type="submit">
@@ -282,16 +313,18 @@ function Sidebar({ activeTab, onTabChange }) {
         </div>
       </div>
 
-      <nav className="flex flex-col gap-1">
+      <nav className="flex flex-col gap-1" aria-label="Owner console">
         {navItems.map((item) => {
           const Icon = item.icon
+          const isActive = activeTab === item.id
           return (
             <button
               key={item.id}
               type="button"
+              aria-current={isActive ? 'page' : undefined}
               className={cn(
                 'flex h-9 items-center gap-2 rounded-md px-2 text-sm text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground',
-                activeTab === item.id && 'bg-background text-foreground shadow-sm',
+                isActive && 'bg-background text-foreground shadow-sm',
               )}
               onClick={() => onTabChange(item.id)}
             >
@@ -506,7 +539,7 @@ function SetupPage({ overview, onNavigate }) {
             <p className="text-sm text-muted-foreground">{completed} of {total} steps complete</p>
             <Badge variant={completed === total ? 'success' : 'warning'}>{completed === total ? 'Ready' : 'In progress'}</Badge>
           </div>
-          <Progress value={(completed / total) * 100} />
+          <Progress value={(completed / total) * 100} aria-label="Onboarding progress" />
         </CardContent>
       </Card>
       <Checklist steps={overview?.onboarding?.steps || []} onNavigate={onNavigate} />
@@ -614,7 +647,7 @@ function TelegramWizard({ configEnv, overview, actions, busyAction }) {
 }
 
 function AiWizard({ configEnv, overview, actions, busyAction }) {
-  const providers = overview?.settings?.providers || []
+  const providers = overview?.settings?.providers || EMPTY_PROVIDERS
   const [provider, setProvider] = useState('')
   const [model, setModel] = useState('')
   const [baseURL, setBaseURL] = useState('')
@@ -622,11 +655,12 @@ function AiWizard({ configEnv, overview, actions, busyAction }) {
 
   useEffect(() => {
     const active = overview?.settings?.ai?.provider || fieldValue(configEnv, 'AI_PROVIDER') || 'fireworks'
-    setProvider(active)
+    const providerExists = providers.some((item) => item.id === active)
+    setProvider(providerExists || !providers.length ? active : providers[0].id)
     setModel(fieldValue(configEnv, 'AI_MODEL') || overview?.settings?.ai?.model || '')
     setBaseURL(fieldValue(configEnv, 'AI_BASE_URL') || overview?.settings?.ai?.baseURL || '')
     setApiKey('')
-  }, [configEnv, overview])
+  }, [configEnv, overview, providers])
 
   const selected = providers.find((item) => item.id === provider)
   const keyEnv = selected?.defaults?.apiKeyEnv || 'AI_API_KEY'
@@ -636,6 +670,31 @@ function AiWizard({ configEnv, overview, actions, busyAction }) {
     setProvider(id)
     setModel(next?.defaults?.model || '')
     setBaseURL(next?.defaults?.baseURL || '')
+  }
+
+  function focusProvider(id) {
+    window.requestAnimationFrame(() => {
+      document.querySelector(`[data-provider-id="${id}"]`)?.focus()
+    })
+  }
+
+  function handleProviderKeyDown(event) {
+    if (!providers.length) return
+
+    const currentIndex = Math.max(0, providers.findIndex((item) => item.id === provider))
+    const lastIndex = providers.length - 1
+    let nextIndex = currentIndex
+
+    if (event.key === 'ArrowRight' || event.key === 'ArrowDown') nextIndex = currentIndex === lastIndex ? 0 : currentIndex + 1
+    else if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') nextIndex = currentIndex === 0 ? lastIndex : currentIndex - 1
+    else if (event.key === 'Home') nextIndex = 0
+    else if (event.key === 'End') nextIndex = lastIndex
+    else return
+
+    event.preventDefault()
+    const nextProvider = providers[nextIndex]
+    selectProvider(nextProvider.id)
+    focusProvider(nextProvider.id)
   }
 
   async function handleSave(event) {
@@ -653,11 +712,15 @@ function AiWizard({ configEnv, overview, actions, busyAction }) {
           <CardDescription>Pick the provider you pay for, paste a key, and send one test request.</CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col gap-4">
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-3" role="radiogroup" aria-label="AI provider" onKeyDown={handleProviderKeyDown}>
             {providers.map((item) => (
               <button
                 key={item.id}
                 type="button"
+                role="radio"
+                aria-checked={provider === item.id ? 'true' : 'false'}
+                tabIndex={provider === item.id ? 0 : -1}
+                data-provider-id={item.id}
                 className={cn('rounded-md border p-3 text-left transition-colors hover:bg-muted', provider === item.id && 'border-primary bg-muted')}
                 onClick={() => selectProvider(item.id)}
               >
@@ -725,7 +788,10 @@ function UsersWizard({ configEnv, actions, busyAction }) {
         </CardHeader>
         <CardContent className="flex flex-col gap-4">
           <div className="grid gap-3 md:grid-cols-[1fr_auto]">
-            <Input value={allowedUserId} placeholder="Telegram user ID" onChange={(event) => setAllowedUserId(event.target.value)} />
+            <div>
+              <Label htmlFor="users-allowed-user" className="sr-only">Telegram user ID</Label>
+              <Input id="users-allowed-user" value={allowedUserId} placeholder="Telegram user ID" onChange={(event) => setAllowedUserId(event.target.value)} />
+            </div>
             <Button type="submit" disabled={busyAction === 'config'}>
               <UserPlus data-icon="inline-start" aria-hidden="true" />
               Save user
@@ -965,7 +1031,7 @@ function InstallPage({ overview, actions, busyAction }) {
               <div className="rounded-md border">
                 <div className="flex items-center justify-between gap-2 border-b px-3 py-2">
                   <p className="text-sm font-medium">{instructions.title}</p>
-                  <Button type="button" size="sm" variant="outline" onClick={() => navigator.clipboard?.writeText(instructions.script)}>
+                  <Button type="button" size="sm" variant="outline" onClick={() => copyToClipboard(instructions.script)}>
                     <Copy data-icon="inline-start" aria-hidden="true" />
                     Copy
                   </Button>
@@ -1052,7 +1118,7 @@ function FixerPage({ actions, busyAction }) {
               <LifeBuoy data-icon="inline-start" aria-hidden="true" />
               Generate diagnostic bundle
             </Button>
-            <Button type="button" variant="outline" disabled={!bundle?.markdown} onClick={() => navigator.clipboard?.writeText(bundle.markdown)}>
+            <Button type="button" variant="outline" disabled={!bundle?.markdown} onClick={() => copyToClipboard(bundle.markdown)}>
               <Copy data-icon="inline-start" aria-hidden="true" />
               Copy
             </Button>
@@ -1062,7 +1128,7 @@ function FixerPage({ actions, busyAction }) {
             </Button>
           </div>
           {bundle?.markdown ? (
-            <TextArea className="min-h-64 font-mono text-xs" readOnly value={bundle.markdown} />
+            <TextArea className="min-h-64 font-mono text-xs" readOnly value={bundle.markdown} aria-label="Diagnostic bundle markdown" />
           ) : (
             <div className="rounded-md border border-dashed p-6 text-center text-sm text-muted-foreground">No diagnostic bundle generated yet.</div>
           )}
@@ -1076,7 +1142,7 @@ function FixerPage({ actions, busyAction }) {
             <CardDescription>The console will look for a dashboard settings change, a unified diff, safe checks, or an explanation.</CardDescription>
           </CardHeader>
           <CardContent className="flex flex-col gap-3">
-            <TextArea className="min-h-64" value={reply} onChange={(event) => setReply(event.target.value)} placeholder="Paste what Claude, ChatGPT, or Cursor said..." />
+            <TextArea className="min-h-64" value={reply} onChange={(event) => setReply(event.target.value)} placeholder="Paste what Claude, ChatGPT, or Cursor said…" aria-label="AI reply" />
             <Button type="button" onClick={parseReply} disabled={!reply.trim() || busyAction === 'fixer-parse'}>
               <ClipboardPaste data-icon="inline-start" aria-hidden="true" />
               Read AI reply
@@ -1267,7 +1333,7 @@ function SecurityPage({ overview }) {
         <CardContent className="flex items-center justify-between rounded-md border p-3">
           <div>
             <p className="text-sm font-medium">Tell me on Telegram when something breaks</p>
-            <p className="text-xs text-muted-foreground">Change this from Settings → Budget.</p>
+            <p className="text-xs text-muted-foreground">Change this from Settings, then Telegram.</p>
           </div>
           <Badge variant={overview?.settings?.alerts?.telegramEnabled ? 'success' : 'warning'}>
             {overview?.settings?.alerts?.telegramEnabled ? 'On' : 'Off'}
@@ -1465,7 +1531,7 @@ export default function App() {
   if (loading) {
     return (
       <main className="flex min-h-screen items-center justify-center bg-background">
-        <div className="flex items-center gap-3 text-sm text-muted-foreground">
+        <div className="flex items-center gap-3 text-sm text-muted-foreground" role="status" aria-live="polite">
           <Sparkles className="animate-pulse" aria-hidden="true" />
           Loading owner console
         </div>

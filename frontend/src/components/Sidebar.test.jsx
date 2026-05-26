@@ -1,4 +1,4 @@
-import { fireEvent, screen } from '@testing-library/react'
+import { fireEvent, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { describe, expect, it, vi } from 'vitest'
 import { renderWithProviders } from '@/test/test-utils'
@@ -42,6 +42,30 @@ describe('Sidebar', () => {
     expect(screen.getByRole('img', { name: 'YeneDesk' })).toBeInTheDocument()
   })
 
+  it('keeps footer actions constrained inside the sidebar grid', () => {
+    renderWithProviders(
+      <MemoryRouter initialEntries={['/settings']}>
+        <Sidebar
+          isOpen={false}
+          setIsOpen={vi.fn()}
+          isMobile={false}
+          onOpenDeskChat={vi.fn()}
+          onLogout={vi.fn()}
+        />
+      </MemoryRouter>,
+    )
+
+    const askButton = screen.getByRole('button', { name: 'Open Desk Chat' })
+    const settingsLink = screen.getByRole('link', { name: /settings/i })
+    const signOutButton = screen.getByRole('button', { name: 'Sign out' })
+    const footerGrid = signOutButton.parentElement
+
+    expect(footerGrid).toHaveClass('grid-cols-[minmax(0,1fr)_minmax(0,1fr)_2rem]')
+    expect(askButton).toHaveClass('min-w-0', 'overflow-hidden')
+    expect(settingsLink).toHaveClass('min-w-0', 'overflow-hidden')
+    expect(signOutButton).toHaveClass('w-8', 'shrink-0')
+  })
+
   it('keeps the mobile drawer open until a navigation link is selected', async () => {
     const setIsOpen = vi.fn()
 
@@ -55,6 +79,29 @@ describe('Sidebar', () => {
     expect(setIsOpen).not.toHaveBeenCalled()
 
     fireEvent.click(screen.getByRole('link', { name: /notes/i }))
+
+    expect(setIsOpen).toHaveBeenCalledWith(false)
+  })
+
+  it('presents mobile navigation as a dismissible modal drawer', async () => {
+    const setIsOpen = vi.fn()
+
+    renderWithProviders(
+      <MemoryRouter initialEntries={['/']}>
+        <Sidebar isOpen setIsOpen={setIsOpen} isMobile />
+      </MemoryRouter>,
+    )
+
+    const drawer = screen.getByRole('dialog', { name: 'Navigation' })
+    expect(drawer).toHaveAttribute('aria-modal', 'true')
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /close navigation/i })).toHaveFocus()
+    })
+
+    fireEvent.keyDown(drawer, { key: 'Tab', shiftKey: true })
+    expect(screen.getByRole('link', { name: /settings/i })).toHaveFocus()
+
+    fireEvent.click(screen.getByRole('button', { name: /close navigation/i }))
 
     expect(setIsOpen).toHaveBeenCalledWith(false)
   })

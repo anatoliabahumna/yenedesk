@@ -1,4 +1,5 @@
 const { z } = require('zod');
+const { nullableRecurrenceRuleSchema } = require('./recurrence');
 
 const numericIdSchema = z.string().regex(/^\d+$/, 'ID must be a valid number');
 const isoDateLikeSchema = z.string().trim().min(1);
@@ -15,7 +16,7 @@ const reminderActionSchema = z.object({
   kind: z.literal('reminder'),
   content: z.string().trim().min(1, 'Content is required'),
   due_date: z.string().trim().nullable().optional(),
-  recurrence_rule: z.string().trim().max(80).nullable().optional(),
+  recurrence_rule: nullableRecurrenceRuleSchema,
   parent_task_id: z.number().int().positive().nullable().optional(),
   subtasks: z.array(z.string().trim().min(1)).optional().default([]),
 });
@@ -37,7 +38,7 @@ const expenseActionSchema = z.object({
   category_name: z.string().trim().optional(),
   category_hint: z.string().trim().optional(),
   category_kind: z.enum(['income', 'expense']).optional().default('expense'),
-  recurrence_rule: z.string().trim().max(80).nullable().optional(),
+  recurrence_rule: nullableRecurrenceRuleSchema,
   note: z.string().optional().default(''),
 });
 
@@ -53,7 +54,7 @@ const taskActionSchema = z.object({
   content: z.string().trim().min(1, 'Content is required'),
   type: z.enum(['focus', 'general']).optional().default('general'),
   due_date: z.string().trim().nullable().optional(),
-  recurrence_rule: z.string().trim().max(80).nullable().optional(),
+  recurrence_rule: nullableRecurrenceRuleSchema,
   parent_task_id: z.number().int().positive().nullable().optional(),
   subtasks: z.array(z.string().trim().min(1)).optional().default([]),
 });
@@ -71,7 +72,7 @@ const editTaskActionSchema = z.object({
   content: z.string().trim().min(1).optional(),
   type: z.enum(['focus', 'general']).optional(),
   due_date: z.string().trim().nullable().optional(),
-  recurrence_rule: z.string().trim().max(80).nullable().optional(),
+  recurrence_rule: nullableRecurrenceRuleSchema,
 });
 
 const editFinanceTransactionActionSchema = z.object({

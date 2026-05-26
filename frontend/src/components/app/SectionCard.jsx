@@ -19,13 +19,13 @@ export function SectionCard({
       {(title || description || action) && (
         <div
           className={cn(
-            'flex flex-col gap-3 border-b border-border/70 px-4 py-3 md:flex-row md:items-start md:justify-between md:px-5',
+            'flex flex-col gap-2.5 border-b border-border/70 px-4 py-4 md:flex-row md:items-start md:justify-between md:px-5',
             headerClassName,
           )}
         >
           <div className="space-y-1">
-            {title ? <h2 className="text-sm font-semibold text-foreground">{title}</h2> : null}
-            {description ? <p className="text-sm leading-6 text-muted-foreground">{description}</p> : null}
+            {title ? <h2 className="text-base font-semibold leading-6 text-foreground">{title}</h2> : null}
+            {description ? <p className="max-w-2xl text-sm leading-5 text-muted-foreground">{description}</p> : null}
           </div>
           {action ? <div className="flex items-center gap-2">{action}</div> : null}
         </div>

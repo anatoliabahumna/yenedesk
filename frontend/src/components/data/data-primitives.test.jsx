@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import { Sparkline } from './Sparkline'
 import { Meter } from './Meter'
@@ -40,7 +40,10 @@ describe('data primitives', () => {
   it('renders seven week states and a visible today marker', () => {
     const { container } = render(<WeekRibbon todayIndex={2} days={['done', 'partial', 'missed']} />)
 
-    expect(screen.getByLabelText('Week status').children).toHaveLength(7)
+    const week = screen.getByRole('list', { name: 'Week status' })
+    expect(within(week).getAllByRole('listitem')).toHaveLength(7)
+    expect(screen.getByRole('listitem', { name: 'Wed: missed, today' })).toHaveAttribute('aria-current', 'date')
     expect(container.querySelector('[data-today="true"]')).toHaveTextContent('Wed')
+    expect(container.querySelector('[data-today="true"] [aria-hidden="true"]')).toBeInTheDocument()
   })
 })

@@ -2,6 +2,7 @@ import { fireEvent, render, screen } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import { Card } from './card'
 import { Badge } from './badge'
+import { Button } from './button'
 import { Drawer, DrawerContent, DrawerDescription, DrawerHeader, DrawerTitle, DrawerTrigger } from './drawer'
 import { Field } from './field'
 import { IconButton } from './icon-button'
@@ -78,6 +79,18 @@ describe('UI primitives', () => {
     expect(screen.getByLabelText('Open menu').className).toContain('focus-visible:ring-2')
   })
 
+  it('defaults Button to type button and preserves submit buttons', () => {
+    render(
+      <div>
+        <Button>Plain action</Button>
+        <Button type="submit">Submit action</Button>
+      </div>,
+    )
+
+    expect(screen.getByRole('button', { name: 'Plain action' })).toHaveAttribute('type', 'button')
+    expect(screen.getByRole('button', { name: 'Submit action' })).toHaveAttribute('type', 'submit')
+  })
+
   it('renders Field in label, control, hint order', () => {
     render(
       <Field label="Name" htmlFor="name" hint="Shown in the app.">
@@ -87,6 +100,22 @@ describe('UI primitives', () => {
 
     const field = screen.getByText('Name').parentElement
     expect([...field.children].map((node) => node.tagName)).toEqual(['LABEL', 'INPUT', 'P'])
+    expect(screen.getByLabelText('Name')).toHaveAttribute('aria-describedby', 'name-hint')
+    expect(screen.getByText('Shown in the app.')).toHaveAttribute('id', 'name-hint')
+  })
+
+  it('binds Field errors to the control', () => {
+    render(
+      <Field label="Amount" htmlFor="amount" error="Amount is required.">
+        <input id="amount" aria-describedby="amount-help" aria-invalid="false" />
+      </Field>,
+    )
+
+    const control = screen.getByLabelText('Amount')
+    expect(control).toHaveAttribute('aria-invalid', 'true')
+    expect(control).toHaveAttribute('aria-describedby', 'amount-help amount-error')
+    expect(control).toHaveAttribute('aria-errormessage', 'amount-error')
+    expect(screen.getByRole('alert')).toHaveAttribute('id', 'amount-error')
   })
 
   it('renders table and toolbar slots', () => {

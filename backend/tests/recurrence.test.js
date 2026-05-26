@@ -92,6 +92,8 @@ describe('parseRule', () => {
       '',
       null,
       'daily:0',
+      'daily:3661',
+      'daily:999999999999999999999',
       'daily@24:00',
       'weekly:monday',
       'weekly:mon,mon',

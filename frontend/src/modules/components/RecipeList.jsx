@@ -13,7 +13,7 @@ export function RecipeList({ recipes, mealPlans, highlightedId, onNew, onEdit, o
         icon={UtensilsCrossed}
         title="No recipes yet"
         description="Build a concise library of meals you actually repeat."
-        action={<Button onClick={onNew}><Plus className="h-4 w-4" aria-hidden="true" />Create Recipe</Button>}
+        action={<Button onClick={onNew}><Plus className="h-4 w-4" aria-hidden="true" />Create recipe</Button>}
       />
     )
   }
@@ -23,7 +23,7 @@ export function RecipeList({ recipes, mealPlans, highlightedId, onNew, onEdit, o
       <div className="flex justify-end">
         <Button onClick={onNew}>
           <Plus className="h-4 w-4" aria-hidden="true" />
-          New Recipe
+          New recipe
         </Button>
       </div>
       <Surface className="space-y-2 p-3">
@@ -37,14 +37,14 @@ export function RecipeList({ recipes, mealPlans, highlightedId, onNew, onEdit, o
               className={highlightedId === recipe.id ? 'ring-1 ring-primary/30' : ''}
               title={recipe.title}
               subtitle={`${ingredientCount} ingredient${ingredientCount !== 1 ? 's' : ''}${uses > 0 ? ` · Used in ${uses} plan${uses !== 1 ? 's' : ''}` : ''}`}
-              meta={recipe.ingredients || 'No ingredients listed.'}
+              meta={recipe.ingredients || 'Ingredients not listed yet.'}
               trailing={(
                 <div className="flex items-center gap-1">
                   <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => onEdit(recipe)} aria-label={`Edit ${recipe.title}`}>
-                    <Edit className="h-3.5 w-3.5" />
+                    <Edit className="h-3.5 w-3.5" aria-hidden="true" />
                   </Button>
                   <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => onDelete(recipe)} aria-label={`Delete ${recipe.title}`}>
-                    <Trash2 className="h-3.5 w-3.5" />
+                    <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                   </Button>
                 </div>
               )}

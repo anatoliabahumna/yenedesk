@@ -3,7 +3,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Loader2, Save } from 'lucide-react'
 import { SectionCard } from '@/components/app/SectionCard'
 import { Button } from '@/components/ui/button'
-import { Label } from '@/components/ui/label'
+import { FieldLabel } from '@/components/ui/field-label'
+import { Select } from '@/components/ui/select'
 import { useToast } from '@/components/ui/use-toast'
 import { apiJsonRequest } from '@/lib/api'
 import { queryKeys } from '@/lib/query'
@@ -67,9 +68,9 @@ export function CorePanel() {
       action={<StatusChip>{coreSettings['finance.currency']}</StatusChip>}
     >
       {coreSettingsQuery.isLoading ? (
-        <div className="flex items-center gap-2 py-4 text-sm text-muted-foreground">
+        <div className="flex items-center gap-2 py-4 text-sm text-muted-foreground" role="status" aria-live="polite">
           <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-          Loading core settings...
+          Loading core settings…
         </div>
       ) : (
         <div className="space-y-5">
@@ -98,25 +99,24 @@ export function CorePanel() {
               hint="One currency per workspace."
             />
             <div className="space-y-2">
-              <Label htmlFor="backup-schedule">Backup Schedule</Label>
-              <select
+              <FieldLabel htmlFor="backup-schedule">Backup schedule</FieldLabel>
+              <Select
                 id="backup-schedule"
                 value={coreSettings['backup.schedule'] || 'off'}
                 onChange={(event) => setCoreSettings((current) => ({ ...current, 'backup.schedule': event.target.value }))}
-                className="h-11 w-full rounded-md border border-input bg-background px-3 text-sm text-foreground shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 <option value="off">Off</option>
                 <option value="daily">Daily</option>
                 <option value="weekly">Weekly</option>
                 <option value="monthly">Monthly</option>
-              </select>
+              </Select>
               <p className="text-xs text-muted-foreground">The scheduler reads this preference for future automatic backups.</p>
             </div>
           </div>
 
           <ConfigField
             id="journal-prompt"
-            label="Journal Prompt"
+            label="Journal prompt"
             value={coreSettings['journal.prompt'] || ''}
             onChange={(event) => setCoreSettings((current) => ({ ...current, 'journal.prompt': event.target.value }))}
             placeholder="What happened today? What did you learn?"
@@ -126,7 +126,7 @@ export function CorePanel() {
           <div className="flex justify-end border-t border-border pt-4">
             <Button onClick={saveCoreSettings} disabled={saveCoreSettingsMutation.isPending}>
               {saveCoreSettingsMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Save className="h-4 w-4" aria-hidden="true" />}
-              Save Core Settings
+              Save core settings
             </Button>
           </div>
         </div>

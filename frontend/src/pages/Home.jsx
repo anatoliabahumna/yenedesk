@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
   AlertTriangle,
+  ArrowRight,
   CheckCircle2,
   Dumbbell,
   Inbox as InboxIcon,
@@ -38,6 +39,8 @@ import {
   YDStat,
   YDTimeChip,
 } from '@/components/app/YDPrimitives'
+
+const ROW_FOCUS_CLASS = 'yd-focus-row'
 
 function buildNoteTitle(kind, title, content) {
   const trimmedTitle = String(title || '').trim()
@@ -91,7 +94,8 @@ function taskMeta(task) {
 
 function LoadingShell() {
   return (
-    <div className="min-h-screen bg-surface p-6 text-foreground">
+    <div className="min-h-screen bg-surface p-6 text-foreground" role="status" aria-live="polite">
+      <span className="sr-only">Loading dashboard…</span>
       <div className="border-b border-border/70 pb-5">
         <Skeleton className="h-3 w-32" />
         <Skeleton className="mt-4 h-9 w-72 max-w-full" />
@@ -112,17 +116,42 @@ function LoadingShell() {
 }
 
 function ModeTabs({ value, onChange }) {
+  const modes = ['Desk', 'Ledger', 'Loops']
+
+  const handleKeyDown = (event) => {
+    const currentIndex = modes.findIndex((mode) => mode.toLowerCase() === value)
+    const lastIndex = modes.length - 1
+    let nextIndex = currentIndex
+
+    if (event.key === 'ArrowRight') nextIndex = currentIndex === lastIndex ? 0 : currentIndex + 1
+    if (event.key === 'ArrowLeft') nextIndex = currentIndex <= 0 ? lastIndex : currentIndex - 1
+    if (event.key === 'Home') nextIndex = 0
+    if (event.key === 'End') nextIndex = lastIndex
+    if (nextIndex === currentIndex) return
+
+    event.preventDefault()
+    const nextId = modes[nextIndex].toLowerCase()
+    onChange(nextId)
+    event.currentTarget.querySelector(`[data-mode-tab="${nextId}"]`)?.focus()
+  }
+
   return (
-    <div className="inline-flex gap-0.5 rounded-[5px] bg-surface-muted p-0.5 font-data text-[10.5px]">
-      {['Desk', 'Ledger', 'Loops'].map((mode) => {
+    <div className="inline-flex gap-0.5 rounded-[5px] bg-surface-muted p-0.5 yd-meta" role="tablist" aria-label="Today view" onKeyDown={handleKeyDown}>
+      {modes.map((mode) => {
         const id = mode.toLowerCase()
         const active = value === id
         return (
           <button
             key={mode}
             type="button"
+            role="tab"
+            aria-selected={active}
+            aria-controls={`today-${id}-panel`}
+            id={`today-${id}-tab`}
+            tabIndex={active ? 0 : -1}
+            data-mode-tab={id}
             onClick={() => onChange(id)}
-            className={`rounded px-2 py-1 transition ${active ? 'bg-surface text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}
+            className={`min-h-7 rounded px-2.5 py-1 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 ${active ? 'bg-surface text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}
           >
             {mode}
           </button>
@@ -179,13 +208,13 @@ function QueueRow({ index, task, active, onComplete }) {
   return (
     <div className={`relative flex items-center gap-2.5 rounded-[5px] px-2 py-2 ${active ? 'bg-surface-sunken' : 'hover:bg-surface-muted/80'}`}>
       {active ? <span className="absolute bottom-2 left-[-4px] top-2 w-0.5 rounded-full bg-primary" aria-hidden="true" /> : null}
-      <span className="w-5 text-center font-data text-[10.5px] text-muted-foreground">{String(index + 1).padStart(2, '0')}</span>
+      <span className="w-5 text-center yd-meta">{String(index + 1).padStart(2, '0')}</span>
       <YDCheck checked={done} onClick={() => task?.id && onComplete(task.id)} label={`Complete "${taskTitle(task)}"`} />
       <div className="min-w-0 flex-1">
-        <div className={`truncate text-[13px] ${done ? 'text-muted-foreground line-through decoration-muted-foreground' : 'text-foreground'}`}>
+        <div className={`truncate text-sm ${done ? 'text-muted-foreground line-through decoration-muted-foreground' : 'text-foreground'}`}>
           {taskTitle(task)}
         </div>
-        <div className="font-data text-[10px] text-muted-foreground">{taskMeta(task)}</div>
+        <div className="yd-meta">{taskMeta(task)}</div>
       </div>
     </div>
   )
@@ -197,9 +226,9 @@ function MiniModule({ icon, title, stat, detail, tone = 'neutral' }) {
   return (
     <div className="flex items-center gap-2 rounded-[5px] border border-border/60 bg-surface px-2.5 py-2">
       <ModuleIcon className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />
-      <span className="text-[11.5px] font-medium text-foreground">{title}</span>
-      <span className="ml-auto font-data text-[10.5px] text-foreground">{stat}</span>
-      <span className={tone === 'amber' ? 'font-data text-[9.5px] text-[hsl(var(--m-finance))]' : 'font-data text-[9.5px] text-muted-foreground'}>{detail}</span>
+      <span className="text-xs font-medium text-foreground">{title}</span>
+      <span className="ml-auto yd-meta text-foreground">{stat}</span>
+      <span className={tone === 'amber' ? 'yd-meta text-[hsl(var(--m-finance))]' : 'yd-meta'}>{detail}</span>
     </div>
   )
 }
@@ -209,8 +238,8 @@ function FocusPanel({ task, onComplete }) {
     return (
       <section className="flex min-h-0 flex-col border-r border-border/70 bg-surface p-6">
         <div className="yd-eyebrow">in focus</div>
-        <h2 className="mt-3 font-display text-3xl font-normal leading-tight text-foreground">No active now item.</h2>
-        <p className="mt-2 max-w-xl text-sm leading-6 text-muted-foreground">Capture a next action when the day asks for one, or pull an open loop into focus.</p>
+        <h2 className="mt-3 font-display text-3xl font-normal leading-tight text-foreground">No task is in focus.</h2>
+        <p className="mt-2 max-w-xl text-sm leading-6 text-muted-foreground">Add a task or pull an open loop into the day when something needs attention.</p>
       </section>
     )
   }
@@ -235,16 +264,16 @@ function FocusPanel({ task, onComplete }) {
           <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
           {done ? 'Reopen' : 'Complete'}
         </Button>
-        <span className="ml-auto inline-flex items-center gap-1.5 font-data text-[11px] text-primary">
+        <span className="inline-flex items-center gap-1.5 yd-meta text-primary">
           <span className="h-1.5 w-1.5 rounded-full bg-primary" aria-hidden="true" />
           {done ? 'done' : 'open'}
         </span>
       </div>
 
-      <h2 className="mt-2 font-display text-[clamp(1.7rem,3vw,2.15rem)] font-normal leading-tight tracking-normal text-foreground">
+      <h2 className="mt-2 font-display text-3xl font-normal leading-tight tracking-normal text-foreground">
         {taskTitle(task)}
       </h2>
-      <div className="mt-2 flex flex-wrap items-center gap-2 text-[12.5px] text-muted-foreground">
+      <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
         <span className="font-data">{task.due_date ? formatRelativeDate(task.due_date) : 'anytime'}</span>
         <span>·</span>
         <span>{task.type === 'focus' ? 'Focus block' : 'Tasks'}</span>
@@ -262,7 +291,7 @@ function FocusPanel({ task, onComplete }) {
           </div>
         ) : (
           <p className="rounded-md border border-border/70 bg-surface-muted px-3 py-3 text-xs text-muted-foreground">
-            No subtasks attached.
+            Add subtasks to break this down.
           </p>
         )}
       </div>
@@ -275,25 +304,33 @@ function MarginPanel({ inbox, recentNotes, dailyNote, recentActivity, onNavigate
 
   return (
     <aside className="yd-lined-margin flex min-h-0 flex-col border-l border-dashed border-border/80 px-4 py-5">
-      <YDSectionTitle eyebrow="margin · today" title="Notes" action={<span>◷</span>} />
-      <div className="font-display text-[13px] italic leading-7 text-foreground">
+      <YDSectionTitle eyebrow="margin · today" title="Notes" />
+      <div className="font-display text-sm italic leading-7 text-foreground">
         Keep the desk quiet. Pull one loop into the day, review the captures, then leave a trace.
       </div>
       <div className="my-3 h-px bg-[linear-gradient(to_right,hsl(var(--border))_50%,transparent_0)] bg-[length:6px_1px]" />
 
       <section aria-label="Inbox" className="mt-1">
-        <YDSectionTitle eyebrow={`inbox · ${inbox.pending.length} drafts`} title="Pending" action={<button type="button" onClick={onNavigateInbox}>open →</button>} />
+        <YDSectionTitle
+          eyebrow={`inbox · ${inbox.pending.length} drafts`}
+          title="Pending"
+          action={(
+            <button type="button" onClick={onNavigateInbox} aria-label="Open inbox">
+              Open <ArrowRight className="h-3 w-3" aria-hidden="true" />
+            </button>
+          )}
+        />
         <div className="space-y-1.5">
           {inbox.pending.slice(0, 3).map((item) => (
             <button
               key={item.id}
               type="button"
               onClick={onNavigateInbox}
-              className="flex w-full items-center gap-2 rounded-[5px] border border-border/60 bg-surface px-2.5 py-2 text-left text-[11.5px] transition hover:bg-surface-overlay"
+              className={`flex w-full items-center gap-2 rounded-[5px] border border-border/60 bg-surface px-2.5 py-2 text-left text-xs transition hover:bg-surface-overlay ${ROW_FOCUS_CLASS}`}
             >
               <Sparkles className="h-3 w-3 shrink-0 text-primary" aria-hidden="true" />
               <span className="min-w-0 flex-1 truncate text-foreground">{item.raw_text || item.text || item.content || 'Pending capture'}</span>
-              <span className="font-data text-[10px] text-primary">review →</span>
+              <span className="yd-meta text-primary">review →</span>
             </button>
           ))}
           {!inbox.pending.length ? <p className="rounded-[5px] bg-surface px-2.5 py-3 text-xs text-muted-foreground">Inbox is clear. New captures land here.</p> : null}
@@ -301,16 +338,24 @@ function MarginPanel({ inbox, recentNotes, dailyNote, recentActivity, onNavigate
       </section>
 
       <section className="mt-5">
-        <YDSectionTitle eyebrow="notes" title="Recent context" action={<button type="button" onClick={onNavigateNotes}>open →</button>} />
+        <YDSectionTitle
+          eyebrow="notes"
+          title="Recent context"
+          action={(
+            <button type="button" onClick={onNavigateNotes} aria-label="Open notes">
+              Open <ArrowRight className="h-3 w-3" aria-hidden="true" />
+            </button>
+          )}
+        />
         <div className="space-y-1.5">
           {noteItems.slice(0, 3).map((note) => (
-            <button key={note.id} type="button" onClick={onNavigateNotes} className="flex w-full items-center gap-2 rounded-[5px] bg-surface-muted px-2.5 py-2 text-left text-xs hover:bg-surface">
+            <button key={note.id} type="button" onClick={onNavigateNotes} className={`flex w-full items-center gap-2 rounded-[5px] bg-surface-muted px-2.5 py-2 text-left text-xs hover:bg-surface ${ROW_FOCUS_CLASS}`}>
               <NotebookPen className="h-3 w-3 shrink-0 text-muted-foreground" aria-hidden="true" />
               <span className="min-w-0 flex-1 truncate text-foreground">{note.title || 'Untitled note'}</span>
-              <span className="font-data text-[10px] text-muted-foreground">{note.kind === 'journal' ? 'journal' : 'note'}</span>
+              <span className="yd-meta">{note.kind === 'journal' ? 'journal' : 'note'}</span>
             </button>
           ))}
-          {!noteItems.length ? <p className="rounded-[5px] bg-surface-muted px-2.5 py-3 text-xs text-muted-foreground">No notes yet. Capture one from anywhere.</p> : null}
+          {!noteItems.length ? <p className="rounded-[5px] bg-surface-muted px-2.5 py-3 text-xs text-muted-foreground">Capture a note to keep it within reach.</p> : null}
         </div>
       </section>
 
@@ -321,15 +366,15 @@ function MarginPanel({ inbox, recentNotes, dailyNote, recentActivity, onNavigate
             <div key={item.id} className="flex items-center gap-2 rounded-[5px] px-2 py-1.5 text-xs text-muted-foreground">
               <CheckCircle2 className="h-3 w-3 shrink-0 text-primary" aria-hidden="true" />
               <span className="min-w-0 flex-1 truncate">{item.title}</span>
-              <span className="font-data text-[10px]">{item.module}</span>
+              <span className="yd-meta">{item.module}</span>
             </div>
           ))}
-          {!recentActivity.length ? <p className="px-2 py-2 text-xs text-muted-foreground">No recent activity yet.</p> : null}
+          {!recentActivity.length ? <p className="px-2 py-2 text-xs text-muted-foreground">Complete a task to build the activity trail.</p> : null}
         </div>
       </section>
 
       <div className="mt-auto pt-4">
-        <button type="button" onClick={() => onCapture('', 'note')} className="flex w-full items-center gap-2 rounded-[5px] border border-dashed border-border/80 bg-surface px-3 py-2 text-left text-xs text-muted-foreground hover:text-foreground">
+        <button type="button" onClick={() => onCapture('', 'note')} className={`flex w-full items-center gap-2 rounded-[5px] border border-dashed border-border/80 bg-surface px-3 py-2 text-left text-xs text-muted-foreground hover:text-foreground ${ROW_FOCUS_CLASS}`}>
           <NotebookPen className="h-3.5 w-3.5" aria-hidden="true" />
           <span className="min-w-0 flex-1">Jot a margin note…</span>
           <YDKbd>M</YDKbd>
@@ -343,12 +388,20 @@ function TodayDeskMode({ tasks, nowTask, inbox, recentNotes, dailyNote, recentAc
   return (
     <div className="grid min-h-[620px] flex-1 grid-cols-1 border-t border-border/70 lg:grid-cols-[300px_minmax(0,1fr)_280px]">
       <section className="flex min-h-0 flex-col border-r border-border/70 bg-surface px-4 py-5">
-        <YDSectionTitle eyebrow={`queue · ${tasks.length} open`} title="Today" action={<button type="button" onClick={() => onCapture('', 'task')}>add →</button>} />
+        <YDSectionTitle
+          eyebrow={`queue · ${tasks.length} open`}
+          title="Today"
+          action={(
+            <button type="button" onClick={() => onCapture('', 'task')} aria-label="Add task">
+              Add <Plus className="h-3 w-3" aria-hidden="true" />
+            </button>
+          )}
+        />
         <div className="space-y-0.5">
           {tasks.slice(0, 6).map((task, index) => (
             <QueueRow key={task.id} index={index} task={task} active={task.id === nowTask?.id || index === 0} onComplete={onComplete} />
           ))}
-          {!tasks.length ? <p className="rounded-md bg-surface-muted px-3 py-6 text-sm text-muted-foreground">Now is clear.</p> : null}
+          {!tasks.length ? <p className="rounded-md bg-surface-muted px-3 py-6 text-sm text-muted-foreground">No tasks queued. Add one when the next action is clear.</p> : null}
         </div>
         <div className="mt-auto space-y-1.5 pt-4">
           <MiniModule icon={Dumbbell} title="Fitness" stat={`${formatNumber(signals.workoutCount)} / wk`} detail={insights.fitness?.paceLabel || 'quiet'} />
@@ -379,28 +432,28 @@ function TodayLedgerMode({ tasks, inbox, currentDate, onComplete, onNavigateInbo
   return (
     <div className="grid min-h-[620px] flex-1 grid-cols-1 border-t border-border/70 lg:grid-cols-[minmax(0,1fr)_320px]">
       <section className="relative border-r border-border/70 bg-surface px-6 py-5">
-        <YDSectionTitle eyebrow="today · ledger" title="Day" action="◴ jump to now" />
+        <YDSectionTitle eyebrow="today · ledger" title="Day" />
         <div className="relative mt-2 h-[540px] pl-14">
           {Array.from({ length: 9 }).map((_, index) => (
             <div key={index} className="absolute left-0 right-0 border-t border-dashed border-border/70" style={{ top: `${index * 12}%` }}>
-              <span className="absolute -top-2 left-0 w-11 text-right font-data text-[10px] text-muted-foreground">{String(index + 8).padStart(2, '0')}:00</span>
+              <span className="absolute -top-2 left-0 w-11 text-right yd-meta">{String(index + 8).padStart(2, '0')}:00</span>
             </div>
           ))}
           <div className="absolute left-10 right-0" style={{ top: `${nowPct}%` }}>
             <div className="yd-tide" />
-            <span className="absolute -left-12 -top-2 font-data text-[10px] text-primary">now ›</span>
+            <span className="absolute -left-12 -top-2 yd-meta text-primary">now ›</span>
           </div>
           {rows.map((task, index) => (
             <div key={task.id} className="absolute left-14 right-3" style={{ top: `${8 + index * 12}%`, height: '9%' }}>
               <div className={`flex h-full gap-2 rounded-md border px-2.5 py-1.5 shadow-sm ${index === 0 ? 'border-primary bg-surface-overlay shadow-[0_6px_16px_hsl(var(--sun)/0.1)]' : 'border-border/70 bg-surface'}`}>
                 <div className={`w-0.5 rounded-full ${index === 0 ? 'bg-primary' : 'bg-muted-foreground'}`} />
                 <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-1.5 text-[12.5px] font-medium">
+                  <div className="flex items-center gap-1.5 text-xs font-medium">
                     <YDCheck checked={Boolean(task.is_completed)} onClick={() => onComplete(task.id)} label={`Complete "${taskTitle(task)}"`} />
                     <span className="truncate">{taskTitle(task)}</span>
                     {index === 0 ? <YDPill tone="sage" className="ml-auto">now</YDPill> : null}
                   </div>
-                  <div className="mt-1 truncate font-data text-[10px] text-muted-foreground">{taskMeta(task)}</div>
+                  <div className="mt-1 truncate yd-meta">{taskMeta(task)}</div>
                 </div>
               </div>
             </div>
@@ -408,14 +461,14 @@ function TodayLedgerMode({ tasks, inbox, currentDate, onComplete, onNavigateInbo
         </div>
       </section>
       <section className="bg-surface px-5 py-5">
-        <YDSectionTitle eyebrow="from inbox" title="Captured today" action={<button type="button" onClick={onNavigateInbox}>{inbox.pending.length} drafts</button>} />
+        <YDSectionTitle eyebrow="from inbox" title="Captured today" action={<button type="button" onClick={onNavigateInbox} aria-label="Open captured drafts">{inbox.pending.length} drafts</button>} />
         <div className="space-y-1.5">
           {inbox.pending.slice(0, 5).map((item) => (
-            <button key={item.id} type="button" onClick={onNavigateInbox} className="flex w-full items-start gap-2 rounded-[5px] bg-surface-muted px-2.5 py-2 text-left text-xs hover:bg-surface-sunken">
+            <button key={item.id} type="button" onClick={onNavigateInbox} className={`flex w-full items-start gap-2 rounded-[5px] bg-surface-muted px-2.5 py-2 text-left text-xs hover:bg-surface-sunken ${ROW_FOCUS_CLASS}`}>
               <InboxIcon className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary" aria-hidden="true" />
               <span className="min-w-0 flex-1">
                 <span className="line-clamp-2 text-foreground">{item.raw_text || 'Pending capture'}</span>
-                <span className="mt-0.5 block font-data text-[10px] text-muted-foreground">{item.provider || 'inbox'} · waiting review</span>
+                <span className="mt-0.5 block yd-meta">{item.provider || 'inbox'} · waiting review</span>
               </span>
             </button>
           ))}
@@ -447,11 +500,11 @@ function TodayLoopsMode({ tasks, inbox, recentNotes, currentDate, onNavigateInbo
           <div className="relative h-14 px-9">
             <div className="absolute left-9 right-9 top-8 h-px bg-border/80" />
             <div className="absolute top-2 bottom-0 w-px bg-primary" style={{ left: `${dayProgress(currentDate)}%` }} />
-            <span className="absolute top-0 -translate-x-1/2 bg-surface px-1 font-data text-[9.5px] text-primary" style={{ left: `${dayProgress(currentDate)}%` }}>now</span>
+            <span className="absolute top-0 -translate-x-1/2 bg-surface px-1 yd-meta text-primary" style={{ left: `${dayProgress(currentDate)}%` }}>now</span>
             {tasks.slice(0, 4).map((task, index) => (
               <span
                 key={task.id}
-                className={`absolute top-7 -translate-x-1/2 rounded border px-2 py-0.5 font-data text-[10px] ${index === 0 ? 'border-primary bg-primary text-primary-foreground' : 'border-border bg-surface-muted text-foreground'}`}
+                className={`absolute top-7 -translate-x-1/2 rounded border px-2 py-0.5 yd-meta ${index === 0 ? 'border-primary bg-primary text-primary-foreground' : 'border-border bg-surface-muted text-foreground'}`}
                 style={{ left: `${28 + index * 18}%` }}
               >
                 {taskTitle(task).slice(0, 22)}
@@ -459,28 +512,28 @@ function TodayLoopsMode({ tasks, inbox, recentNotes, currentDate, onNavigateInbo
             ))}
           </div>
         </div>
-        <YDSectionTitle eyebrow="open loops · length = age" title="Threads" action="sort: tug" />
+        <YDSectionTitle eyebrow="open loops · length = age" title="Threads" />
         <div className="space-y-4">
           {loops.map((loop) => <LoopThread key={loop.id} loop={loop} />)}
-          {!loops.length ? <p className="rounded-md bg-surface-muted px-3 py-8 text-sm text-muted-foreground">No open loops yet.</p> : null}
+          {!loops.length ? <p className="rounded-md bg-surface-muted px-3 py-8 text-sm text-muted-foreground">No open loops. Capture follow-ups or undated tasks to start tracking them.</p> : null}
         </div>
       </section>
       <section className="bg-surface px-5 py-5">
-        <YDSectionTitle eyebrow="quick" title="Capture" action="⌘N" />
-        <button type="button" onClick={() => onCapture('', 'note')} className="min-h-24 w-full rounded-md border border-dashed border-border bg-surface-muted px-3 py-3 text-left text-[12.5px] text-muted-foreground hover:bg-surface-sunken">
-          Type a thought, paste a link, drop a transaction. I’ll route it.
+        <YDSectionTitle eyebrow="quick" title="Capture" />
+        <button type="button" onClick={() => onCapture('', 'note')} className={`min-h-24 w-full rounded-md border border-dashed border-border bg-surface-muted px-3 py-3 text-left text-xs text-muted-foreground hover:bg-surface-sunken ${ROW_FOCUS_CLASS}`}>
+          Capture a task, focus item, reminder, note, or journal entry. It saves directly to the workspace.
           <div className="mt-3 flex flex-wrap gap-1.5">
-            {['task', 'loop', 'note', 'tx', 'journal'].map((item) => <YDPill key={item}>{item}</YDPill>)}
+            {['task', 'reminder', 'focus', 'note', 'journal'].map((item) => <YDPill key={item}>{item}</YDPill>)}
           </div>
         </button>
         <div className="mt-5">
           <YDSectionTitle eyebrow={`inbox · ${inbox.pending.length} drafts`} title="Pending" />
           <div className="space-y-1.5">
             {inbox.pending.slice(0, 4).map((item) => (
-              <button key={item.id} type="button" onClick={onNavigateInbox} className="flex w-full items-center gap-2 rounded-[5px] bg-surface-muted px-2.5 py-2 text-left text-[11.5px] hover:bg-surface-sunken">
+              <button key={item.id} type="button" onClick={onNavigateInbox} className={`flex w-full items-center gap-2 rounded-[5px] bg-surface-muted px-2.5 py-2 text-left text-xs hover:bg-surface-sunken ${ROW_FOCUS_CLASS}`}>
                 <Sparkles className="h-3 w-3 text-primary" aria-hidden="true" />
                 <span className="min-w-0 flex-1 truncate">{item.raw_text || 'Pending capture'}</span>
-                <span className="font-data text-[10px] text-primary">→ draft</span>
+                <span className="yd-meta text-primary">→ draft</span>
               </button>
             ))}
           </div>
@@ -499,15 +552,15 @@ function LoopThread({ loop }) {
     <div className="flex items-center gap-3 rounded-[5px] px-2 py-2 hover:bg-surface-muted/80">
       <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${priorityColor}`} />
       <div className="w-56 min-w-0">
-        <div className="truncate text-[13px] text-foreground">{loop.title}</div>
-        <div className="font-data text-[9.5px] text-muted-foreground">{loop.ctx} · touched {loop.age || 0}d ago</div>
+        <div className="truncate text-sm text-foreground">{loop.title}</div>
+        <div className="yd-meta">{loop.ctx} · touched {loop.age || 0}d ago</div>
       </div>
       <div className="relative h-6 min-w-28 flex-1">
         <div
           className={`absolute top-3 h-0.5 rounded-full ${aging ? 'bg-[linear-gradient(90deg,hsl(var(--m-inbox)/0.2),hsl(var(--m-inbox)))]' : 'bg-[linear-gradient(90deg,hsl(var(--sun)/0.2),hsl(var(--sun)))]'}`}
           style={{ width }}
         />
-        <span className={`absolute top-0 -translate-x-1/2 font-data text-[9.5px] ${aging ? 'text-[hsl(var(--m-inbox))]' : 'text-muted-foreground'}`} style={{ left: width / 2 }}>{loop.age || 0}d</span>
+        <span className={`absolute top-0 -translate-x-1/2 yd-meta ${aging ? 'text-[hsl(var(--m-inbox))]' : ''}`} style={{ left: width / 2 }}>{loop.age || 0}d</span>
         <span className={`absolute top-2 h-2.5 w-2.5 rounded-full border bg-surface ${aging ? 'border-[hsl(var(--m-inbox))]' : 'border-primary'}`} style={{ left: width - 4 }} />
       </div>
       <YDPill tone="ghost">{loop.pri}</YDPill>
@@ -542,7 +595,7 @@ export default function Home() {
   const handleCompleteTask = async (taskId) => {
     try {
       await apiRequest(`/api/tasks/${taskId}/toggle`, { method: 'PUT' }, 'Failed to update task')
-      toast.success('Done.')
+      toast.success('Task completed')
       await refresh()
     } catch (taskError) {
       toast.error('Task update failed', taskError.message)
@@ -592,12 +645,17 @@ export default function Home() {
     setCaptureOpen(true)
   }
 
+  const todayTasks = prioritySections.now
   const weatherLine = moduleArtifacts.today?.weatherLabel && moduleArtifacts.today.weatherLabel !== 'Unavailable'
     ? moduleArtifacts.today.weatherLabel
     : summary.context.weather.temp && summary.context.weather.temp !== '—'
       ? `${summary.context.weather.temp} · ${summary.context.weather.condition}`
       : 'Weather unavailable'
-  const todayTasks = prioritySections.now
+  const statusLine = [
+    todayTasks.length ? `${todayTasks.length} task${todayTasks.length === 1 ? '' : 's'} on the desk.` : 'The desk is clear.',
+    inbox.pending.length ? `${inbox.pending.length} capture${inbox.pending.length === 1 ? '' : 's'} need review.` : 'Inbox is quiet.',
+    weatherLine === 'Weather unavailable' ? 'Weather unavailable.' : `Weather: ${weatherLine}.`,
+  ].join(' ')
   const nowTask = todayTasks[0] || null
   const dateKicker = formatDateKicker(currentDate)
   const dayOfYear = useMemo(() => {
@@ -614,21 +672,21 @@ export default function Home() {
         <div className="flex flex-wrap items-center gap-3 px-4 py-3 md:px-6">
           <div className="flex items-baseline gap-3">
             <span className="yd-eyebrow">{dateKicker}</span>
-            <span className="font-data text-[10.5px] text-muted-foreground">day {dayOfYear} of 365</span>
+            <span className="yd-meta">day {dayOfYear} of 365</span>
           </div>
           <YDPill tone="sage">Today</YDPill>
           <span className="ml-auto" />
-      <YDTimeChip time={formatDateTime(currentDate).split(',').pop()?.trim()?.slice(0, 5) || 'local'} temp={summary.context.weather.temp || '—'} cond={summary.context.weather.condition || 'weather'} />
+          <YDTimeChip time={formatDateTime(currentDate).split(',').pop()?.trim()?.slice(0, 5) || 'local'} temp={summary.context.weather.temp || '—'} cond={summary.context.weather.condition || 'weather'} />
           <ModeTabs value={todayMode} onChange={setTodayMode} />
         </div>
 
         <div className="flex flex-col gap-4 px-4 pb-4 md:flex-row md:items-end md:px-6">
           <div className="min-w-0 flex-1">
-            <h1 className="font-display text-[clamp(2rem,4vw,3rem)] font-normal leading-none tracking-normal text-foreground">
+            <h1 className="yd-display-xl font-normal leading-none">
               {greetingFor(currentDate)}
             </h1>
             <p className="mt-2 max-w-2xl text-sm text-muted-foreground">
-              {todayTasks.length ? `${todayTasks.length} task${todayTasks.length === 1 ? '' : 's'} on the desk.` : 'The desk is clear.'} {inbox.pending.length ? `${inbox.pending.length} capture${inbox.pending.length === 1 ? '' : 's'} need review.` : 'Inbox is quiet.'} {weatherLine}
+              {statusLine}
             </p>
           </div>
           <div className="flex items-center gap-4">
@@ -640,7 +698,7 @@ export default function Home() {
       </header>
 
       {error ? (
-        <div className="mx-4 mt-3 rounded-md border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive md:mx-6">
+        <div className="mx-4 mt-3 rounded-md border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive md:mx-6" role="alert">
           <div className="mb-1 flex items-center gap-2 font-medium">
             <AlertTriangle className="h-4 w-4" aria-hidden="true" /> Dashboard data issue
           </div>
@@ -650,26 +708,33 @@ export default function Home() {
 
       <MetricStrip signals={signals} insights={insights} />
 
-      {todayMode === 'ledger' ? (
-        <TodayLedgerMode tasks={todayTasks} inbox={inbox} currentDate={currentDate} onComplete={handleCompleteTask} onNavigateInbox={() => navigate('/inbox')} />
-      ) : todayMode === 'loops' ? (
-        <TodayLoopsMode tasks={todayTasks} inbox={inbox} recentNotes={recentNotes} currentDate={currentDate} onNavigateInbox={() => navigate('/inbox')} onCapture={handleOpenCapture} />
-      ) : (
-        <TodayDeskMode
-          tasks={todayTasks}
-          nowTask={nowTask}
-          inbox={inbox}
-          recentNotes={recentNotes}
-          dailyNote={dailyNote}
-          recentActivity={recentActivity}
-          signals={signals}
-          insights={insights}
-          onComplete={handleCompleteTask}
-          onNavigateInbox={() => navigate('/inbox')}
-          onNavigateNotes={() => navigate('/notes')}
-          onCapture={handleOpenCapture}
-        />
-      )}
+      <div
+        role="tabpanel"
+        id={`today-${todayMode}-panel`}
+        aria-labelledby={`today-${todayMode}-tab`}
+        className="flex min-h-0 flex-1 flex-col focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        {todayMode === 'ledger' ? (
+          <TodayLedgerMode tasks={todayTasks} inbox={inbox} currentDate={currentDate} onComplete={handleCompleteTask} onNavigateInbox={() => navigate('/inbox')} />
+        ) : todayMode === 'loops' ? (
+          <TodayLoopsMode tasks={todayTasks} inbox={inbox} recentNotes={recentNotes} currentDate={currentDate} onNavigateInbox={() => navigate('/inbox')} onCapture={handleOpenCapture} />
+        ) : (
+          <TodayDeskMode
+            tasks={todayTasks}
+            nowTask={nowTask}
+            inbox={inbox}
+            recentNotes={recentNotes}
+            dailyNote={dailyNote}
+            recentActivity={recentActivity}
+            signals={signals}
+            insights={insights}
+            onComplete={handleCompleteTask}
+            onNavigateInbox={() => navigate('/inbox')}
+            onNavigateNotes={() => navigate('/notes')}
+            onCapture={handleOpenCapture}
+          />
+        )}
+      </div>
 
       <div className="border-t border-border/70 bg-surface px-4 py-3 md:px-6">
         <YDAskBar placeholder="Capture anything…" actionLabel="Capture" onClick={() => handleOpenCapture('', 'note')} />
@@ -680,10 +745,10 @@ export default function Home() {
         size="sm"
         className="fixed bottom-5 right-5 z-20 h-10 rounded-md border border-primary/30 shadow-none"
         onClick={() => handleOpenCapture('', 'note')}
-        aria-label="Add"
+        aria-label="Open quick capture"
       >
         <Plus className="h-4 w-4" aria-hidden="true" />
-        <span className="sr-only">Add</span>
+        <span className="sr-only">Open quick capture</span>
       </Button>
 
       <UniversalCaptureDialog

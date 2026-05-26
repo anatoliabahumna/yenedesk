@@ -1,5 +1,5 @@
 import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
+import { FieldLabel } from '@/components/ui/field-label'
 import { Badge } from '@/components/ui/badge'
 import { Surface } from '@/components/ui/surface'
 import { getSourceLabel } from './constants'
@@ -22,11 +22,14 @@ export function ConfigField({
   action,
 }) {
   const meta = [statusLabel, source ? getSourceLabel(source) : null].filter(Boolean)
+  const metaId = meta.length ? `${id}-meta` : null
+  const hintId = hint ? `${id}-hint` : null
+  const describedBy = [metaId, hintId].filter(Boolean).join(' ') || undefined
 
   return (
     <div className="space-y-2">
       <div className="flex items-center justify-between gap-3">
-        <Label htmlFor={id}>{label}</Label>
+        <FieldLabel htmlFor={id}>{label}</FieldLabel>
         {action ? <div className="flex items-center gap-2">{action}</div> : null}
       </div>
       <Input
@@ -37,11 +40,12 @@ export function ConfigField({
         type={type}
         disabled={disabled}
         autoComplete={type === 'password' ? 'new-password' : 'off'}
+        aria-describedby={describedBy}
       />
       {meta.length || hint ? (
         <div className="space-y-1 text-xs text-muted-foreground">
-          {meta.length ? <p>{meta.join(' · ')}</p> : null}
-          {hint ? <p>{hint}</p> : null}
+          {meta.length ? <p id={metaId}>{meta.join(' · ')}</p> : null}
+          {hint ? <p id={hintId}>{hint}</p> : null}
         </div>
       ) : null}
     </div>
@@ -52,9 +56,9 @@ export function StatusRows({ rows }) {
   return (
     <dl className="divide-y divide-border border-y border-border/70">
       {rows.map((row) => (
-        <div key={row.label} className="grid gap-1 py-3 sm:grid-cols-[11rem_1fr] sm:gap-4">
-          <dt className="text-sm font-medium text-foreground">{row.label}</dt>
-          <dd className="min-w-0 text-sm text-muted-foreground">
+        <div key={row.label} className="grid gap-1 py-3 sm:grid-cols-[9rem_1fr] sm:gap-4">
+          <dt className="yd-eyebrow">{row.label}</dt>
+          <dd className="min-w-0 text-sm font-medium leading-5 text-foreground">
             <span className={row.breakAll ? 'break-all' : ''}>{row.value || 'Not set'}</span>
             {row.meta ? <span className="mt-1 block text-xs text-muted-foreground">{row.meta}</span> : null}
           </dd>

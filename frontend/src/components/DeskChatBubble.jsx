@@ -1,24 +1,24 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Sparkles, Terminal, User, Copy, Check } from 'lucide-react'
 import { DeskChatActionCard } from './DeskChatActionCard'
 import { Surface } from '@/components/ui/surface'
 import { Badge } from '@/components/ui/badge'
 
 const TOOL_DESCRIPTIONS = {
-  query_data: 'Analyzing finance and workout metrics database...',
-  search_notes_semantic: 'Searching your notes and journals using vector semantic matching...',
-  answer_query: 'Synthesizing workspace knowledge...',
-  edit_task: 'Locating and preparing task modifications...',
-  edit_finance_transaction: 'Locating and updating transaction details...',
-  create_note: 'Staging new note draft...',
-  create_task: 'Staging new task draft...',
-  log_expense: 'Staging new finance transaction...',
-  log_workout: 'Staging new workout log...',
-  log_meal: 'Staging new meal plan...',
+  query_data: 'Checking workspace totals…',
+  search_notes_semantic: 'Searching notes and journals…',
+  answer_query: 'Preparing an answer…',
+  edit_task: 'Preparing task edits…',
+  edit_finance_transaction: 'Preparing transaction edits…',
+  create_note: 'Staging a note draft…',
+  create_task: 'Staging a task draft…',
+  log_expense: 'Staging a finance draft…',
+  log_workout: 'Staging a workout draft…',
+  log_meal: 'Staging a meal draft…',
 }
 
 function getToolDisplayLabel(toolName) {
-  return TOOL_DESCRIPTIONS[toolName] || `Executing workspace tool: ${toolName}...`
+  return TOOL_DESCRIPTIONS[toolName] || `Running ${String(toolName).replaceAll('_', ' ')}…`
 }
 
 function parseSimpleMarkdown(text) {
@@ -38,12 +38,23 @@ export function DeskChatBubble({ message, isStreamingActive }) {
   const { role, content, toolCalls = [], ingestionId, draftActions = [] } = message
   const isUser = role === 'user'
   const [copied, setCopied] = useState(false)
+  const copiedResetTimerRef = useRef(null)
 
-  const handleCopy = () => {
-    if (!content) return
-    navigator.clipboard.writeText(content)
+  useEffect(() => () => window.clearTimeout(copiedResetTimerRef.current), [])
+
+  const handleCopy = async () => {
+    if (!content || !navigator.clipboard?.writeText) return
+    try {
+      await navigator.clipboard.writeText(content)
+    } catch {
+      return
+    }
     setCopied(true)
-    setTimeout(() => setCopied(false), 2000)
+    window.clearTimeout(copiedResetTimerRef.current)
+    copiedResetTimerRef.current = window.setTimeout(() => {
+      setCopied(false)
+      copiedResetTimerRef.current = null
+    }, 2000)
   }
 
   const formattedLines = String(content || '')
@@ -58,12 +69,12 @@ export function DeskChatBubble({ message, isStreamingActive }) {
     <div className={`flex w-full gap-3 py-3 px-1 ${isUser ? 'justify-end' : 'justify-start'}`}>
       {!isUser && (
         <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary">
-          <Sparkles className="h-4 w-4" />
+          <Sparkles className="h-4 w-4" aria-hidden="true" />
         </div>
       )}
 
       <div className={`flex flex-col max-w-[85%] ${isUser ? 'items-end' : 'items-start'}`}>
-        <div className="text-[10px] text-muted-foreground/60 mb-1 font-mono tracking-wider uppercase">
+        <div className="mb-1 yd-eyebrow text-muted-foreground/60">
           {isUser ? 'You' : 'Desk Chat'}
         </div>
 
@@ -76,22 +87,24 @@ export function DeskChatBubble({ message, isStreamingActive }) {
         >
           {!isUser && content && (
             <button
+              type="button"
               onClick={handleCopy}
-              className="absolute top-1.5 right-1.5 p-1 rounded bg-background/90 hover:bg-background border border-border/40 text-muted-foreground hover:text-foreground opacity-0 group-hover:opacity-100 transition-opacity duration-200 shadow-sm"
+              className="absolute right-1.5 top-1.5 flex h-6 w-6 items-center justify-center rounded border border-border/40 bg-background/90 text-muted-foreground opacity-0 shadow-sm transition-opacity duration-200 hover:bg-background hover:text-foreground focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring group-focus-within:opacity-100 group-hover:opacity-100"
               title="Copy to clipboard"
+              aria-label={copied ? 'Message copied' : 'Copy message'}
             >
               {copied ? (
-                <Check className="h-3 w-3 text-green-500" />
+                <Check className="h-3 w-3 text-green-500" aria-hidden="true" />
               ) : (
-                <Copy className="h-3 w-3" />
+                <Copy className="h-3 w-3" aria-hidden="true" />
               )}
             </button>
           )}
           {toolCalls.length > 0 && !content && (
-            <div className="space-y-1.5 font-mono text-[10px] text-muted-foreground">
+            <div className="space-y-1.5 yd-meta">
               {toolCalls.map((tool, idx) => (
                 <div key={idx} className="flex items-center gap-2 animate-pulse bg-muted/65 p-1.5 rounded border border-border/30">
-                  <Terminal className="h-3 w-3 shrink-0" />
+                  <Terminal className="h-3 w-3 shrink-0" aria-hidden="true" />
                   <span>{getToolDisplayLabel(tool)}</span>
                 </div>
               ))}
@@ -99,7 +112,7 @@ export function DeskChatBubble({ message, isStreamingActive }) {
           )}
 
           {content ? (
-            <div className="space-y-1.5 select-text">{formattedLines}</div>
+            <div className={`space-y-1.5 select-text ${!isUser ? 'pr-7' : ''}`}>{formattedLines}</div>
           ) : (
             !toolCalls.length && isStreamingActive && (
               <div className="flex items-center gap-1.5 py-1.5 px-1.5">
@@ -116,7 +129,7 @@ export function DeskChatBubble({ message, isStreamingActive }) {
                 <Badge
                   key={tool}
                   variant="outline"
-                  className="bg-muted/40 font-mono text-[9px] scale-95 border-border/50 text-muted-foreground tracking-tight px-1.5 h-4.5"
+                  className="bg-muted/40 font-data text-xs scale-95 border-border/50 text-muted-foreground tracking-tight px-1.5 h-4.5"
                 >
                   {tool}
                 </Badge>
@@ -132,7 +145,7 @@ export function DeskChatBubble({ message, isStreamingActive }) {
 
       {isUser && (
         <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground">
-          <User className="h-4 w-4" />
+          <User className="h-4 w-4" aria-hidden="true" />
         </div>
       )}
     </div>

@@ -78,12 +78,29 @@ describe('Notes', () => {
     expect(screen.getAllByText('Indexed Note')).not.toHaveLength(0)
   })
 
+  it('uses note-specific labels for repeated pin controls', async () => {
+    renderNotes()
+
+    expect(await screen.findByRole('button', { name: 'Pin Daily Journal' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Pin Daily Journal to dashboard' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Pin Indexed Note' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Pin Indexed Note to dashboard' })).toBeInTheDocument()
+  })
+
+  it('announces the loading state', () => {
+    apiJsonRequest.mockImplementation(() => new Promise(() => {}))
+
+    renderNotes()
+
+    expect(screen.getByRole('status')).toHaveTextContent('Loading notes')
+  })
+
   it('filters the rendered result set by note kind', async () => {
     renderNotes()
 
     expect(await screen.findByText('Indexed Note')).toBeInTheDocument()
 
-    fireEvent.click(screen.getByRole('tab', { name: /Journals/i }))
+    fireEvent.click(screen.getByRole('radio', { name: /Journals/i }))
 
     expect(screen.getAllByText('Daily Journal')).not.toHaveLength(0)
     expect(screen.queryByText('Indexed Note')).not.toBeInTheDocument()
@@ -116,5 +133,29 @@ describe('Notes', () => {
     expect(await screen.findByLabelText('Note list pane')).toBeInTheDocument()
     expect(screen.getByLabelText('Note editor pane')).toBeInTheDocument()
     expect(screen.getByTestId('notes-two-pane')).toHaveClass('lg:grid-cols-[minmax(18rem,0.82fr)_minmax(0,1.18fr)]')
+  })
+
+  it('gives the rich note editor and formatting toolbar accessible names', async () => {
+    renderNotes()
+
+    fireEvent.click(await screen.findByRole('button', { name: /new note/i }))
+
+    expect(await screen.findByRole('textbox', { name: 'Content' })).toHaveAttribute('aria-multiline', 'true')
+    expect(screen.getByRole('toolbar', { name: 'Text formatting' })).toBeInTheDocument()
+  })
+
+  it('associates note title validation with the title field', async () => {
+    renderNotes()
+
+    fireEvent.click(await screen.findByRole('button', { name: /new note/i }))
+    expect(screen.getByText('Add a title before saving. Body text is optional.')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Create' }))
+
+    const title = screen.getByLabelText('Title')
+    expect(title).toHaveAttribute('aria-invalid', 'true')
+    expect(title).toHaveAttribute('aria-describedby', 'note-title-error')
+    expect(title).toHaveAttribute('aria-errormessage', 'note-title-error')
+    expect(screen.getByText('Title is required')).toHaveAttribute('role', 'alert')
   })
 })

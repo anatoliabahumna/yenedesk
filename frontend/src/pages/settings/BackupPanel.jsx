@@ -52,14 +52,14 @@ export function BackupPanel() {
   return (
     <div className="grid gap-6 xl:grid-cols-[0.9fr_1.1fr]">
       <SectionCard
-        title="Create Backup"
+        title="Create backup"
         description="Encrypted snapshots include the local workspace tables and can be restored later."
         action={<StatusChip tone="success">AES-256-GCM</StatusChip>}
       >
         <div className="space-y-4">
           <ConfigField
             id="backup-passphrase"
-            label="Backup Passphrase"
+            label="Backup passphrase"
             value={backupPassphrase}
             onChange={(event) => setBackupPassphrase(event.target.value)}
             placeholder="Enter a strong passphrase"
@@ -68,13 +68,13 @@ export function BackupPanel() {
           />
           <Button onClick={createBackup} disabled={createBackupMutation.isPending || !backupPassphrase.trim()}>
             {createBackupMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Database className="h-4 w-4" aria-hidden="true" />}
-            Create Snapshot
+            Create snapshot
           </Button>
         </div>
       </SectionCard>
 
       <SectionCard
-        title="Available Backups"
+        title="Available backups"
         description="Download a snapshot for offline storage or restore through the backup API."
         action={
           <Button variant="outline" size="sm" onClick={() => reloadBackups()} disabled={backupsQuery.isLoading}>
@@ -84,9 +84,9 @@ export function BackupPanel() {
         }
       >
         {backupsQuery.isLoading ? (
-          <div className="flex items-center gap-2 py-4 text-sm text-muted-foreground">
+          <div className="flex items-center gap-2 py-4 text-sm text-muted-foreground" role="status" aria-live="polite">
             <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-            Loading backups...
+            Loading backups…
           </div>
         ) : backups.length ? (
           <div className="divide-y divide-border/70 border-y border-border/70">
@@ -100,6 +100,7 @@ export function BackupPanel() {
                 </div>
                 <a
                   href={`/api/backup/${backup.id}/download`}
+                  aria-label={`Download ${backup.file_name || backup.id}`}
                   className="inline-flex h-9 items-center justify-center gap-2 rounded-md border border-input bg-background px-3 text-sm font-medium text-foreground transition-colors hover:bg-accent hover:text-accent-foreground"
                 >
                   <Download className="h-4 w-4" aria-hidden="true" />
@@ -111,7 +112,7 @@ export function BackupPanel() {
         ) : (
           <div className="border-y border-border/70 py-6 text-sm text-muted-foreground">
             <KeyRound className="mb-3 h-5 w-5 text-primary" aria-hidden="true" />
-            No backups yet.
+            Create an encrypted snapshot to make it available here.
           </div>
         )}
       </SectionCard>

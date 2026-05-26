@@ -49,9 +49,21 @@ const todayTasks = [
   },
 ]
 
+function taskRows() {
+  return within(screen.getByRole('list', { name: "Today's tasks" })).getAllByRole('listitem')
+}
+
 describe('Tasks', () => {
   afterEach(() => {
     vi.unstubAllGlobals()
+  })
+
+  it('announces the loading state', () => {
+    vi.stubGlobal('fetch', vi.fn(() => new Promise(() => {})))
+
+    renderTasks()
+
+    expect(screen.getByRole('status')).toHaveTextContent('Loading tasks')
   })
 
   it('rolls back optimistic completion and names the failed action', async () => {
@@ -84,10 +96,12 @@ describe('Tasks', () => {
     renderTasks()
 
     const firstRow = await screen.findByRole('listitem', { name: 'Task: First task' })
+    expect(screen.getByText("Today's tasks")).toBeInTheDocument()
+    expect(screen.getByRole('list', { name: "Today's tasks" })).toBeInTheDocument()
     fireEvent.keyDown(firstRow, { key: 'ArrowDown', altKey: true })
 
     await waitFor(() => {
-      const rows = screen.getAllByRole('listitem')
+      const rows = taskRows()
       expect(within(rows[0]).getByText('Second task')).toBeInTheDocument()
       expect(within(rows[1]).getByText('First task')).toBeInTheDocument()
     })
@@ -111,14 +125,17 @@ describe('Tasks', () => {
 
     renderTasks()
 
-    const rows = await screen.findAllByRole('listitem')
-    expect(rows[0]).toHaveAttribute('aria-selected', 'true')
+    await screen.findByRole('listitem', { name: 'Task: First task' })
+    const rows = taskRows()
+    expect(rows[0]).toHaveAttribute('aria-current', 'true')
 
     fireEvent.keyDown(window, { key: 'j' })
-    await waitFor(() => expect(screen.getAllByRole('listitem')[1]).toHaveAttribute('aria-selected', 'true'))
+    await waitFor(() => expect(taskRows()[1]).toHaveAttribute('aria-current', 'true'))
+    await waitFor(() => expect(taskRows()[1]).toHaveFocus())
 
     fireEvent.keyDown(window, { key: 'k' })
-    await waitFor(() => expect(screen.getAllByRole('listitem')[0]).toHaveAttribute('aria-selected', 'true'))
+    await waitFor(() => expect(taskRows()[0]).toHaveAttribute('aria-current', 'true'))
+    await waitFor(() => expect(taskRows()[0]).toHaveFocus())
 
     fireEvent.keyDown(window, { key: 'e' })
     expect(screen.getByLabelText('Task')).toHaveValue('First task')
@@ -133,6 +150,9 @@ describe('Tasks', () => {
 
     fireEvent.keyDown(window, { key: 'k' })
     fireEvent.keyDown(window, { key: 'd' })
+    expect(await screen.findByText('Delete "First task"? This cannot be undone.')).toBeInTheDocument()
+    expect(fetchMock).not.toHaveBeenCalledWith('/api/tasks/1', expect.objectContaining({ method: 'DELETE' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
     await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/tasks/1', expect.objectContaining({ method: 'DELETE' })))
 
     screen.getByLabelText('Task').blur()
@@ -152,8 +172,9 @@ describe('Tasks', () => {
     })
 
     await screen.findByRole('listitem', { name: 'Task: First task' })
-    fireEvent.keyDown(window, { key: 'j' })
-    await waitFor(() => expect(screen.getAllByRole('listitem')[1]).toHaveAttribute('aria-selected', 'true'))
+    fireEvent.keyDown(taskRows()[0], { key: 'j' })
+    await waitFor(() => expect(taskRows()[1]).toHaveAttribute('aria-current', 'true'))
+    await waitFor(() => expect(taskRows()[1]).toHaveFocus())
     fireEvent.click(screen.getByRole('button', { name: 'Ask Desk Chat about the selected task…' }))
 
     expect(openWithSeed).toHaveBeenCalledWith({

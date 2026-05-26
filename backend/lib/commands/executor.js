@@ -23,9 +23,6 @@ function executeParsedCommand(parsed) {
     if (setting.theme) {
       return { intent: 'setting', route: null, id: null, clientAction: { type: 'theme', value: setting.theme } };
     }
-    if (setting.density) {
-      return { intent: 'setting', route: null, id: null, clientAction: { type: 'density', value: setting.density } };
-    }
   }
 
   const results = [];

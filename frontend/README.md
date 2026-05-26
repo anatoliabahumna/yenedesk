@@ -47,7 +47,7 @@ frontend/
 - Mutations include CSRF headers when the backend provides a CSRF cookie.
 - Desk Chat persists conversations through `/api/ai/conversations/*` and
   streams assistant responses from `/api/ai/ask`.
-- Theme and density preferences are stored in `localStorage`.
+- Theme preference is stored in `localStorage`.
 - The app can be installed as a PWA from the built bundle.
 
 ## Tests

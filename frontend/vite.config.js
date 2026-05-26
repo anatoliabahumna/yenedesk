@@ -17,14 +17,15 @@ export default defineConfig({
       includeAssets: ['favicon.svg', 'apple-touch-icon.png', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png'],
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,ico,woff2}'],
+        cleanupOutdatedCaches: true,
         navigateFallbackDenylist: [/^\/api\//],
       },
       manifest: {
         name: 'YeneDesk',
         short_name: 'YeneDesk',
-        description: 'A paper and graphite command workshop for personal execution.',
-        theme_color: '#1f1a16',
-        background_color: '#f7f1e8',
+        description: 'A calm personal workspace for notes, finance, fitness, meals, and private review.',
+        theme_color: '#171c27',
+        background_color: '#f8f4ec',
         display: 'standalone',
         icons: [
           { src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png' },
@@ -54,7 +55,6 @@ export default defineConfig({
           if (!id.includes('node_modules')) return undefined
           if (id.includes('/@tiptap/') || id.includes('/prosemirror-')) return 'vendor-editor'
           if (id.includes('/recharts/') || id.includes('/d3-') || id.includes('/victory-vendor/')) return 'vendor-charts'
-          if (id.includes('/framer-motion/') || id.includes('/motion-dom/') || id.includes('/motion-utils/')) return 'vendor-motion'
           if (id.includes('/lucide-react/')) return 'vendor-icons'
           if (id.includes('/@tanstack/react-query/')) return 'vendor-query'
           if (id.includes('/react/') || id.includes('/react-dom/') || id.includes('/react-router-dom/')) return 'vendor-react'

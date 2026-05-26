@@ -1,6 +1,6 @@
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Upload, Repeat2, WalletCards } from 'lucide-react'
+import { RefreshCcw, Upload, Repeat2, WalletCards } from 'lucide-react'
 import { Masthead } from '@/components/app/Masthead'
 import { Meter } from '@/components/data/Meter'
 import { Badge } from '@/components/ui/badge'
@@ -13,11 +13,12 @@ import { Textarea } from '@/components/ui/textarea'
 import { useToast } from '@/components/ui/use-toast'
 import { TransactionList } from './components/TransactionList'
 import { CategoryList } from './components/CategoryList'
+import { EmptyState } from '@/components/app/EmptyState'
 import { CategoryDialog } from './components/CategoryDialog'
 import { TransactionDialog } from './components/TransactionDialog'
 import { RecurringDrawer } from './components/RecurringDrawer'
 import { DeleteConfirmDialog } from '@/components/app/DeleteConfirmDialog'
-import { SegmentedControl } from '@/components/app/SegmentedControl'
+import { SegmentedControl, SegmentedPanel } from '@/components/app/SegmentedControl'
 import { useFinanceData } from '@/hooks/useFinanceData'
 import { apiJsonRequest } from '@/lib/api'
 import { getLocalDateString } from '@/lib/dates'
@@ -77,10 +78,26 @@ function BudgetPanel({ summary, categories, onSetBudget }) {
   )
 }
 
-function RecurringPanel({ recurring, onAction }) {
+function RecurringPanel({ recurring, onAction, onNew }) {
+  if (!recurring.length) {
+    return (
+      <EmptyState
+        icon={Repeat2}
+        title="No recurring transactions yet"
+        description="Add rent, subscriptions, or transfers that repeat on a schedule."
+        action={(
+          <Button type="button" onClick={onNew}>
+            <Repeat2 className="h-4 w-4" aria-hidden="true" />
+            New recurring transaction
+          </Button>
+        )}
+      />
+    )
+  }
+
   return (
     <Surface className="space-y-2 p-3">
-      {recurring.length ? recurring.map((item) => (
+      {recurring.map((item) => (
         <ListRow
           key={item.id}
           title={`${item.category_name} · ${formatCurrency(item.amount)}`}
@@ -88,16 +105,14 @@ function RecurringPanel({ recurring, onAction }) {
           leading={<Badge tone={item.active ? 'success' : 'neutral'}>{item.active ? 'Active' : 'Paused'}</Badge>}
           trailing={(
             <div className="flex flex-wrap gap-2">
-            <Button variant="outline" size="sm" onClick={() => onAction(item, 'skip_next')}>Skip next</Button>
-            <Button variant="outline" size="sm" onClick={() => onAction(item, item.active ? 'pause' : 'activate')}>
-              {item.active ? 'Pause' : 'Activate'}
-            </Button>
+              <Button variant="outline" size="sm" onClick={() => onAction(item, 'skip_next')}>Skip next</Button>
+              <Button variant="outline" size="sm" onClick={() => onAction(item, item.active ? 'pause' : 'activate')}>
+                {item.active ? 'Pause' : 'Activate'}
+              </Button>
             </div>
           )}
         />
-      )) : (
-        <p className="p-5 text-sm text-muted-foreground">No recurring transactions yet.</p>
-      )}
+      ))}
     </Surface>
   )
 }
@@ -459,7 +474,8 @@ export default function Finance({ embedded = false } = {}) {
 
   if (isLoading) {
     return (
-      <div className="space-y-6">
+      <div className="space-y-6" role="status" aria-live="polite">
+        <span className="sr-only">Loading finance…</span>
         <div className="h-24 w-full animate-pulse rounded-xl bg-muted/50" />
         <Surface className="overflow-hidden">
           <div className="h-12 w-full border-b border-border/50 bg-muted/20" />
@@ -481,6 +497,10 @@ export default function Finance({ embedded = false } = {}) {
       <Surface role="alert" className="space-y-2 p-5">
         <h2 className="text-sm font-semibold text-foreground">Finance data failed to load</h2>
         <p className="text-sm text-muted-foreground">{error?.message || 'Check the backend and try again.'}</p>
+        <Button type="button" variant="outline" size="sm" onClick={() => fetchData()}>
+          <RefreshCcw className="h-4 w-4" aria-hidden="true" />
+          Retry
+        </Button>
       </Surface>
     )
   }
@@ -520,7 +540,14 @@ export default function Finance({ embedded = false } = {}) {
 
       <Surface className="space-y-3 p-3">
         <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
-          <SegmentedControl items={TABS} value={activeTab} onChange={setActiveTab} />
+          <SegmentedControl
+            items={TABS}
+            value={activeTab}
+            onChange={setActiveTab}
+            label="Finance sections"
+            semantic="tabs"
+            idPrefix="finance-section"
+          />
           <div className="grid min-w-0 gap-2 sm:grid-cols-[12rem_minmax(16rem,1fr)] xl:w-[36rem]">
             <Input type="month" value={month} onChange={(event) => setMonth(event.target.value || currentMonth())} aria-label="Finance month" />
             <form onSubmit={handleQuickAdd} className="flex gap-2">
@@ -528,6 +555,7 @@ export default function Finance({ embedded = false } = {}) {
                 value={quickAdd}
                 onChange={(event) => setQuickAdd(event.target.value)}
                 placeholder="Quick add: 20 lunch food"
+                aria-label="Quick add transaction"
               />
               <Button type="submit" disabled={!quickAdd.trim()}>
                 <WalletCards className="h-4 w-4" aria-hidden="true" />
@@ -539,7 +567,7 @@ export default function Finance({ embedded = false } = {}) {
       </Surface>
 
       {activeTab === 'overview' ? (
-        <div className="space-y-4">
+        <SegmentedPanel idPrefix="finance-section" value="overview" className="space-y-4">
           {summary ? (
             <Surface className="p-5">
               <p className="text-base font-semibold text-foreground">{summary.sentence}</p>
@@ -548,32 +576,38 @@ export default function Finance({ embedded = false } = {}) {
           <Suspense fallback={<Surface className="h-80 animate-pulse" />}>
             <FinanceOverview transactions={transactions} categories={categories} summary={summary} />
           </Suspense>
-        </div>
+        </SegmentedPanel>
       ) : null}
       {activeTab === 'transactions' ? (
-        <TransactionList
-          transactions={transactions}
-          onEdit={openEditTransaction}
-          onDelete={(transaction) => {
-            setItemToDelete(transaction)
-            setDeleteType('transaction')
-            setIsDeleteDialogOpen(true)
-          }}
-          onNew={openNewTransaction}
-        />
+        <SegmentedPanel idPrefix="finance-section" value="transactions">
+          <TransactionList
+            transactions={transactions}
+            onEdit={openEditTransaction}
+            onDelete={(transaction) => {
+              setItemToDelete(transaction)
+              setDeleteType('transaction')
+              setIsDeleteDialogOpen(true)
+            }}
+            onNew={openNewTransaction}
+          />
+        </SegmentedPanel>
       ) : null}
       {activeTab === 'budgets' ? (
-        <BudgetPanel month={month} summary={summary} categories={categories} onSetBudget={setBudget} />
+        <SegmentedPanel idPrefix="finance-section" value="budgets">
+          <BudgetPanel month={month} summary={summary} categories={categories} onSetBudget={setBudget} />
+        </SegmentedPanel>
       ) : null}
       {activeTab === 'recurring' ? (
-        <div className="space-y-4">
-          <div className="flex justify-end">
-            <Button type="button" onClick={() => setIsRecurringDrawerOpen(true)}>
-              <Repeat2 className="h-4 w-4" aria-hidden="true" />
-              New Recurring
-            </Button>
-          </div>
-          <RecurringPanel recurring={recurring} onAction={recurringAction} />
+        <SegmentedPanel idPrefix="finance-section" value="recurring" className="space-y-4">
+          {recurring.length ? (
+            <div className="flex justify-end">
+              <Button type="button" onClick={() => setIsRecurringDrawerOpen(true)}>
+                <Repeat2 className="h-4 w-4" aria-hidden="true" />
+                New recurring
+              </Button>
+            </div>
+          ) : null}
+          <RecurringPanel recurring={recurring} onAction={recurringAction} onNew={() => setIsRecurringDrawerOpen(true)} />
           <RecurringDrawer
             categories={categories}
             open={isRecurringDrawerOpen}
@@ -581,15 +615,16 @@ export default function Finance({ embedded = false } = {}) {
             onSubmit={createRecurring}
             isSubmitting={isCreatingRecurring}
           />
-        </div>
+        </SegmentedPanel>
       ) : null}
       {activeTab === 'import' ? (
-        <div className="space-y-4">
+        <SegmentedPanel idPrefix="finance-section" value="import" className="space-y-4">
           <Surface className="space-y-3 p-4">
             <Textarea
               value={importContent}
               onChange={(event) => setImportContent(event.target.value)}
               placeholder="Paste CSV content here"
+              aria-label="CSV import content"
               className="min-h-48 font-mono text-xs"
             />
             <div className="flex flex-wrap gap-2">
@@ -625,20 +660,22 @@ export default function Finance({ embedded = false } = {}) {
               <Button onClick={commitImport}>Import transactions</Button>
             </Surface>
           ) : null}
-        </div>
+        </SegmentedPanel>
       ) : null}
       {activeTab === 'categories' ? (
-        <CategoryList
-          categories={categories}
-          transactions={transactions}
-          onEdit={openEditCategory}
-          onDelete={(category) => {
-            setItemToDelete(category)
-            setDeleteType('category')
-            setIsDeleteDialogOpen(true)
-          }}
-          onNew={openNewCategory}
-        />
+        <SegmentedPanel idPrefix="finance-section" value="categories">
+          <CategoryList
+            categories={categories}
+            transactions={transactions}
+            onEdit={openEditCategory}
+            onDelete={(category) => {
+              setItemToDelete(category)
+              setDeleteType('category')
+              setIsDeleteDialogOpen(true)
+            }}
+            onNew={openNewCategory}
+          />
+        </SegmentedPanel>
       ) : null}
 
       <CategoryDialog
@@ -667,15 +704,15 @@ export default function Finance({ embedded = false } = {}) {
       <Dialog open={showUnsavedWarning} onOpenChange={setShowUnsavedWarning}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Discard Changes</DialogTitle>
+            <DialogTitle>Discard changes</DialogTitle>
             <DialogDescription>You have unsaved edits in the current form.</DialogDescription>
           </DialogHeader>
           <DialogFooter>
             <Button variant="outline" onClick={() => setShowUnsavedWarning(false)}>
-              Keep Editing
+              Keep editing
             </Button>
             <Button variant="destructive" onClick={confirmCloseDialog}>
-              Discard Changes
+              Discard changes
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -702,7 +739,7 @@ export default function Finance({ embedded = false } = {}) {
                 Cancel
               </Button>
               <Button type="submit" disabled={isSavingBudget}>
-                Save Budget
+                Save budget
               </Button>
             </DialogFooter>
           </form>

@@ -2,8 +2,7 @@ import { Link, useLocation } from 'react-router-dom'
 import { cn } from '@/lib/utils'
 import { LogOut, PanelLeftClose, PanelLeftOpen, Search, Sparkles } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { useEffect, useState } from 'react'
-import { AnimatePresence, motion } from 'framer-motion'
+import { useEffect, useRef, useState } from 'react'
 import { appRoutes } from '@/lib/routes'
 import { BrandMark } from '@/components/brand/BrandMark'
 
@@ -11,20 +10,60 @@ function getModuleAccent(module) {
   return `hsl(var(--m-${module || 'today'}))`
 }
 
+function getFocusableElements(container) {
+  if (!container) return []
+  return Array.from(container.querySelectorAll(
+    'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+  )).filter((element) => element instanceof HTMLElement && element.getAttribute('aria-hidden') !== 'true')
+}
+
 export function Sidebar({ isOpen, setIsOpen, isMobile, onOpenCommand, onOpenDeskChat, onLogout }) {
   const location = useLocation()
   const [collapsed, setCollapsed] = useState(false)
-  const MotionDiv = motion.div
-  const MotionAside = motion.aside
+  const mobileDrawerRef = useRef(null)
+  const previouslyFocusedRef = useRef(null)
 
   useEffect(() => {
     if (!isMobile || !isOpen) return undefined
+    previouslyFocusedRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    window.requestAnimationFrame(() => {
+      const firstAction = getFocusableElements(mobileDrawerRef.current)[0]
+      ;(firstAction || mobileDrawerRef.current)?.focus()
+    })
+
     const handleEscape = (event) => {
       if (event.key === 'Escape') setIsOpen(false)
     }
+
     window.addEventListener('keydown', handleEscape)
-    return () => window.removeEventListener('keydown', handleEscape)
+    return () => {
+      window.removeEventListener('keydown', handleEscape)
+      previouslyFocusedRef.current?.focus?.()
+    }
   }, [isMobile, isOpen, setIsOpen])
+
+  const handleMobileDrawerKeyDown = (event) => {
+    if (event.key !== 'Tab') return
+
+    const focusable = getFocusableElements(event.currentTarget)
+
+    if (!focusable.length) {
+      event.preventDefault()
+      return
+    }
+
+    const first = focusable[0]
+    const last = focusable[focusable.length - 1]
+    const activeElement = document.activeElement
+
+    if (event.shiftKey && (activeElement === first || activeElement === event.currentTarget)) {
+      event.preventDefault()
+      last.focus()
+    } else if (!event.shiftKey && (activeElement === last || activeElement === event.currentTarget)) {
+      event.preventDefault()
+      first.focus()
+    }
+  }
 
   const routeByTitle = new Map(appRoutes.map((route) => [route.title, route]))
   const groups = [
@@ -52,8 +91,8 @@ export function Sidebar({ isOpen, setIsOpen, isMobile, onOpenCommand, onOpenDesk
           <div className="flex min-w-0 items-center gap-2.5">
             <BrandMark size="xs" title="YeneDesk" />
             <div className="min-w-0 leading-none">
-              <span className="block truncate text-[13px] font-semibold text-foreground">YeneDesk</span>
-              <span className="block truncate font-data text-[9.5px] tracking-[0.06em] text-muted-foreground">private · local</span>
+              <span className="block truncate text-sm font-semibold text-foreground">YeneDesk</span>
+              <span className="block truncate yd-meta">private · local</span>
             </div>
           </div>
         ) : (
@@ -67,9 +106,19 @@ export function Sidebar({ isOpen, setIsOpen, isMobile, onOpenCommand, onOpenDesk
             onClick={() => setCollapsed((c) => !c)}
             aria-label={collapsed ? 'Expand navigation' : 'Collapse navigation'}
           >
-            {collapsed ? <PanelLeftOpen className="h-3.5 w-3.5" /> : <PanelLeftClose className="h-3.5 w-3.5" />}
+            {collapsed ? <PanelLeftOpen className="h-3.5 w-3.5" aria-hidden="true" /> : <PanelLeftClose className="h-3.5 w-3.5" aria-hidden="true" />}
           </Button>
-        ) : null}
+        ) : (
+          <Button
+            variant="ghost"
+            size="icon"
+            className="h-9 w-9 text-muted-foreground"
+            onClick={() => setIsOpen(false)}
+            aria-label="Close navigation"
+          >
+            <PanelLeftClose className="h-4 w-4" aria-hidden="true" />
+          </Button>
+        )}
       </div>
 
       <div className={cn('px-3 pb-1', collapsed && !isMobile ? 'px-2' : '')}>
@@ -96,7 +145,7 @@ export function Sidebar({ isOpen, setIsOpen, isMobile, onOpenCommand, onOpenDesk
         {groups.map((group) => (
           <div key={group.label} className="mt-3 first:mt-0">
             {!collapsed || isMobile ? (
-              <div className="px-[17px] py-1 font-data text-[9.5px] uppercase tracking-[0.14em] text-muted-foreground">
+              <div className="px-[17px] py-1 yd-eyebrow">
                 {group.label}
               </div>
             ) : null}
@@ -119,7 +168,7 @@ export function Sidebar({ isOpen, setIsOpen, isMobile, onOpenCommand, onOpenDesk
                       '--module-accent': moduleAccent,
                     }}
                     className={cn(
-                      'group relative flex items-center gap-2.5 overflow-hidden rounded-md border border-transparent px-2.5 py-1.5 text-[12.5px] font-medium transition-[background-color,border-color,color]',
+                      'group relative flex items-center gap-2.5 overflow-hidden rounded-md border border-transparent px-2.5 py-1.5 text-xs font-medium transition-[background-color,border-color,color]',
                       isActive ? 'bg-surface-sunken text-foreground' : 'text-muted-foreground hover:bg-surface hover:text-foreground',
                       collapsed && !isMobile ? 'justify-center px-2 py-2' : '',
                     )}
@@ -133,11 +182,8 @@ export function Sidebar({ isOpen, setIsOpen, isMobile, onOpenCommand, onOpenDesk
                     />
                     {!collapsed || isMobile ? <span className="truncate">{item.title}</span> : null}
                     {isActive ? (
-                      <MotionDiv
-                        layoutId="activeTab"
+                      <span
                         className="pointer-events-none absolute inset-y-1 left-0 w-0.5 rounded-full bg-[var(--module-accent)]"
-                        initial={false}
-                        transition={{ type: 'spring', stiffness: 500, damping: 30 }}
                       />
                     ) : null}
                   </Link>
@@ -153,26 +199,31 @@ export function Sidebar({ isOpen, setIsOpen, isMobile, onOpenCommand, onOpenDesk
           <div className="rounded-md border border-border/70 bg-surface p-2">
             <div className="flex items-center gap-1.5">
               <span className="h-1.5 w-1.5 rounded-full bg-primary" aria-hidden="true" />
-              <span className="text-[11px] font-medium text-foreground">Local</span>
-              <span className="ml-auto font-data text-[9.5px] text-muted-foreground">ready</span>
+              <span className="text-xs font-medium text-foreground">Local</span>
+              <span className="ml-auto yd-meta">ready</span>
             </div>
-            <div className="mt-1 font-data text-[9.5px] tracking-[0.04em] text-muted-foreground">
+            <div className="mt-1 yd-meta">
               private workspace
             </div>
           </div>
         ) : null}
-        <div className={cn('flex items-center gap-1.5', collapsed && !isMobile ? 'flex-col' : '')}>
+        <div
+          className={cn(
+            'grid w-full min-w-0 items-center gap-1.5',
+            collapsed && !isMobile ? 'grid-cols-1 justify-items-center' : 'grid-cols-[minmax(0,1fr)_minmax(0,1fr)_2rem]',
+          )}
+        >
           {onOpenDeskChat ? (
             <Button
               type="button"
               variant="ghost"
               size={collapsed && !isMobile ? 'icon' : 'sm'}
-              className={cn('h-8 text-muted-foreground hover:text-foreground', collapsed && !isMobile ? 'w-8' : 'flex-1 justify-start')}
+              className={cn('h-8 min-w-0 overflow-hidden text-muted-foreground hover:text-foreground', collapsed && !isMobile ? 'w-8' : 'w-full justify-start')}
               onClick={onOpenDeskChat}
               aria-label="Open Desk Chat"
             >
-              <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-              {!collapsed || isMobile ? 'Ask' : null}
+              <Sparkles className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              {!collapsed || isMobile ? <span className="truncate">Ask</span> : null}
             </Button>
           ) : null}
           {settingsRoute ? (
@@ -185,13 +236,13 @@ export function Sidebar({ isOpen, setIsOpen, isMobile, onOpenCommand, onOpenDesk
               }}
               style={{ '--module-accent': getModuleAccent(settingsRoute.module) }}
               className={cn(
-                'group relative flex h-8 items-center gap-2 rounded-md px-2 text-[12.5px] font-medium text-muted-foreground hover:bg-surface hover:text-foreground',
+                'group relative flex h-8 min-w-0 items-center gap-2 overflow-hidden rounded-md px-2 text-xs font-medium text-muted-foreground hover:bg-surface hover:text-foreground',
                 location.pathname === settingsRoute.path && 'bg-surface-sunken text-foreground',
-                collapsed && !isMobile ? 'w-8 justify-center px-0' : 'flex-1',
+                collapsed && !isMobile ? 'w-8 justify-center px-0' : 'w-full',
               )}
             >
-              <settingsRoute.icon className="h-3.5 w-3.5" aria-hidden="true" />
-              {!collapsed || isMobile ? <span>Settings</span> : null}
+              <settingsRoute.icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              {!collapsed || isMobile ? <span className="truncate">Settings</span> : null}
             </Link>
           ) : null}
           {onLogout ? (
@@ -212,38 +263,37 @@ export function Sidebar({ isOpen, setIsOpen, isMobile, onOpenCommand, onOpenDesk
   )
 
   if (isMobile) {
+    if (!isOpen) return null
+
     return (
-      <AnimatePresence>
-        {isOpen ? (
-          <>
-            <MotionDiv
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              onClick={() => setIsOpen(false)}
-              className="fixed inset-0 z-40 bg-background/70 backdrop-blur-sm"
-            />
-            <MotionAside
-              initial={{ x: '-100%' }}
-              animate={{ x: 0 }}
-              exit={{ x: '-100%' }}
-              transition={{ type: 'spring', damping: 25, stiffness: 200 }}
-              className="fixed inset-y-0 left-0 z-50 w-72 border-r border-border/70 bg-surface-muted/95 [box-shadow:var(--shadow-pop)]"
-            >
-              <SidebarContent />
-            </MotionAside>
-          </>
-        ) : null}
-      </AnimatePresence>
+      <>
+        <div
+          onClick={() => setIsOpen(false)}
+          className="fixed inset-0 z-40 bg-background/70 backdrop-blur-sm"
+        />
+        <aside
+          ref={mobileDrawerRef}
+          role="dialog"
+          aria-modal="true"
+          aria-label="Navigation"
+          tabIndex={-1}
+          onKeyDown={handleMobileDrawerKeyDown}
+          className="fixed inset-y-0 left-0 z-50 w-72 border-r border-border/70 bg-surface-muted/95 [box-shadow:var(--shadow-pop)]"
+        >
+          <SidebarContent />
+        </aside>
+      </>
     )
   }
 
   return (
-    <MotionAside
-      animate={{ width: collapsed ? 72 : 196 }}
-      className="sticky top-0 z-30 hidden h-screen border-r border-border/70 bg-surface-muted md:block"
+    <aside
+      className={cn(
+        'sticky top-0 z-30 hidden h-screen border-r border-border/70 bg-surface-muted transition-[width] duration-150 ease-out md:block motion-reduce:transition-none',
+        collapsed ? 'w-[72px]' : 'w-[196px]',
+      )}
     >
       <SidebarContent />
-    </MotionAside>
+    </aside>
   )
 }

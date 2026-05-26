@@ -15,7 +15,7 @@ export const getWelcomeMessage = (scopeLabel) => {
   return {
     id: 'welcome',
     role: 'assistant',
-    content: `Hello! I am your YeneDesk Desk Chat. Ask about ${label}, or anything else. I can search notes semantically, run queries, and stage actions.`,
+    content: `Hi, I am Desk Chat. Ask about ${label}; I can search notes, answer workspace questions, and stage draft actions for review.`,
   }
 }
 
@@ -291,7 +291,6 @@ export function useDeskChat() {
       }
     } catch (err) {
       if (err.name === 'AbortError') {
-        console.log('Chat request aborted')
         return
       }
       setError(err.message || 'An error occurred during chat streaming.')

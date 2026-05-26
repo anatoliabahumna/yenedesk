@@ -1,105 +1,185 @@
-import { screen } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { renderWithProviders } from '@/test/test-utils'
+import App, { RouteErrorBoundary, RouteErrorFallback } from './App'
+
+const appTestState = vi.hoisted(() => ({
+  auth: {
+    error: null,
+    isAuthenticated: true,
+    login: vi.fn(),
+    logout: vi.fn(),
+    status: 'authenticated',
+  },
+  throwTasks: false,
+}))
 
 vi.mock('./components/AuthProvider', () => ({
-  AuthProvider: ({ children }) => children,
-  useAuth: () => ({
-    status: 'authenticated',
-    isAuthenticated: true,
-  }),
+  AuthProvider: ({ children }) => <>{children}</>,
+  useAuth: () => appTestState.auth,
 }))
 
 vi.mock('./components/Layout', async () => {
-  const { Outlet } = await vi.importActual('react-router-dom')
-
+  const { Outlet } = await import('react-router-dom')
   return {
-    default: function LayoutMock() {
-      return (
-        <div data-testid="layout">
-          <Outlet />
-        </div>
-      )
-    },
+    default: () => (
+      <div>
+        <p>App shell</p>
+        <Outlet />
+      </div>
+    ),
   }
 })
 
-vi.mock('./pages/Home', () => ({
-  default: () => <div data-testid="home-page">Today page</div>,
-}))
-
-vi.mock('./pages/Inbox', () => ({
-  default: () => <div data-testid="inbox-page">Inbox page</div>,
-}))
-
-vi.mock('./modules/Notes', () => ({
-  default: () => <div data-testid="notes-page">Notes page</div>,
-}))
-
+vi.mock('./pages/Home', () => ({ default: () => <h1>Home route</h1> }))
+vi.mock('./pages/Inbox', () => ({ default: () => <h1>Inbox route</h1> }))
+vi.mock('./pages/Login', () => ({ default: () => <h1>Login route</h1> }))
+vi.mock('./pages/Review', () => ({ default: () => <h1>Review route</h1> }))
+vi.mock('./pages/Settings', () => ({ default: () => <h1>Settings route</h1> }))
+vi.mock('./modules/Notes', () => ({ default: () => <h1>Notes route</h1> }))
 vi.mock('./modules/Tasks', () => ({
-  default: () => <div data-testid="tasks-page">Tasks page</div>,
+  default: () => {
+    if (appTestState.throwTasks) throw new Error('Tasks route failed')
+    return <h1>Tasks route</h1>
+  },
 }))
+vi.mock('./modules/Finance', () => ({ default: () => <h1>Finance route</h1> }))
+vi.mock('./modules/Fitness', () => ({ default: () => <h1>Fitness route</h1> }))
+vi.mock('./modules/Meals', () => ({ default: () => <h1>Meals route</h1> }))
 
-vi.mock('./modules/Finance', () => ({
-  default: () => <div data-testid="finance-page">Finance page</div>,
-}))
+function RouteContent({ shouldThrow = false }) {
+  if (shouldThrow) {
+    throw new Error('Chunk failed')
+  }
 
-vi.mock('./modules/Fitness', () => ({
-  default: () => <div data-testid="fitness-page">Fitness page</div>,
-}))
+  return <p>Route loaded</p>
+}
 
-vi.mock('./modules/Meals', () => ({
-  default: () => <div data-testid="meals-page">Meals page</div>,
-}))
+describe('RouteErrorBoundary', () => {
+  let consoleError
 
-vi.mock('./pages/Review', () => ({
-  default: () => <div data-testid="review-page">Review page</div>,
-}))
-
-vi.mock('./pages/Settings', () => ({
-  default: () => <div data-testid="settings-page">Settings page</div>,
-}))
-
-vi.mock('./pages/Login', () => ({
-  default: () => <div data-testid="login-page">Login page</div>,
-}))
-
-import App from './App'
-
-describe('App shell redirects', () => {
   beforeEach(() => {
-    window.history.replaceState({}, '', '/')
+    consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
   })
 
   afterEach(() => {
-    window.history.replaceState({}, '', '/')
+    consoleError.mockRestore()
   })
 
-  it('renders finance as a first-class route', async () => {
-    window.history.replaceState({}, '', '/finance')
-    renderWithProviders(<App />)
+  it('renders recovery actions when a lazy route fails', () => {
+    render(
+      <RouteErrorBoundary resetKey="/tasks">
+        <RouteContent shouldThrow />
+      </RouteErrorBoundary>
+    )
 
-    expect(await screen.findByTestId('finance-page')).toHaveTextContent('Finance page')
+    expect(screen.getByRole('alert')).toHaveTextContent('Page failed to load')
+    expect(screen.getByText('Something went wrong while opening this page. Reload the app, or go home and try again.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Reload app' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Go home' })).toHaveAttribute('href', '/')
   })
 
-  it('renders fitness as a first-class route', async () => {
-    window.history.replaceState({}, '', '/fitness')
-    renderWithProviders(<App />)
+  it('resets the error state after navigation changes', async () => {
+    const { rerender } = render(
+      <RouteErrorBoundary resetKey="/tasks">
+        <RouteContent shouldThrow />
+      </RouteErrorBoundary>
+    )
 
-    expect(await screen.findByTestId('fitness-page')).toHaveTextContent('Fitness page')
+    expect(screen.getByRole('alert')).toHaveTextContent('Page failed to load')
+
+    rerender(
+      <RouteErrorBoundary resetKey="/">
+        <RouteContent />
+      </RouteErrorBoundary>
+    )
+
+    await waitFor(() => expect(screen.getByText('Route loaded')).toBeInTheDocument())
+  })
+})
+
+describe('RouteErrorFallback', () => {
+  it('calls the retry action from the reload button', () => {
+    const retry = vi.fn()
+
+    render(<RouteErrorFallback onRetry={retry} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Reload app' }))
+
+    expect(retry).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('App routes', () => {
+  beforeEach(() => {
+    appTestState.auth = {
+      error: null,
+      isAuthenticated: true,
+      login: vi.fn(),
+      logout: vi.fn(),
+      status: 'authenticated',
+    }
+    appTestState.throwTasks = false
+    window.history.pushState({}, '', '/')
   })
 
-  it('renders meals as a first-class route', async () => {
-    window.history.replaceState({}, '', '/meals')
-    renderWithProviders(<App />)
-
-    expect(await screen.findByTestId('meals-page')).toHaveTextContent('Meals page')
+  afterEach(() => {
+    window.history.pushState({}, '', '/')
   })
 
-  it('renders an authenticated not-found state for unknown routes', async () => {
-    window.history.replaceState({}, '', '/missing-route')
-    renderWithProviders(<App />)
+  it('renders public login outside the authenticated shell', async () => {
+    window.history.pushState({}, '', '/login')
 
-    expect(await screen.findByRole('heading', { name: 'Page not found' })).toBeInTheDocument()
+    render(<App />)
+
+    expect(await screen.findByRole('heading', { name: 'Login route' })).toBeInTheDocument()
+    expect(screen.queryByText('App shell')).not.toBeInTheDocument()
+  })
+
+  it('keeps protected routes nested under the authenticated shell', async () => {
+    window.history.pushState({}, '', '/tasks')
+
+    render(<App />)
+
+    expect(await screen.findByText('App shell')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Tasks route' })).toBeInTheDocument()
+  })
+
+  it('redirects protected routes to login when unauthenticated', async () => {
+    appTestState.auth = {
+      ...appTestState.auth,
+      isAuthenticated: false,
+      status: 'authenticated',
+    }
+    window.history.pushState({}, '', '/tasks')
+
+    render(<App />)
+
+    expect(await screen.findByRole('heading', { name: 'Login route' })).toBeInTheDocument()
+    expect(screen.queryByText('App shell')).not.toBeInTheDocument()
+  })
+
+  it('renders the not-found route inside the authenticated shell', async () => {
+    window.history.pushState({}, '', '/missing')
+
+    render(<App />)
+
+    expect(await screen.findByText('App shell')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Page not found' })).toBeInTheDocument()
+  })
+
+  it('keeps the app shell visible when a protected route fails', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+    appTestState.throwTasks = true
+    window.history.pushState({}, '', '/tasks')
+
+    render(<App />)
+
+    expect(await screen.findByText('App shell')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Page failed to load' })).toBeInTheDocument()
+    expect(consoleError).toHaveBeenCalledWith(
+      'Route render failed',
+      expect.objectContaining({ route: '/tasks' }),
+    )
+
+    consoleError.mockRestore()
   })
 })

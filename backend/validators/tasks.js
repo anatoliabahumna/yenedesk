@@ -1,4 +1,5 @@
 const { z } = require('zod');
+const { nullableRecurrenceRuleSchema } = require('./recurrence');
 
 const taskTypeSchema = z.enum(['reminder', 'focus', 'general']);
 const taskViewSchema = z.enum(['today', 'upcoming', 'done', 'all']);
@@ -22,7 +23,6 @@ const limitSchema = z
   .pipe(z.number().int().min(1, 'Limit must be at least 1').max(100, 'Limit must be at most 100'));
 
 const dueDateSchema = z.string().trim().min(1, 'Due date cannot be empty');
-const recurrenceRuleSchema = z.string().trim().max(80).nullable().optional();
 const parentIdBodySchema = z.union([z.number().int().positive(), z.null()]).optional();
 const parentIdQuerySchema = z
   .string()
@@ -48,7 +48,7 @@ const createTaskSchema = z.object({
     content: z.string().trim().min(1, 'Content is required and cannot be empty'),
     type: taskTypeSchema.optional().default('general'),
     due_date: nullableTextSchema,
-    recurrence_rule: recurrenceRuleSchema,
+    recurrence_rule: nullableRecurrenceRuleSchema,
     recurrence_group_id: z.string().trim().max(120).optional(),
     parent_task_id: parentIdBodySchema,
     subtasks: z.array(z.string().trim().min(1)).max(100).optional().default([]),
@@ -62,7 +62,7 @@ const updateTaskSchema = z.object({
     content: z.string().trim().min(1).optional(),
     type: taskTypeSchema.optional(),
     due_date: nullableTextSchema,
-    recurrence_rule: recurrenceRuleSchema,
+    recurrence_rule: nullableRecurrenceRuleSchema,
     parent_task_id: parentIdBodySchema,
     sort_order: z.number().int().nonnegative().optional(),
     is_completed: booleanBodySchema.optional(),

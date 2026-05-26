@@ -24,3 +24,4 @@ ops-dashboard/dist/
 ops-dashboard/state/
 *.tmp
 *.restore.tmp
+/codex-goal-log.md

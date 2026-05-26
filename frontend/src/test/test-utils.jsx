@@ -12,11 +12,9 @@ export function createToastMock() {
   }
 }
 
-export function renderWithProviders(ui, { toast = createToastMock(), theme = 'light', density = 'cozy' } = {}) {
+export function renderWithProviders(ui, { toast = createToastMock(), theme = 'light' } = {}) {
   const themeValue = {
-    density,
     resolvedTheme: theme === 'dark' ? 'dark' : 'light',
-    setDensity: vi.fn(),
     theme,
     setTheme: vi.fn(),
     toggleTheme: vi.fn(),

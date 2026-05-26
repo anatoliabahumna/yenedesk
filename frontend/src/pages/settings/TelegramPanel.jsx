@@ -69,14 +69,14 @@ export function TelegramPanel() {
 
   return (
     <SectionCard
-      title="Telegram Intake"
+      title="Telegram intake"
       description="Configured via environment. Re-check the webhook when deployment settings change."
       action={<StatusChip tone={config.telegram.configured ? 'success' : 'warning'}>{config.telegram.configured ? 'Connected' : 'Not connected'}</StatusChip>}
     >
       {configQuery.isLoading ? (
-        <div className="flex items-center gap-2 py-4 text-sm text-muted-foreground">
+        <div className="flex items-center gap-2 py-4 text-sm text-muted-foreground" role="status" aria-live="polite">
           <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-          Loading integration status...
+          Loading integration status…
         </div>
       ) : (
         <div className="space-y-4">
@@ -89,7 +89,7 @@ export function TelegramPanel() {
                 Telegram webhook
               </div>
               <p className="mt-2 text-sm text-muted-foreground">
-                {webhookQuery.isFetching ? 'Checking Telegram...' : webhookInfo ? remoteWebhookState : webhookError || 'No remote status loaded yet.'}
+                {webhookQuery.isFetching ? 'Checking Telegram…' : webhookInfo ? remoteWebhookState : webhookError || 'No remote status loaded yet.'}
               </p>
               {webhookInfo?.url ? (
                 <p className="mt-2 break-all text-sm text-foreground">{webhookInfo.url}</p>
@@ -106,14 +106,11 @@ export function TelegramPanel() {
           <div className="flex flex-wrap gap-2">
             <Button
               variant="outline"
-              onClick={() => {
-                if (webhookQuery.isFetching || !config.telegram.botTokenSet) return
-                reloadWebhookInfo()
-              }}
-              data-busy={webhookQuery.isFetching || !config.telegram.botTokenSet}
+              onClick={() => reloadWebhookInfo()}
+              disabled={webhookQuery.isFetching || !config.telegram.botTokenSet}
             >
               {webhookQuery.isFetching ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <RefreshCcw className="h-4 w-4" aria-hidden="true" />}
-              Check Webhook
+              Check webhook
             </Button>
           </div>
         </div>

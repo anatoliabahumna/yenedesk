@@ -37,6 +37,25 @@ describe('CommandPalette', () => {
     expect(setOpen).toHaveBeenCalledWith(false)
   })
 
+  it('clears the command lock timer on unmount', () => {
+    const clearTimeoutSpy = vi.spyOn(window, 'clearTimeout')
+    const setOpen = vi.fn()
+
+    const { unmount } = renderWithProviders(
+      <MemoryRouter initialEntries={['/notes']}>
+        <CommandPalette open setOpen={setOpen} />
+      </MemoryRouter>,
+    )
+
+    fireEvent.pointerDown(screen.getByText('Go Fitness'))
+    clearTimeoutSpy.mockClear()
+    unmount()
+
+    expect(clearTimeoutSpy.mock.calls.some(([timer]) => timer !== null && timer !== undefined)).toBe(true)
+
+    clearTimeoutSpy.mockRestore()
+  })
+
   it('shows default command groups and announces result counts', () => {
     renderWithProviders(
       <MemoryRouter initialEntries={['/']}>
@@ -49,21 +68,8 @@ describe('CommandPalette', () => {
     expect(screen.getByText('Actions')).toBeInTheDocument()
     expect(screen.getByText('New task')).toBeInTheDocument()
     expect(screen.getByText('Go Finance')).toBeInTheDocument()
+    expect(screen.getByLabelText('Command or page')).toBeInTheDocument()
     expect(screen.getByText(/command results/i)).toHaveAttribute('aria-live', 'polite')
-  })
-
-  it('opens with command-k', () => {
-    const setOpen = vi.fn()
-
-    renderWithProviders(
-      <MemoryRouter initialEntries={['/']}>
-        <CommandPalette open={false} setOpen={setOpen} />
-      </MemoryRouter>,
-    )
-
-    fireEvent.keyDown(document, { key: 'k', metaKey: true })
-
-    expect(setOpen).toHaveBeenCalled()
   })
 
   it('previews typed commands and confirms draft commands', async () => {
@@ -120,6 +126,41 @@ describe('CommandPalette', () => {
     }))
   })
 
+  it('does not confirm draft commands with Enter alone', async () => {
+    globalThis.fetch = vi.fn((url) => {
+      if (url === '/api/commands/preview') {
+        return mockJsonResponse({
+          intent: 'task',
+          confidence: 'high',
+          badges: ['Task'],
+          draft: { task: { content: 'Call Alex' } },
+          needsConfirmation: true,
+        })
+      }
+
+      if (url === '/api/commands/execute') {
+        return mockJsonResponse({ result: { id: 1 } }, { status: 201 })
+      }
+
+      return mockJsonResponse({ error: 'Unexpected URL' }, { status: 500 })
+    })
+
+    renderWithProviders(
+      <MemoryRouter initialEntries={['/']}>
+        <CommandPalette open setOpen={vi.fn()} />
+      </MemoryRouter>,
+    )
+
+    const input = screen.getByPlaceholderText('Type a command or page…')
+    fireEvent.change(input, { target: { value: 'add task call Alex' } })
+
+    expect(await screen.findByLabelText('Command preview')).toBeInTheDocument()
+    fireEvent.keyDown(input, { key: 'Enter' })
+
+    expect(screen.getByRole('button', { name: 'Confirm' })).toHaveFocus()
+    expect(globalThis.fetch).not.toHaveBeenCalledWith('/api/commands/execute', expect.anything())
+  })
+
   it('runs appearance commands as local client actions', async () => {
     const setOpen = vi.fn()
     globalThis.fetch = vi.fn((url) => {
@@ -161,6 +202,73 @@ describe('CommandPalette', () => {
     expect(setOpen).toHaveBeenCalledWith(false)
   })
 
+  it('announces command errors', async () => {
+    globalThis.fetch = vi.fn((url) => {
+      if (url === '/api/commands/preview') {
+        return mockJsonResponse({
+          intent: 'task',
+          confidence: 'high',
+          badges: ['Task'],
+          draft: { task: { content: 'Call Alex' } },
+          needsConfirmation: true,
+        })
+      }
+
+      return mockJsonResponse({ error: 'Unexpected URL' }, { status: 500 })
+    })
+
+    renderWithProviders(
+      <MemoryRouter initialEntries={['/']}>
+        <CommandPalette open setOpen={vi.fn()} />
+      </MemoryRouter>,
+    )
+
+    fireEvent.change(screen.getByPlaceholderText('Type a command or page…'), {
+      target: { value: 'add task call Alex' },
+    })
+
+    expect(await screen.findByLabelText('Command preview')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Confirmation cancelled.')
+  })
+
+  it('announces execution failures while a preview is still visible', async () => {
+    globalThis.fetch = vi.fn((url) => {
+      if (url === '/api/commands/preview') {
+        return mockJsonResponse({
+          intent: 'setting',
+          confidence: 'high',
+          badges: ['Appearance', 'dark'],
+          draft: { setting: { theme: 'dark' } },
+          needsConfirmation: false,
+        })
+      }
+
+      if (url === '/api/commands/execute') {
+        return mockJsonResponse({ error: 'Provider is unavailable' }, { status: 503 })
+      }
+
+      return mockJsonResponse({ error: 'Unexpected URL' }, { status: 500 })
+    })
+
+    renderWithProviders(
+      <MemoryRouter initialEntries={['/']}>
+        <CommandPalette open setOpen={vi.fn()} />
+      </MemoryRouter>,
+    )
+
+    fireEvent.change(screen.getByPlaceholderText('Type a command or page…'), {
+      target: { value: 'theme dark' },
+    })
+
+    expect(await screen.findByLabelText('Command preview')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Run' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Provider is unavailable')
+    expect(screen.getByLabelText('Command preview')).toBeInTheDocument()
+  })
+
   it('keeps command rows as a single interactive item', () => {
     renderWithProviders(
       <MemoryRouter initialEntries={['/']}>
@@ -173,16 +281,4 @@ describe('CommandPalette', () => {
     expect(goFinance.querySelector('button')).toBeNull()
   })
 
-  it('opens keyboard shortcuts with ? while the palette is closed', async () => {
-    renderWithProviders(
-      <MemoryRouter initialEntries={['/']}>
-        <CommandPalette open={false} setOpen={vi.fn()} />
-      </MemoryRouter>,
-    )
-
-    fireEvent.keyDown(document, { key: '?' })
-
-    expect(await screen.findByText('Keyboard shortcuts')).toBeInTheDocument()
-    expect(screen.getByText('Open command palette')).toBeInTheDocument()
-  })
 })

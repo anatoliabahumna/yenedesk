@@ -29,7 +29,7 @@ export function MetricTile({
     >
       <div className="flex items-start justify-between gap-4">
         <div className="min-w-0">
-          <p className="font-data text-[11px] uppercase text-muted-foreground">{label}</p>
+          <p className="yd-eyebrow">{label}</p>
           <p className="mt-1 truncate font-data text-xl font-semibold text-foreground">{value}</p>
         </div>
         {sparkline ? <div className="shrink-0 pt-1">{sparkline}</div> : null}

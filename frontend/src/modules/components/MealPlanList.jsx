@@ -56,7 +56,7 @@ export function MealPlanList({ mealPlans, recipes, highlightedId, onNew, onEdit,
           </div>
           <Button onClick={onNew}>
             <Plus className="h-4 w-4" aria-hidden="true" />
-            Create Plan
+            Create plan
           </Button>
         </div>
         <div className="grid gap-2 md:grid-cols-7" aria-label="Empty meal plan slots">
@@ -73,14 +73,15 @@ export function MealPlanList({ mealPlans, recipes, highlightedId, onNew, onEdit,
   const renderRow = (plan) => {
     const config = MEAL_TYPE_CONFIG[plan.type] || MEAL_TYPE_CONFIG.dinner
     const TypeIcon = config.icon
+    const planName = `${plan.type || 'meal'} ${formatShortDate(plan.date)}`
 
     return (
       <ListRow
         key={plan.id}
         className={highlightedId === plan.id ? 'ring-2 ring-primary/20' : ''}
-        title={linkedRecipeTitle(plan) || 'No recipe attached'}
-        subtitle={plan.note || 'No note'}
-        meta={formatShortDate(plan.date)}
+        title={linkedRecipeTitle(plan) || 'Unlinked meal plan'}
+        subtitle={plan.note || formatShortDate(plan.date)}
+        meta={plan.note ? formatShortDate(plan.date) : ''}
         leading={(
           <Badge tone={config.tone}>
             <TypeIcon className="mr-1 h-3 w-3" aria-hidden="true" />
@@ -89,11 +90,11 @@ export function MealPlanList({ mealPlans, recipes, highlightedId, onNew, onEdit,
         )}
         trailing={(
           <div className="flex justify-end gap-1">
-            <Button variant="secondary" size="icon" className="h-8 w-8 bg-background" onClick={() => onEdit(plan)} aria-label="Edit meal plan">
-              <Edit className="h-3.5 w-3.5" />
+            <Button variant="secondary" size="icon" className="h-8 w-8 bg-background" onClick={() => onEdit(plan)} aria-label={`Edit meal plan ${planName}`}>
+              <Edit className="h-3.5 w-3.5" aria-hidden="true" />
             </Button>
-            <Button variant="secondary" size="icon" className="h-8 w-8 bg-background text-destructive" onClick={() => onDelete(plan)} aria-label="Delete meal plan">
-              <Trash2 className="h-3.5 w-3.5" />
+            <Button variant="secondary" size="icon" className="h-8 w-8 bg-background text-destructive" onClick={() => onDelete(plan)} aria-label={`Delete meal plan ${planName}`}>
+              <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
             </Button>
           </div>
         )}
@@ -118,7 +119,7 @@ export function MealPlanList({ mealPlans, recipes, highlightedId, onNew, onEdit,
       <div className="flex justify-end">
         <Button onClick={onNew}>
           <Plus className="h-4 w-4" aria-hidden="true" />
-          New Plan
+          New plan
         </Button>
       </div>
 

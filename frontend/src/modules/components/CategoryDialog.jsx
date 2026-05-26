@@ -10,7 +10,7 @@ export function CategoryDialog({ isOpen, onOpenChange, currentCategory, form, se
     <Dialog open={isOpen} onOpenChange={onOpenChange}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>{currentCategory ? 'Edit Category' : 'New Category'}</DialogTitle>
+          <DialogTitle>{currentCategory ? 'Edit category' : 'New category'}</DialogTitle>
           <DialogDescription>Categories help group income and expense transactions.</DialogDescription>
         </DialogHeader>
         <form onSubmit={onSubmit} className="space-y-4">
@@ -22,9 +22,12 @@ export function CategoryDialog({ isOpen, onOpenChange, currentCategory, form, se
               value={form.name}
               onChange={(event) => setForm({ ...form, name: event.target.value })}
               className={formErrors.name ? 'border-destructive' : ''}
+              aria-invalid={formErrors.name ? 'true' : undefined}
+              aria-describedby={formErrors.name ? 'category-name-error' : undefined}
+              aria-errormessage={formErrors.name ? 'category-name-error' : undefined}
               autoFocus
             />
-            {formErrors.name ? <p className="text-sm text-destructive">{formErrors.name}</p> : null}
+            {formErrors.name ? <p id="category-name-error" className="text-sm text-destructive" role="alert">{formErrors.name}</p> : null}
           </div>
           <div className="space-y-2">
             <Label htmlFor="category-kind">Type</Label>
@@ -43,8 +46,8 @@ export function CategoryDialog({ isOpen, onOpenChange, currentCategory, form, se
               Cancel
             </Button>
             <Button type="submit" disabled={isSubmitting}>
-              {isSubmitting ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-              {currentCategory ? 'Update Category' : 'Create Category'}
+              {isSubmitting ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : null}
+              {currentCategory ? 'Update category' : 'Create category'}
             </Button>
           </DialogFooter>
         </form>

@@ -18,7 +18,7 @@ export default function Login() {
 
   if (status === 'loading') {
     return (
-      <div className="flex min-h-screen items-center justify-center text-sm text-muted-foreground">
+      <div className="flex min-h-screen items-center justify-center text-sm text-muted-foreground" role="status" aria-live="polite">
         <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />
         Loading…
       </div>
@@ -35,7 +35,8 @@ export default function Login() {
       <button
         type="button"
         onClick={toggleTheme}
-        className="absolute right-4 top-4 rounded-full border border-border bg-surface/80 px-3 py-1.5 text-xs font-medium text-foreground shadow-sm backdrop-blur"
+        aria-label={resolvedTheme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
+        className="absolute right-4 top-4 inline-flex min-h-9 items-center rounded-full border border-border bg-surface/80 px-3 py-1.5 text-xs font-medium text-foreground shadow-sm backdrop-blur transition-colors hover:bg-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
       >
         {resolvedTheme === 'dark' ? 'Light' : 'Dark'}
       </button>
@@ -73,11 +74,14 @@ export default function Login() {
               value={password}
               onChange={(event) => setPassword(event.target.value)}
               placeholder="Enter password"
+              aria-invalid={error ? 'true' : undefined}
+              aria-describedby={error ? 'login-error' : undefined}
+              aria-errormessage={error ? 'login-error' : undefined}
             />
           </div>
 
           {error ? (
-            <div className="rounded-xl border border-destructive/20 bg-destructive/5 px-4 py-3 text-sm text-destructive">
+            <div id="login-error" role="alert" className="rounded-xl border border-destructive/20 bg-destructive/5 px-4 py-3 text-sm text-destructive">
               {error}
             </div>
           ) : null}

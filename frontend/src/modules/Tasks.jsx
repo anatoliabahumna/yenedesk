@@ -14,6 +14,7 @@ import {
   Trash2,
 } from 'lucide-react'
 import { useOptionalDeskChatContext } from '@/contexts/deskChatContextValue'
+import { DeleteConfirmDialog } from '@/components/app/DeleteConfirmDialog'
 import { SegmentedControl } from '@/components/app/SegmentedControl'
 import { WeekRibbon } from '@/components/data/WeekRibbon'
 import { Button } from '@/components/ui/button'
@@ -87,6 +88,12 @@ function snoozeText(option) {
 
 function isInteractiveTarget(target) {
   return target instanceof HTMLElement && Boolean(target.closest('input, textarea, select, button, [contenteditable="true"]'))
+}
+
+function focusTaskRowByIndex(index, rowRefs) {
+  window.requestAnimationFrame(() => {
+    rowRefs.current.get(index)?.focus()
+  })
 }
 
 function snapshotTaskQueries(queryClient) {
@@ -174,6 +181,7 @@ async function fetchTasks({ view, search }) {
 function TaskRow({
   task,
   index,
+  rowRefs,
   count,
   canReorder,
   selected,
@@ -195,9 +203,13 @@ function TaskRow({
   return (
     <ListRow
       className={`items-start px-4 py-3 outline-none ${taskAccentClass(task)} ${selected ? 'border-primary bg-surface-sunken' : ''} ${isDragging ? 'border-primary/60 bg-primary/5' : ''}`}
+      selected={selected}
       role="listitem"
       tabIndex={0}
-      aria-selected={selected ? 'true' : undefined}
+      ref={(node) => {
+        if (node) rowRefs.current.set(index, node)
+        else rowRefs.current.delete(index)
+      }}
       aria-label={`Task: ${task.content}`}
       aria-describedby={canReorder ? hintId : undefined}
       draggable={canReorder}
@@ -240,14 +252,14 @@ function TaskRow({
       <div className="flex items-start gap-3">
         {canReorder ? (
           <div className="mt-1 flex h-8 w-6 shrink-0 items-center justify-center text-muted-foreground" aria-hidden="true">
-            <GripVertical className="h-4 w-4" />
+            <GripVertical className="h-4 w-4" aria-hidden="true" />
           </div>
         ) : null}
 
         <button
           type="button"
           onClick={() => onComplete(task, !completed)}
-          className={`mt-1 flex h-5 w-5 shrink-0 items-center justify-center rounded border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${completed ? 'border-primary bg-primary text-primary-foreground' : 'border-border hover:border-primary'}`}
+          className={`mt-1 flex h-6 w-6 shrink-0 items-center justify-center rounded border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 ${completed ? 'border-primary bg-primary text-primary-foreground' : 'border-border hover:border-primary'}`}
           aria-label={completed ? `Mark ${task.content} open` : `Complete ${task.content}`}
         >
           {completed ? <Check className="h-3.5 w-3.5" aria-hidden="true" /> : null}
@@ -396,13 +408,13 @@ function TaskDetailRail({ task }) {
             <p className="mt-2 text-xs text-muted-foreground">{completedSubtasks} completed, {subtaskCount - completedSubtasks} open.</p>
           </div>
         ) : (
-          <p className="rounded-md border border-border/70 bg-surface-muted px-3 py-3 text-xs text-muted-foreground">No subtasks attached.</p>
+          <p className="rounded-md border border-border/70 bg-surface-muted px-3 py-3 text-xs text-muted-foreground">Add subtasks to break this down.</p>
         )}
       </div>
 
       <div className="mt-5">
         <YDSectionTitle eyebrow="activity" title="Recent" />
-        <div className="space-y-2 text-[11.5px] text-muted-foreground">
+        <div className="space-y-2 text-xs text-muted-foreground">
           {task.updated_at ? <div className="flex gap-2"><span className="w-10 font-data">upd</span><span>{formatRelativeDate(task.updated_at)}</span></div> : null}
           {task.created_at ? <div className="flex gap-2"><span className="w-10 font-data">new</span><span>{formatRelativeDate(task.created_at)}</span></div> : null}
           {task.due_date ? <div className="flex gap-2"><span className="w-10 font-data">due</span><span>{formatRelativeDate(task.due_date)}</span></div> : null}
@@ -418,6 +430,7 @@ export default function Tasks() {
   const queryClient = useQueryClient()
   const inputRef = useRef(null)
   const searchRef = useRef(null)
+  const taskRowRefs = useRef(new Map())
   const [view, setView] = useState('today')
   const [content, setContent] = useState('')
   const [dueDate, setDueDate] = useState('')
@@ -425,6 +438,7 @@ export default function Tasks() {
   const [search, setSearch] = useState('')
   const [showHelp, setShowHelp] = useState(false)
   const [draggingId, setDraggingId] = useState(null)
+  const [deleteTarget, setDeleteTarget] = useState(null)
   const [selectedIndex, setSelectedIndex] = useState(0)
   const [editingTaskId, setEditingTaskId] = useState(null)
 
@@ -558,6 +572,7 @@ export default function Tasks() {
     },
     onSuccess: () => {
       toast.success('Task deleted')
+      setDeleteTarget(null)
     },
     onError: (error, _task, context) => {
       rollbackTaskQueries(queryClient, context?.snapshot)
@@ -674,8 +689,13 @@ export default function Tasks() {
   }, [completeTaskMutation])
 
   const deleteTask = useCallback((task) => {
-    deleteTaskMutation.mutate(task)
-  }, [deleteTaskMutation])
+    setDeleteTarget(task)
+  }, [])
+
+  const confirmDeleteTask = useCallback(() => {
+    if (!deleteTarget) return
+    deleteTaskMutation.mutate(deleteTarget)
+  }, [deleteTarget, deleteTaskMutation])
 
   const snoozeTask = useCallback((task, until) => {
     snoozeTaskMutation.mutate({ task, until, sourceView: view })
@@ -717,11 +737,19 @@ export default function Tasks() {
 
       if (key === 'j') {
         event.preventDefault()
-        setSelectedIndex((current) => Math.min(current + 1, Math.max(tasks.length - 1, 0)))
+        setSelectedIndex((current) => {
+          const next = Math.min(current + 1, Math.max(tasks.length - 1, 0))
+          focusTaskRowByIndex(next, taskRowRefs)
+          return next
+        })
       }
       if (key === 'k') {
         event.preventDefault()
-        setSelectedIndex((current) => Math.max(current - 1, 0))
+        setSelectedIndex((current) => {
+          const next = Math.max(current - 1, 0)
+          focusTaskRowByIndex(next, taskRowRefs)
+          return next
+        })
       }
       if (key === 'x' && selectedTask) {
         event.preventDefault()
@@ -762,12 +790,37 @@ export default function Tasks() {
     return () => window.removeEventListener('keydown', handler)
   }, [completeTask, deleteTask, selectedTask, tasks.length])
 
-  const emptyTitle = useMemo(() => {
-    if (view === 'today') return 'Today queue'
-    if (view === 'upcoming') return 'Nothing scheduled ahead.'
-    if (view === 'done') return 'No recent completed tasks.'
-    return 'No tasks found.'
-  }, [view])
+  const emptyState = useMemo(() => {
+    if (view === 'today') {
+      return {
+        title: 'No tasks due today.',
+        description: 'Capture a task or pull an open loop into focus when you are ready.',
+      }
+    }
+    if (view === 'upcoming') {
+      return {
+        title: 'Nothing scheduled ahead.',
+        description: 'Add due dates or recurrence to tasks to build this queue.',
+      }
+    }
+    if (view === 'done') {
+      return {
+        title: 'No recent completed tasks.',
+        description: 'Completed tasks will appear here after you close them out.',
+      }
+    }
+    return {
+      title: 'No tasks found.',
+      description: search ? 'Try a different search or clear the filter.' : 'Add a task to start the workspace queue.',
+    }
+  }, [search, view])
+
+  const taskListTitle = {
+    today: "Today's tasks",
+    upcoming: 'Upcoming tasks',
+    done: 'Completed tasks',
+    all: search ? 'Search results' : 'All tasks',
+  }[view] || 'Tasks'
 
   return (
     <div className="flex min-h-screen flex-col bg-surface text-foreground">
@@ -775,7 +828,7 @@ export default function Tasks() {
         <div className="flex flex-col gap-4 px-4 py-4 md:flex-row md:items-end md:px-6">
           <div className="min-w-0 flex-1">
             <div className="yd-eyebrow">Tasks · workspace</div>
-            <h1 className="mt-2 font-display text-[clamp(2rem,4vw,3rem)] font-normal leading-none text-foreground">Tasks</h1>
+            <h1 className="mt-2 yd-display-xl font-normal leading-none">Tasks</h1>
             <div className="mt-3 flex flex-wrap items-baseline gap-4 text-sm text-muted-foreground">
               <span><span className="font-data text-foreground">{backlogCount}</span> open</span>
               <span><span className="font-data text-foreground">{tasks.length}</span> in view</span>
@@ -794,7 +847,7 @@ export default function Tasks() {
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/70 px-4 py-3 md:px-6">
-          <SegmentedControl items={VIEWS} value={view} onChange={setView} />
+          <SegmentedControl items={VIEWS} value={view} onChange={setView} label="Task views" />
           <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
             <span className="inline-flex items-center gap-1"><YDKbd>J</YDKbd><YDKbd>K</YDKbd> nav</span>
             <span className="inline-flex items-center gap-1"><YDKbd>X</YDKbd> done</span>
@@ -841,7 +894,7 @@ export default function Tasks() {
           <Clock3 className="h-3.5 w-3.5" aria-hidden="true" />
           {dueDate ? <span>Due {duePreview(dueDate)}</span> : <span>No date yet</span>}
           {repeat ? <span>· {recurrenceLabel(repeat)}</span> : null}
-          <button type="button" className="underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" onClick={() => setShowHelp((current) => !current)}>
+          <button type="button" className="inline-flex min-h-6 items-center rounded px-1 underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" onClick={() => setShowHelp((current) => !current)}>
             Shortcuts
           </button>
           {editingTaskId ? (
@@ -885,9 +938,10 @@ export default function Tasks() {
 
       <div className="grid flex-1 border-t border-border/70 lg:grid-cols-[minmax(0,1fr)_360px]">
         <section className="min-h-0 overflow-auto bg-surface px-4 py-4 md:px-6" aria-label="Task sections">
-          <YDSectionTitle eyebrow={VIEWS.find((item) => item.id === view)?.label || 'Tasks'} title="Rows" action={<span>{tasks.length}</span>} />
+          <YDSectionTitle eyebrow="Task list" title={taskListTitle} action={<span>{tasks.length}</span>} />
           {tasksQuery.isPending ? (
-            <div className="space-y-3" aria-label="Loading tasks">
+            <div className="space-y-3" role="status" aria-live="polite">
+              <span className="sr-only">Loading tasks…</span>
               {Array.from({ length: 5 }).map((_, index) => (
                 <Surface key={index} className="p-4">
                   <Skeleton className="h-4 w-2/3" />
@@ -896,12 +950,13 @@ export default function Tasks() {
               ))}
             </div>
           ) : tasks.length ? (
-            <div className="space-y-2" role="list" aria-label={`${VIEWS.find((item) => item.id === view)?.label || 'Tasks'} tasks`}>
+            <div className="space-y-2" role="list" aria-label={taskListTitle}>
               {tasks.map((task, index) => (
                 <TaskRow
                   key={task.id}
                   task={task}
                   index={index}
+                  rowRefs={taskRowRefs}
                   count={tasks.length}
                   canReorder={canReorder}
                   selected={index === selectedIndex}
@@ -921,8 +976,8 @@ export default function Tasks() {
             <Surface className="space-y-4 p-5">
               <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
                 <div>
-                  <h2 className="text-sm font-semibold text-foreground">{emptyTitle}</h2>
-                  <p className="mt-1 text-sm text-muted-foreground">No rows in this view. The week ribbon and backlog stay visible above.</p>
+                  <h2 className="text-sm font-semibold text-foreground">{emptyState.title}</h2>
+                  <p className="mt-1 text-sm text-muted-foreground">{emptyState.description}</p>
                 </div>
                 <Button type="button" variant="outline" onClick={() => inputRef.current?.focus()}>
                   <Plus className="h-4 w-4" aria-hidden="true" />
@@ -947,6 +1002,17 @@ export default function Tasks() {
           onClick={deskChatContext?.openWithSeed && selectedTask ? openSelectedTaskInDeskChat : undefined}
         />
       </div>
+
+      <DeleteConfirmDialog
+        isOpen={Boolean(deleteTarget)}
+        onClose={(open) => {
+          if (!open && !deleteTaskMutation.isPending) setDeleteTarget(null)
+        }}
+        onConfirm={confirmDeleteTask}
+        isDeleting={deleteTaskMutation.isPending}
+        title="Delete task?"
+        description={deleteTarget ? `Delete "${taskTitle(deleteTarget)}"? This cannot be undone.` : 'This cannot be undone.'}
+      />
     </div>
   )
 }

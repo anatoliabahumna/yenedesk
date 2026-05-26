@@ -71,7 +71,7 @@ function mockDashboardFetch() {
         };
       }
 
-      return [{ q: 'Focus on the next useful step.', a: 'Yene Desk' }];
+      return [{ q: 'Focus on the next useful step.', a: 'YeneDesk' }];
     },
   });
 
@@ -291,6 +291,44 @@ describe('route validation', () => {
     assertValidationDetail(invalidLimit.body, 'query.limit');
   });
 
+  it('rejects invalid task recurrence schedules before persisting', async () => {
+    const { request, db } = setupTestApp();
+    const invalidCreate = await request.post('/api/tasks', {
+      body: {
+        content: 'Invalid recurring task',
+        recurrence_rule: 'daily:3661@09:00',
+      },
+    });
+    const validCreate = await request.post('/api/tasks', {
+      body: {
+        content: 'Valid recurring task',
+        recurrence_rule: 'weekly:mon@09:00',
+      },
+    });
+    const invalidUpdate = await request.patch(`/api/tasks/${validCreate.body.id}`, {
+      body: { recurrence_rule: 'monthly:32@09:00' },
+    });
+    const createdInvalidRows = db.prepare('SELECT COUNT(*) AS count FROM tasks WHERE content = ?').get('Invalid recurring task');
+    const validRow = db.prepare('SELECT recurrence_rule FROM tasks WHERE id = ?').get(validCreate.body.id);
+
+    assert.equal(invalidCreate.status, 400);
+    assertValidationMessage(
+      invalidCreate.body,
+      'body.recurrence_rule',
+      'Recurrence rule must be a valid schedule',
+    );
+    assert.equal(createdInvalidRows.count, 0);
+    assert.equal(validCreate.status, 201);
+    assert.equal(validCreate.body.recurrence_rule, 'weekly:mon@09:00');
+    assert.equal(invalidUpdate.status, 400);
+    assertValidationMessage(
+      invalidUpdate.body,
+      'body.recurrence_rule',
+      'Recurrence rule must be a valid schedule',
+    );
+    assert.equal(validRow.recurrence_rule, 'weekly:mon@09:00');
+  });
+
   it('rejects task order requests that include soft-deleted tasks', async () => {
     const { request, db } = setupTestApp();
     const openTask = await request.post('/api/tasks', { body: { content: 'Open reorder task' } });
@@ -453,6 +491,47 @@ describe('route validation', () => {
 
     assert.equal(updated.status, 200);
     assert.equal(updated.body.note, null);
+  });
+
+  it('rejects invalid finance recurring schedules', async () => {
+    const { request } = setupTestApp();
+    const category = await request.post('/api/finance/categories', {
+      body: { name: 'Rent', kind: 'expense' },
+    });
+    const invalidCreate = await request.post('/api/finance/recurring', {
+      body: {
+        category_id: category.body.id,
+        amount: 1200,
+        recurrence_rule: 'weekly:1@09:00',
+        next_due_date: '2026-06-01',
+      },
+    });
+    const validCreate = await request.post('/api/finance/recurring', {
+      body: {
+        category_id: category.body.id,
+        amount: 1200,
+        recurrence_rule: 'weekly:mon@09:00',
+        next_due_date: '2026-06-01',
+      },
+    });
+    const invalidUpdate = await request.patch(`/api/finance/recurring/${validCreate.body.id}`, {
+      body: { recurrence_rule: 'monthly:32@09:00' },
+    });
+
+    assert.equal(invalidCreate.status, 400);
+    assertValidationMessage(
+      invalidCreate.body,
+      'body.recurrence_rule',
+      'Recurrence rule must be a valid schedule',
+    );
+    assert.equal(validCreate.status, 201);
+    assert.equal(validCreate.body.recurrence_rule, 'weekly:mon@09:00');
+    assert.equal(invalidUpdate.status, 400);
+    assertValidationMessage(
+      invalidUpdate.body,
+      'body.recurrence_rule',
+      'Recurrence rule must be a valid schedule',
+    );
   });
 
   it('leaves finance transaction notes unchanged when updating amount only', async () => {
@@ -648,6 +727,39 @@ describe('route validation', () => {
 
     assert.equal(response.status, 400);
     assertValidationDetail(response.body, 'body.draft_actions.0.title');
+  });
+
+  it('rejects invalid inbox recurrence rules before applying captures', async () => {
+    const { request, db } = setupTestApp();
+    const { createIngestion } = require('../lib/integrations/message-ingestions');
+
+    const ingestion = createIngestion({
+      provider: 'telegram',
+      providerUserId: '123',
+      providerChatId: '555',
+      providerMessageId: 'bad-recurrence',
+      rawText: 'Repeat rent',
+      draftActions: [{
+        kind: 'expense',
+        amount: 1200,
+        date: '2026-06-01',
+        category_name: 'Rent',
+        category_kind: 'expense',
+        recurrence_rule: 'weekly:1@09:00',
+      }],
+    });
+
+    const response = await request.post(`/api/inbox/${ingestion.id}/confirm`);
+    const recurringCount = db.prepare('SELECT COUNT(*) AS count FROM finance_recurring').get().count;
+    const transactionCount = db.prepare('SELECT COUNT(*) AS count FROM finance_transactions').get().count;
+    const failed = db.prepare('SELECT status, error_message FROM message_ingestions WHERE id = ?').get(ingestion.id);
+
+    assert.equal(response.status, 422);
+    assert.equal(response.body.error, 'Failed to apply capture');
+    assert.equal(failed.status, 'failed');
+    assert.match(failed.error_message, /Recurrence rule must be a valid schedule/);
+    assert.equal(recurringCount, 0);
+    assert.equal(transactionCount, 0);
   });
 
   // The previous /api/integrations/config PUT endpoint was removed: server-side

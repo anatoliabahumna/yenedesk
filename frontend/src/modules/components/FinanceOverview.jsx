@@ -119,7 +119,7 @@ export function FinanceOverview({ transactions, categories, summary }) {
     { label: 'Safe per day', value: safePerDay !== null ? formatCurrency(safePerDay) : 'Unset', detail: budgetCap ? `${remainingDays} days left` : 'Set budgets first' },
     { label: 'Burn rate', value: burnRate !== null ? `${burnRate}%` : 'Unset', detail: burnPace !== null ? `${burnPace}% projected` : 'No budget pace' },
     { label: 'Budget cap', value: budgetCap ? formatCurrency(budgetCap) : 'Unset', detail: budgetCap ? `${formatCurrency(Math.max(0, budgetCap - monthExpense))} remaining` : 'No cap set' },
-    { label: 'Largest category', value: largestCategory ? largestCategory.name : 'None', detail: largestCategory ? formatCurrency(largestCategory.value) : 'No expense rows' },
+    { label: 'Largest category', value: largestCategory ? largestCategory.name : 'No expenses yet', detail: largestCategory ? formatCurrency(largestCategory.value) : 'Add expense transactions' },
   ]
 
   return (
@@ -132,7 +132,8 @@ export function FinanceOverview({ transactions, categories, summary }) {
         <div className="grid gap-5 lg:grid-cols-[minmax(0,0.82fr)_minmax(18rem,1fr)]">
           <div>
             <p className="text-xs uppercase text-muted-foreground">Month spend</p>
-            <p className="mt-2 font-data text-5xl font-semibold leading-none text-foreground md:text-[64px]">
+            {/* Keep 64px on desktop to preserve the finance stat's visual alignment. */}
+            <p className="mt-2 font-data text-5xl font-semibold leading-none text-foreground md:text-[4rem]">
               {formatCurrency(monthExpense)}
             </p>
             <p className="mt-3 text-sm text-muted-foreground">
@@ -167,7 +168,7 @@ export function FinanceOverview({ transactions, categories, summary }) {
                     <span className="font-medium text-foreground">{category.name}</span>
                     <span className="font-data text-muted-foreground">{formatCurrency(category.value)}</span>
                   </div>
-                  <div className="h-2 overflow-hidden rounded-full bg-surface-sunken" aria-label={`${category.name} category bar`}>
+                  <div className="h-2 overflow-hidden rounded-full bg-surface-sunken" aria-hidden="true">
                     <div className="h-full rounded-full bg-sky" style={{ width: `${percent}%` }} />
                   </div>
                 </div>

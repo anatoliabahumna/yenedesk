@@ -1,4 +1,5 @@
 const { z } = require('zod');
+const { recurrenceRuleSchema } = require('./recurrence');
 
 const numericIdSchema = z.string().regex(/^\d+$/, 'ID must be a valid number');
 const monthSchema = z.string().regex(/^\d{4}-\d{2}$/, 'Month must be YYYY-MM');
@@ -85,7 +86,7 @@ const createRecurringSchema = z.object({
   body: z.object({
     category_id: z.number().int().positive(),
     amount: z.number().positive(),
-    recurrence_rule: z.string().trim().min(1).max(80),
+    recurrence_rule: recurrenceRuleSchema,
     next_due_date: dateSchema,
     note: z.string().optional().default(''),
     active: activeSchema.optional().default(1),
@@ -97,7 +98,7 @@ const updateRecurringSchema = z.object({
   body: z.object({
     category_id: z.number().int().positive().optional(),
     amount: z.number().positive().optional(),
-    recurrence_rule: z.string().trim().min(1).max(80).optional(),
+    recurrence_rule: recurrenceRuleSchema.optional(),
     next_due_date: dateSchema.optional(),
     note: z.string().optional(),
     active: activeSchema.optional(),
