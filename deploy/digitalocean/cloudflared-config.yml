@@ -2,6 +2,8 @@ tunnel: YOUR_TUNNEL_UUID
 credentials-file: /etc/cloudflared/YOUR_TUNNEL_UUID.json
 
 ingress:
-  - hostname: desk.example.com
-    service: http://localhost:8080
+  - hostname: app.yenedesk.com
+    service: http://localhost:80
+  - hostname: api.yenedesk.com
+    service: http://localhost:80
   - service: http_status:404

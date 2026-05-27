@@ -37,6 +37,21 @@ const HOST = process.env.HOST || '127.0.0.1';
 const PORT = process.env.PORT || 3010;
 const TRUST_PROXY = process.env.TRUST_PROXY;
 const IS_PRODUCTION = process.env.NODE_ENV === 'production';
+const FRONTEND_ORIGINS = String(process.env.FRONTEND_URL || process.env.CORS_ALLOWED_ORIGINS || '')
+  .split(',')
+  .map((origin) => origin.trim())
+  .filter(Boolean);
+const { usePostgresDataBackend } = require('./lib/data-mode');
+const USE_POSTGRES_DATA = usePostgresDataBackend();
+
+function publicRuntimeConfig() {
+  return {
+    apiBaseUrl: process.env.PUBLIC_API_BASE_URL || process.env.APP_BASE_URL || '',
+    supabaseUrl: process.env.SUPABASE_URL || '',
+    supabasePublishableKey: process.env.SUPABASE_PUBLISHABLE_KEY || process.env.SUPABASE_ANON_KEY || '',
+    turnstileSiteKey: process.env.TURNSTILE_SITE_KEY || '',
+  };
+}
 
 // Initialize database
 const db = require('./database');
@@ -50,9 +65,7 @@ if (TRUST_PROXY) {
 
 // CORS configuration - allow frontend origin
 const corsOptions = {
-  origin: IS_PRODUCTION
-    ? false
-    : ['http://localhost:5173', 'http://127.0.0.1:5173'],
+  origin: IS_PRODUCTION ? FRONTEND_ORIGINS : ['http://localhost:5173', 'http://127.0.0.1:5173'],
   optionsSuccessStatus: 200,
   credentials: false,
 };
@@ -81,6 +94,12 @@ app.use((req, res, next) => {
 app.use(compression());
 app.use(express.json({ limit: '10mb' })); // Request size limit
 
+app.get('/env.js', (_req, res) => {
+  res.set('Cache-Control', 'no-store');
+  res.type('application/javascript');
+  res.send(`window.__YENEDESK_CONFIG__ = ${JSON.stringify(publicRuntimeConfig())};\n`);
+});
+
 app.use('/api/auth', require('./routes/auth'));
 
 // Auth
@@ -88,30 +107,38 @@ const { authMiddleware } = require('./lib/auth');
 app.use('/api', authMiddleware);
 
 // Routes
-app.use('/api/notes', require('./routes/notes'));
-app.use('/api/journal', require('./routes/journal'));
-app.use('/api/finance', require('./routes/finance'));
-app.use('/api/fitness', require('./routes/fitness'));
-app.use('/api/meal', require('./routes/meals'));
-app.use('/api/tasks', require('./routes/tasks'));
-app.use('/api/commands', require('./routes/commands'));
-app.use('/api/ai', require('./routes/ai'));
-app.use('/api/dashboard', require('./routes/dashboard'));
-app.use('/api/integrations', require('./routes/integrations'));
-app.use('/api/inbox', require('./routes/inbox'));
-app.use('/api/backup', require('./routes/backup'));
-app.use('/api/export', require('./routes/export'));
-app.use('/api/settings', require('./routes/settings'));
+if (USE_POSTGRES_DATA) {
+  app.use('/api', require('./routes/cloud'));
+} else {
+  app.use('/api/notes', require('./routes/notes'));
+  app.use('/api/journal', require('./routes/journal'));
+  app.use('/api/finance', require('./routes/finance'));
+  app.use('/api/fitness', require('./routes/fitness'));
+  app.use('/api/meal', require('./routes/meals'));
+  app.use('/api/tasks', require('./routes/tasks'));
+  app.use('/api/commands', require('./routes/commands'));
+  app.use('/api/ai', require('./routes/ai'));
+  app.use('/api/dashboard', require('./routes/dashboard'));
+  app.use('/api/integrations', require('./routes/integrations'));
+  app.use('/api/inbox', require('./routes/inbox'));
+  app.use('/api/backup', require('./routes/backup'));
+  app.use('/api/export', require('./routes/export'));
+  app.use('/api/settings', require('./routes/settings'));
+}
 
 // Health check
 app.get('/api/health', (req, res) => {
   res.json({ status: 'ok' });
 });
 
-app.get('/api/ready', (req, res) => {
-  const readiness = getReadinessStatus();
-  const statusCode = readiness.status === 'ok' ? 200 : 503;
-  res.status(statusCode).json(readiness);
+app.get('/api/ready', async (req, res, next) => {
+  try {
+    const readiness = await getReadinessStatus();
+    const statusCode = readiness.status === 'ok' ? 200 : 503;
+    res.status(statusCode).json(readiness);
+  } catch (error) {
+    next(error);
+  }
 });
 
 app.use(errorHandler);
@@ -119,11 +146,13 @@ app.use(errorHandler);
 if (require.main === module) {
   assertSafeDevAuthListen({ host: HOST, env: process.env, db, logger });
 
-  const scheduler = createScheduler({
-    db,
-    timezone: process.env.TZ || 'UTC',
-    logger,
-  });
+  const scheduler = USE_POSTGRES_DATA
+    ? { start() {}, stop() {} }
+    : createScheduler({
+      db,
+      timezone: process.env.TZ || 'UTC',
+      logger,
+    });
   scheduler.start();
 
   const server = app.listen(PORT, HOST, () => {

@@ -1,4 +1,5 @@
 const { hasSessionAuthConfigured } = require('./session');
+const { isSupabaseAuthConfigured } = require('./supabase-auth');
 
 function isTruthy(value) {
   return ['1', 'true', 'yes', 'on'].includes(String(value || '').trim().toLowerCase());
@@ -21,7 +22,7 @@ function isDevelopmentAuthBypassEnabled(env = process.env) {
 }
 
 function hasConfiguredApiAuth(env = process.env, db) {
-  return Boolean(String(env.API_KEY || '').trim()) || hasSessionAuthConfigured(db);
+  return Boolean(String(env.API_KEY || '').trim()) || isSupabaseAuthConfigured() || hasSessionAuthConfigured(db);
 }
 
 function assertSafeDevAuthListen({ host, env = process.env, db, logger } = {}) {

@@ -55,6 +55,10 @@ final class WorkspaceStore: ObservableObject {
         client.attach(cache: cache)
     }
 
+    func attach(authSession: (any AuthSessionProviding)?) {
+        client.attach(authSession: authSession)
+    }
+
     func clearOfflineCache() {
         offlineCache?.removeAll()
     }

@@ -3,8 +3,6 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Loader2, Save } from 'lucide-react'
 import { SectionCard } from '@/components/app/SectionCard'
 import { Button } from '@/components/ui/button'
-import { FieldLabel } from '@/components/ui/field-label'
-import { Select } from '@/components/ui/select'
 import { useToast } from '@/components/ui/use-toast'
 import { apiJsonRequest } from '@/lib/api'
 import { queryKeys } from '@/lib/query'
@@ -57,14 +55,13 @@ export function CorePanel() {
       'user.locale': coreSettings['user.locale'],
       'finance.currency': coreSettings['finance.currency'],
       'journal.prompt': coreSettings['journal.prompt'],
-      'backup.schedule': coreSettings['backup.schedule'],
     })
   }
 
   return (
     <SectionCard
       title="Core Modules"
-      description="Shared preferences used by Tasks, Notes, Journals, Finance, and backup scheduling."
+      description="Shared preferences used by Tasks, Notes, Journals, and Finance."
       action={<StatusChip>{coreSettings['finance.currency']}</StatusChip>}
     >
       {coreSettingsQuery.isLoading ? (
@@ -98,20 +95,6 @@ export function CorePanel() {
               placeholder="USD"
               hint="One currency per workspace."
             />
-            <div className="space-y-2">
-              <FieldLabel htmlFor="backup-schedule">Backup schedule</FieldLabel>
-              <Select
-                id="backup-schedule"
-                value={coreSettings['backup.schedule'] || 'off'}
-                onChange={(event) => setCoreSettings((current) => ({ ...current, 'backup.schedule': event.target.value }))}
-              >
-                <option value="off">Off</option>
-                <option value="daily">Daily</option>
-                <option value="weekly">Weekly</option>
-                <option value="monthly">Monthly</option>
-              </Select>
-              <p className="text-xs text-muted-foreground">The scheduler reads this preference for future automatic backups.</p>
-            </div>
           </div>
 
           <ConfigField

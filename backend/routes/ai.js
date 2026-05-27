@@ -15,7 +15,9 @@ const {
 } = require('../lib/ai/conversations');
 const { getBaseExternalKey } = require('../lib/ai/external-key');
 const { chatComplete: defaultChatComplete } = require('../lib/ai/client');
+const { assertAIConfig } = require('../lib/ai/config');
 const { runAgent } = require('../lib/ai/agent');
+const { getUserAIConfig } = require('../lib/user-secrets');
 const { validate } = require('../validators/middleware');
 const { askQuestionSchema } = require('../validators/dashboard');
 const {
@@ -145,6 +147,7 @@ async function runAsk(req, { stream = false, writeEvent, conversation: selectedC
   if (!conversation) {
     throw createHttpError(404, 'Conversation not found');
   }
+  const aiConfig = getUserAIConfig(req.userId || req.user?.id || 'legacy_owner') || assertAIConfig();
 
   const result = await runAgent({
     surface: 'web',
@@ -153,6 +156,7 @@ async function runAsk(req, { stream = false, writeEvent, conversation: selectedC
     options: {
       requestId: `web:${conversation.id}:${Date.now()}`,
       chatComplete: stream ? createStreamingChatComplete(writeEvent) : undefined,
+      config: aiConfig,
       scope,
       contextRef,
       ephemeralMessages: [ephemeralContextMessage(contextRef)].filter(Boolean),

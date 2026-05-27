@@ -1,8 +1,11 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const db = require('../database');
+const { ping } = require('./postgres');
+const { usePostgresDataBackend } = require('./data-mode');
 const { hasSessionAuthConfigured } = require('./session');
 const { getIntegrationStatus } = require('./integrations/config');
+const { isSupabaseAuthConfigured } = require('./supabase-auth');
 
 const DEFAULT_RELEASE_ROOT = '/opt/yenedesk/current';
 const DEFAULT_SHARED_ENV_PATH = '/opt/yenedesk/shared/backend.env';
@@ -19,8 +22,12 @@ function makeCheck(status, detail = null) {
   return detail ? { status, detail } : { status };
 }
 
-function checkDatabase() {
+async function checkDatabase() {
   try {
+    if (usePostgresDataBackend()) {
+      await ping();
+      return makeCheck('ok');
+    }
     db.prepare('SELECT 1 AS ok').get();
     return makeCheck('ok');
   } catch (error) {
@@ -29,12 +36,14 @@ function checkDatabase() {
 }
 
 function checkSessionAuth() {
+  if (isSupabaseAuthConfigured()) return makeCheck('ok', 'supabase');
   return hasSessionAuthConfigured()
     ? makeCheck('ok')
     : makeCheck('error', 'ADMIN_PASSWORD or SESSION_SECRET is missing');
 }
 
 function checkAI() {
+  if (usePostgresDataBackend()) return makeCheck('ok', 'user BYOK');
   const status = getIntegrationStatus().ai;
   return status.configured
     ? makeCheck('ok')
@@ -42,6 +51,7 @@ function checkAI() {
 }
 
 function checkTelegram() {
+  if (usePostgresDataBackend()) return makeCheck('ok', 'user BYOK');
   const status = getIntegrationStatus().telegram;
   return status.configured
     ? makeCheck('ok')
@@ -65,9 +75,9 @@ function checkReleaseStructure() {
   return makeCheck('ok', releaseRoot);
 }
 
-function getReadinessStatus() {
+async function getReadinessStatus() {
   const checks = {
-    db: checkDatabase(),
+    db: await checkDatabase(),
     sessionAuth: checkSessionAuth(),
     ai: checkAI(),
     telegram: checkTelegram(),

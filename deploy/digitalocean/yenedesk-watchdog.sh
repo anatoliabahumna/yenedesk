@@ -2,13 +2,40 @@
 set -euo pipefail
 
 ENV_FILE="/opt/yenedesk/shared/backend.env"
-BOT_HOSTNAME="${BOT_HOSTNAME:-}"
+APP_HOSTNAME="${APP_HOSTNAME:-}"
+API_HOSTNAME="${API_HOSTNAME:-}"
 
-if [[ -z "$BOT_HOSTNAME" && -f "$ENV_FILE" ]]; then
-  raw_base_url="$(grep -E '^APP_BASE_URL=' "$ENV_FILE" | tail -n1 | cut -d= -f2- || true)"
-  if [[ -n "$raw_base_url" ]]; then
-    BOT_HOSTNAME="$(printf '%s' "$raw_base_url" | sed -E 's#^https?://([^/]+).*#\1#')"
+env_value() {
+  local key="$1"
+  if [[ ! -f "$ENV_FILE" ]]; then
+    return 0
   fi
+  awk -F= -v key="$key" '
+    $0 !~ /^[[:space:]]*#/ && $1 == key {
+      sub(/^[^=]*=/, "")
+      gsub(/^[[:space:]]+|[[:space:]]+$/, "")
+      gsub(/^"|"$/, "")
+      gsub(/^'\''|'\''$/, "")
+      print
+      exit
+    }
+  ' "$ENV_FILE"
+}
+
+host_from_url() {
+  node -e "try { console.log(new URL(process.argv[1]).host) } catch { process.exit(0) }" "$1"
+}
+
+if [[ -z "$APP_HOSTNAME" ]]; then
+  APP_HOSTNAME="$(host_from_url "$(env_value FRONTEND_URL)")"
+fi
+
+if [[ -z "$API_HOSTNAME" ]]; then
+  api_base="$(env_value PUBLIC_API_BASE_URL)"
+  if [[ -z "$api_base" ]]; then
+    api_base="$(env_value APP_BASE_URL)"
+  fi
+  API_HOSTNAME="$(host_from_url "$api_base")"
 fi
 
 restart_and_verify() {
@@ -25,21 +52,19 @@ check_backend() {
 }
 
 check_desk() {
-  curl --fail --silent --show-error --max-time 10 http://127.0.0.1:8080 >/dev/null
+  if [[ -n "$APP_HOSTNAME" ]]; then
+    curl --fail --silent --show-error --max-time 10 -H "Host: ${APP_HOSTNAME}" http://127.0.0.1 >/dev/null
+  else
+    curl --fail --silent --show-error --max-time 10 http://127.0.0.1 >/dev/null
+  fi
 }
 
-check_bot() {
-  curl \
-    --fail \
-    --silent \
-    --show-error \
-    --max-time 10 \
-    -H "Host: ${BOT_HOSTNAME}" \
-    http://127.0.0.1/api/health >/dev/null
-}
-
-check_cloudflared() {
-  curl --fail --silent --show-error --max-time 10 http://127.0.0.1:20241/metrics >/dev/null
+check_api_proxy() {
+  if [[ -n "$API_HOSTNAME" ]]; then
+    curl --fail --silent --show-error --max-time 10 -H "Host: ${API_HOSTNAME}" http://127.0.0.1/api/health >/dev/null
+  else
+    curl --fail --silent --show-error --max-time 10 http://127.0.0.1/api/health >/dev/null
+  fi
 }
 
 systemctl is-active --quiet yenedesk-backend || restart_and_verify yenedesk-backend check_backend
@@ -47,10 +72,4 @@ check_backend || restart_and_verify yenedesk-backend check_backend
 
 systemctl is-active --quiet nginx || restart_and_verify nginx check_desk
 check_desk || restart_and_verify nginx check_desk
-
-if [[ -n "$BOT_HOSTNAME" ]]; then
-  check_bot || restart_and_verify nginx check_bot
-fi
-
-systemctl is-active --quiet cloudflared || restart_and_verify cloudflared check_cloudflared
-check_cloudflared || restart_and_verify cloudflared check_cloudflared
+check_api_proxy || restart_and_verify nginx check_api_proxy

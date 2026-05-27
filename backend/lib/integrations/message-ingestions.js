@@ -330,7 +330,9 @@ function enableModuleSetting(module) {
 // Apply ingestion — transactionally insert records into the workspace
 // ---------------------------------------------------------------------------
 
-const applyIngestionTransaction = db.transaction((id) => {
+const applyIngestionTransaction = db.isPostgresDataBackend ? () => {
+  throw new Error('Legacy SQLite ingestion application is unavailable for the Postgres data backend');
+} : db.transaction((id) => {
   const row = db.prepare('SELECT * FROM message_ingestions WHERE id = ?').get(id);
   const ingestion = mapIngestion(row);
 

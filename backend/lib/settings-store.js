@@ -14,6 +14,7 @@ let userTimezoneCache = {
 };
 
 function getSavedSetting(key) {
+  if (db.isPostgresDataBackend) return '';
   const row = db.prepare('SELECT value FROM app_settings WHERE key = ?').get(key);
   return row ? String(row.value || '').trim() : '';
 }

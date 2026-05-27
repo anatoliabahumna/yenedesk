@@ -45,6 +45,7 @@ DATABASE_PATH="${DATABASE_PATH:-/var/lib/yenedesk/database.db}"
 BACKEND_SERVICE="${BACKEND_SERVICE:-yenedesk-backend}"
 APP_GROUP="${APP_GROUP:-www-data}"
 BOT_HOSTNAME="${BOT_HOSTNAME:-}"
+SKIP_SQLITE_BACKUP="${SKIP_SQLITE_BACKUP:-}"
 VERIFY_SCRIPT_RELATIVE="deploy/digitalocean/verify.sh"
 BACKUP_SCRIPT_RELATIVE="deploy/digitalocean/sqlite-backup.js"
 
@@ -90,6 +91,35 @@ cleanup_temp_release() {
   if [[ -n "$TEMP_RELEASE" && -d "$TEMP_RELEASE" ]]; then
     rm -rf "$TEMP_RELEASE"
   fi
+}
+
+env_value() {
+  local key="$1"
+  if [[ ! -f "$SHARED_ENV_FILE" ]]; then
+    return 0
+  fi
+  awk -F= -v key="$key" '
+    $0 !~ /^[[:space:]]*#/ && $1 == key {
+      sub(/^[^=]*=/, "")
+      gsub(/^[[:space:]]+|[[:space:]]+$/, "")
+      gsub(/^"|"$/, "")
+      gsub(/^'\''|'\''$/, "")
+      print
+      exit
+    }
+  ' "$SHARED_ENV_FILE"
+}
+
+should_skip_sqlite_backup() {
+  local data_backend
+  local database_url
+  data_backend="$(env_value DATA_BACKEND | tr '[:upper:]' '[:lower:]')"
+  database_url="$(env_value DATABASE_URL)"
+
+  [[ "$SKIP_SQLITE_BACKUP" == "1" ]] && return 0
+  [[ "$data_backend" == "postgres" || "$data_backend" == "supabase" ]] && return 0
+  [[ -n "$database_url" ]] && return 0
+  return 1
 }
 
 diagnostics() {
@@ -173,13 +203,20 @@ chgrp -R "$APP_GROUP" "$NEW_RELEASE"
 chmod -R g+rX "$NEW_RELEASE"
 
 timestamp="$(date -u +%Y%m%dT%H%M%SZ)"
-backup_path="${BACKUP_DIR}/yenedesk-${timestamp}-${RELEASE_SHA}.db"
-BACKEND_NODE_MODULES="${NEW_RELEASE}/backend/node_modules" \
-  node "${NEW_RELEASE}/${BACKUP_SCRIPT_RELATIVE}" "$DATABASE_PATH" "$backup_path"
+backup_path=""
+if should_skip_sqlite_backup; then
+  echo "Skipping SQLite backup for Postgres/Supabase deployment"
+else
+  backup_path="${BACKUP_DIR}/yenedesk-${timestamp}-${RELEASE_SHA}.db"
+  BACKEND_NODE_MODULES="${NEW_RELEASE}/backend/node_modules" \
+    node "${NEW_RELEASE}/${BACKUP_SCRIPT_RELATIVE}" "$DATABASE_PATH" "$backup_path"
+fi
 
-mapfile -t old_backups < <(ls -1dt "${BACKUP_DIR}"/yenedesk-*.db 2>/dev/null | sed -n '11,$p')
-if [[ ${#old_backups[@]} -gt 0 ]]; then
-  rm -f "${old_backups[@]}"
+if [[ -n "$backup_path" ]]; then
+  mapfile -t old_backups < <(ls -1dt "${BACKUP_DIR}"/yenedesk-*.db 2>/dev/null | sed -n '11,$p')
+  if [[ ${#old_backups[@]} -gt 0 ]]; then
+    rm -f "${old_backups[@]}"
+  fi
 fi
 
 switch_current_link "$NEW_RELEASE"

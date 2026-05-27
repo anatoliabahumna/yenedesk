@@ -187,6 +187,7 @@ final class APIClient: ObservableObject, APIClientProtocol {
 
     let configuration: AppConfiguration
     private let session: any URLSessionDataLoading
+    private var authSession: (any AuthSessionProviding)?
     private let encoder: JSONEncoder
     private var cache: OfflineCache?
 
@@ -194,7 +195,7 @@ final class APIClient: ObservableObject, APIClientProtocol {
 
     var lastRequestUsedCache: Bool { lastMetadata?.isCached ?? false }
 
-    init(configuration: AppConfiguration, session: (any URLSessionDataLoading)? = nil) {
+    init(configuration: AppConfiguration, session: (any URLSessionDataLoading)? = nil, authSession: (any AuthSessionProviding)? = nil) {
         self.configuration = configuration
         let sessionConfiguration = URLSessionConfiguration.default
         sessionConfiguration.httpCookieStorage = nil
@@ -203,11 +204,16 @@ final class APIClient: ObservableObject, APIClientProtocol {
         sessionConfiguration.requestCachePolicy = .reloadIgnoringLocalCacheData
         sessionConfiguration.timeoutIntervalForRequest = 30
         self.session = session ?? URLSession(configuration: sessionConfiguration)
+        self.authSession = authSession
         self.encoder = JSONEncoder()
     }
 
     func attach(cache: OfflineCache) {
         self.cache = cache
+    }
+
+    func attach(authSession: (any AuthSessionProviding)?) {
+        self.authSession = authSession
     }
 
     func get<Response: Decodable & Sendable>(_ path: String, query: [URLQueryItem] = [], cacheable: Bool? = nil) async throws -> Response {
@@ -228,8 +234,9 @@ final class APIClient: ObservableObject, APIClientProtocol {
 
     func cached<Response: Decodable & Sendable>(_ endpoint: APIEndpoint) async throws -> APIResult<Response>? {
         let url = try makeURL(path: endpoint.path, query: endpoint.query)
+        guard let cacheKey = await scopedCacheKey(for: url) else { return nil }
         let result: APIResult<Response>? = try await decodeCached(
-            cacheKey: url.absoluteString,
+            cacheKey: cacheKey,
             path: endpoint.path,
             statusCode: nil,
             message: "Showing cached data while refreshing."
@@ -303,6 +310,9 @@ final class APIClient: ObservableObject, APIClientProtocol {
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         request.setValue("YeneDesk-Native-Local", forHTTPHeaderField: "X-YeneDesk-Client")
         request.setValue(configuration.deviceId, forHTTPHeaderField: "X-YeneDesk-Device-Id")
+        if let accessToken = await authSession?.accessToken() {
+            request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
+        }
         if let activeConvId = configuration.activeConversationId {
             request.setValue(activeConvId, forHTTPHeaderField: "X-YeneDesk-Conversation-Id")
         }
@@ -312,7 +322,7 @@ final class APIClient: ObservableObject, APIClientProtocol {
         }
 
         let canUseCache = cacheable ?? (method == .get)
-        let cacheKey = url.absoluteString
+        let cacheKey = await scopedCacheKey(for: url)
         var attempt = 0
 
         while true {
@@ -329,11 +339,16 @@ final class APIClient: ObservableObject, APIClientProtocol {
                         continue
                     }
                     if canUseCache,
+                       let cacheKey,
                        let cached: APIResult<Response> = try await decodeCached(cacheKey: cacheKey, path: path, statusCode: httpResponse.statusCode, message: "Server returned \(httpResponse.statusCode). Showing the last cached snapshot.") {
                         lastMetadata = cached.metadata
                         return cached
                     }
-                    throw makeServerError(data: data, status: httpResponse.statusCode)
+                    let serverError = makeServerError(data: data, status: httpResponse.statusCode)
+                    if case .unauthorized = serverError {
+                        await authSession?.handleUnauthorized()
+                    }
+                    throw serverError
                 }
 
                 let value: Response
@@ -341,6 +356,7 @@ final class APIClient: ObservableObject, APIClientProtocol {
                     value = try await Self.decode(responseType, from: data)
                 } catch {
                     if canUseCache,
+                       let cacheKey,
                        !Self.isCancellation(error),
                        let cached: APIResult<Response> = try await decodeCached(cacheKey: cacheKey, path: path, statusCode: httpResponse.statusCode, message: "Server response changed. Showing the last readable snapshot.") {
                         lastMetadata = cached.metadata
@@ -348,7 +364,7 @@ final class APIClient: ObservableObject, APIClientProtocol {
                     }
                     throw error
                 }
-                if canUseCache { cache?.store(data, forKey: cacheKey) }
+                if canUseCache, let cacheKey { cache?.store(data, forKey: cacheKey) }
                 let metadata = APIResponseMetadata(path: path, source: .live, receivedAt: Date(), cachedAt: nil, statusCode: httpResponse.statusCode, message: nil)
                 lastMetadata = metadata
                 return APIResult(value: value, metadata: metadata)
@@ -360,6 +376,7 @@ final class APIClient: ObservableObject, APIClientProtocol {
                 }
                 if let apiError = error as? APIError {
                     if canUseCache,
+                       let cacheKey,
                        apiError.isTransportLike,
                        let cached: APIResult<Response> = try await decodeCached(cacheKey: cacheKey, path: path, statusCode: nil, message: "Backend unavailable. Showing cached data from the last successful refresh.") {
                         lastMetadata = cached.metadata
@@ -368,6 +385,7 @@ final class APIClient: ObservableObject, APIClientProtocol {
                     throw apiError
                 }
                 if canUseCache,
+                   let cacheKey,
                    let cached: APIResult<Response> = try await decodeCached(cacheKey: cacheKey, path: path, statusCode: nil, message: "Backend unavailable. Showing cached data from the last successful refresh.") {
                     lastMetadata = cached.metadata
                     return cached
@@ -384,6 +402,14 @@ final class APIClient: ObservableObject, APIClientProtocol {
             return "\(error.localizedDescription)\n\(reason)\n\(detail)"
         }
         return "\(error.localizedDescription)\n\(detail)"
+    }
+
+    private func scopedCacheKey(for url: URL) async -> String? {
+        guard let ownerId = await authSession?.userId(),
+              !ownerId.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            return nil
+        }
+        return "user:\(ownerId):\(url.absoluteString)"
     }
 
     private func decodeCached<Response: Decodable & Sendable>(cacheKey: String, path: String, statusCode: Int?, message: String?) async throws -> APIResult<Response>? {
@@ -512,6 +538,9 @@ final class APIClient: ObservableObject, APIClientProtocol {
                     request.setValue("text/event-stream", forHTTPHeaderField: "Accept")
                     request.setValue("YeneDesk-Native-Local", forHTTPHeaderField: "X-YeneDesk-Client")
                     request.setValue(configuration.deviceId, forHTTPHeaderField: "X-YeneDesk-Device-Id")
+                    if let accessToken = await authSession?.accessToken() {
+                        request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
+                    }
                     if let activeConvId = configuration.activeConversationId {
                         request.setValue(activeConvId, forHTTPHeaderField: "X-YeneDesk-Conversation-Id")
                     }
@@ -525,6 +554,10 @@ final class APIClient: ObservableObject, APIClientProtocol {
                     }
                     
                     guard httpResponse.statusCode == 200 else {
+                        if httpResponse.statusCode == 401 {
+                            await authSession?.handleUnauthorized()
+                            throw APIError.unauthorized
+                        }
                         throw APIError.server(status: httpResponse.statusCode, message: "SSE connection failed")
                     }
                     

@@ -32,6 +32,17 @@ const EDIT_RESOLVERS = {
   delete_meal: findRecentMeal,
 };
 
+const DEFAULT_WORKSPACE = {
+  loadThread,
+  executeQuery,
+  executeNotesSemantic,
+  createIngestion,
+  findRecentTransaction,
+  findRecentTask,
+  findRecentWorkout,
+  findRecentMeal,
+};
+
 function inputText(input) {
   if (typeof input === 'string') return input;
   return String(input?.text || '');
@@ -136,12 +147,13 @@ function draftActionsForResult(result) {
   return kind ? [{ kind, ...result.payload }] : [];
 }
 
-function resolveMutationMatch({ toolName, payload, input, options }) {
+async function resolveMutationMatch({ toolName, payload, input, options, workspace }) {
   const resolver = EDIT_RESOLVERS[toolName];
   if (!resolver || !payload?.match) return null;
+  const workspaceResolver = workspace?.[resolver.name] || resolver;
 
   const tz = inputValue(input, 'tz') || options?.tz || getUserTimezone();
-  const target = resolver({
+  const target = await workspaceResolver({
     contains: payload.match.content_contains,
     withinDays: payload.match.recent_within_days,
     date: payload.match.date,
@@ -187,7 +199,7 @@ function fallbackProviderMessageId(surface, conversationId, input) {
   return `${conversationId}:${hash}`;
 }
 
-function stageMutation({ surface, conversationId, input, options, actions }) {
+async function stageMutation({ surface, conversationId, input, options, actions, workspace }) {
   if (surface === 'eval') {
     return {
       id: null,
@@ -196,7 +208,7 @@ function stageMutation({ surface, conversationId, input, options, actions }) {
     };
   }
 
-  return createIngestion({
+  return workspace.createIngestion({
     provider: surface,
     providerUserId: options.providerUserId || surface,
     providerChatId: options.providerChatId || conversationId,
@@ -245,13 +257,14 @@ async function runAgent({
   }
 
   const chatComplete = options.chatComplete || defaultChatComplete;
+  const workspace = options.workspace || DEFAULT_WORKSPACE;
   const text = inputText(input);
   const attachments = Array.isArray(inputValue(input, 'attachments')) ? inputValue(input, 'attachments') : [];
   const today = inputValue(input, 'today') || options.today || getLocalDateString();
   const systemPrompt = buildSystemPrompt(options);
   const messages = [];
   messages.push(
-    ...loadThread(conversationId).filter((row) => !isLegacyHiddenContextRow(row)).map(messageFromRow),
+    ...(await workspace.loadThread(conversationId)).filter((row) => !isLegacyHiddenContextRow(row)).map(messageFromRow),
     ...normalizedEphemeralMessages(options.ephemeralMessages),
     { role: 'user', content: `${parsePrompt.todaySuffix(today)}\n\n${text}` }
   );
@@ -316,14 +329,14 @@ async function runAgent({
         }
 
         const query = withDateContext(normalized.payload, input, options);
-        const data = executeQuery(query);
+        const data = await workspace.executeQuery(query);
         messages.push(toolResultMessage(call.name, query, data));
         continue;
       }
 
       if (call.name === 'search_notes_semantic') {
         const query = parseArguments(call) || {};
-        const data = await executeNotesSemantic(query);
+        const data = await workspace.executeNotesSemantic(query);
         messages.push(toolResultMessage(call.name, query, data));
         continue;
       }
@@ -335,11 +348,12 @@ async function runAgent({
           continue;
         }
 
-        const resolved = resolveMutationMatch({
+        const resolved = await resolveMutationMatch({
           toolName: call.name,
           payload: normalized.payload,
           input,
           options,
+          workspace,
         });
         if (resolved?.error) {
           messages.push(toolResultMessage(call.name, normalized.payload, { error: resolved.error }));
@@ -353,12 +367,13 @@ async function runAgent({
     }
 
     if (draftActions.length) {
-      const ingestion = stageMutation({
+      const ingestion = await stageMutation({
         surface,
         conversationId,
         input,
         options,
         actions: draftActions,
+        workspace,
       });
       return {
         reply: createPreviewText(draftActions),

@@ -3,8 +3,34 @@ const fs = require('fs');
 const path = require('path');
 const { runMigrations } = require('./lib/migrations');
 const { logger } = require('./lib/logger');
+const { usePostgresDataBackend } = require('./lib/data-mode');
 
 let semanticEnabled = false;
+
+if (usePostgresDataBackend()) {
+  const message = 'SQLite database is disabled because DATA_BACKEND=postgres is active.';
+  const disabled = () => {
+    throw new Error(message);
+  };
+
+  const db = {
+    isPostgresDataBackend: true,
+    isSemanticEnabled: () => false,
+    prepare: disabled,
+    exec: disabled,
+    pragma: disabled,
+    transaction: disabled,
+    close: () => {},
+  };
+
+  globalThis.isSemanticEnabled = db.isSemanticEnabled;
+  logger.info('sqlite database initialization skipped for Postgres data backend');
+  module.exports = db;
+  module.exports.createDatabase = disabled;
+  module.exports.initializeDatabase = disabled;
+  module.exports.isSemanticEnabled = db.isSemanticEnabled;
+  return;
+}
 
 // Startup sequence:
 //   1. Enable pragmas

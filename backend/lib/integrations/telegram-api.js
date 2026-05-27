@@ -1,4 +1,4 @@
-const { assertTelegramConfig, getTelegramConfig, getTelegramWebhookUrl } = require('./config');
+const { getTelegramConfig, getTelegramWebhookUrl } = require('./config');
 const { fetchWithTimeout } = require('../http-client');
 
 function createTelegramApiError(message, status = 502) {
@@ -143,13 +143,25 @@ async function downloadTelegramFile(file, options = {}) {
 }
 
 function setTelegramWebhook(options = {}) {
-  const config = assertTelegramConfig({ requireAppBaseUrl: true });
+  const config = getTelegramConfig();
+  const url = options.url || getTelegramWebhookUrl();
+  const secretToken = options.secretToken || config.webhookSecret;
+  const missing = [];
+
+  if (!url) missing.push('APP_BASE_URL');
+  if (!secretToken) missing.push('TELEGRAM_WEBHOOK_SECRET');
+  if (missing.length) {
+    const error = new Error(`Telegram webhook is not configured. Missing: ${missing.join(', ')}`);
+    error.status = 400;
+    error.expose = true;
+    throw error;
+  }
 
   return telegramRequest(
     'setWebhook',
     {
-      url: options.url || getTelegramWebhookUrl(),
-      secret_token: options.secretToken || config.webhookSecret,
+      url,
+      secret_token: secretToken,
       allowed_updates: ['message', 'callback_query'],
     },
     options,

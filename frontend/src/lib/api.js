@@ -1,8 +1,10 @@
-// 401 event bus — wired up by AuthProvider so that a single expired session
-// anywhere in the app drops the user back to the login screen without every
-// call site having to handle it explicitly.
+import { isSupabaseConfigured, supabase } from './supabase'
+import { publicConfigValue } from './runtime-config'
+
+// 401 event bus: AuthProvider signs out the Supabase session when an API token
+// is rejected anywhere in the product.
 const unauthorizedListeners = new Set()
-const UNAUTHORIZED_SAFE_PATH_PREFIXES = ['/api/auth/login', '/api/auth/session']
+const UNAUTHORIZED_SAFE_PATH_PREFIXES = []
 
 export function onUnauthorized(listener) {
   unauthorizedListeners.add(listener)
@@ -13,7 +15,8 @@ export function onUnauthorized(listener) {
 
 function isUnauthorizedSafePath(url) {
   if (typeof url !== 'string') return false
-  return UNAUTHORIZED_SAFE_PATH_PREFIXES.some((prefix) => url.startsWith(prefix))
+  const pathname = url.startsWith('http') ? new URL(url).pathname : url
+  return UNAUTHORIZED_SAFE_PATH_PREFIXES.some((prefix) => pathname.startsWith(prefix))
 }
 
 function emitUnauthorized(url) {
@@ -27,37 +30,42 @@ function emitUnauthorized(url) {
   }
 }
 
-function readCookieValue(name) {
-  if (typeof document === 'undefined') return ''
-  return document.cookie
-    .split(';')
-    .map((entry) => entry.trim())
-    .find((entry) => entry.startsWith(`${name}=`))
-    ?.slice(name.length + 1) || ''
+function apiUrl(url) {
+  if (typeof url !== 'string' || !url.startsWith('/api')) return url
+  const baseUrl = publicConfigValue('apiBaseUrl', 'VITE_API_BASE_URL')
+  if (!baseUrl) return url
+  return `${baseUrl.replace(/\/+$/, '')}${url}`
 }
 
-export function apiFetch(url, options = {}) {
+async function getAccessToken() {
+  if (!isSupabaseConfigured || !supabase) return ''
+  const { data, error } = await supabase.auth.getSession()
+  if (error) return ''
+  return data.session?.access_token || ''
+}
+
+export async function apiFetch(url, options = {}) {
   const headers = { ...options.headers };
-  const method = String(options.method || 'GET').toUpperCase();
+  const resolvedUrl = apiUrl(url)
 
   if (options.body && !headers['Content-Type']) {
     headers['Content-Type'] = 'application/json';
   }
 
-  if (!['GET', 'HEAD', 'OPTIONS'].includes(method) && !headers['X-CSRF-Token']) {
-    const csrfToken = readCookieValue('yenedesk_csrf')
-    if (csrfToken) {
-      headers['X-CSRF-Token'] = csrfToken
+  if (!headers.Authorization) {
+    const token = await getAccessToken()
+    if (token) {
+      headers.Authorization = `Bearer ${token}`
     }
   }
 
-  return fetch(url, {
-    credentials: 'same-origin',
+  return fetch(resolvedUrl, {
+    credentials: 'omit',
     ...options,
     headers,
   }).then((response) => {
     if (response.status === 401) {
-      emitUnauthorized(url)
+      emitUnauthorized(resolvedUrl)
     }
     return response
   });

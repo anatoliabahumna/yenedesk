@@ -18,6 +18,9 @@
 		00000000000000000000002E /* YeneDeskNative/Persistence/CachedResponse.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000002D /* YeneDeskNative/Persistence/CachedResponse.swift */; };
 		000000000000000000000030 /* YeneDeskNative/Persistence/OfflineCache.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000002F /* YeneDeskNative/Persistence/OfflineCache.swift */; };
 		000000000000000000000032 /* YeneDeskNative/Security/LocalDevelopmentNotes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000031 /* YeneDeskNative/Security/LocalDevelopmentNotes.swift */; };
+		00000000000000000000007D /* YeneDeskNative/Security/KeychainStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000007E /* YeneDeskNative/Security/KeychainStore.swift */; };
+		00000000000000000000007F /* YeneDeskNative/Security/SupabaseAuthStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000080 /* YeneDeskNative/Security/SupabaseAuthStore.swift */; };
+		000000000000000000000081 /* YeneDeskNative/Features/Setup/AuthGateView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000082 /* YeneDeskNative/Features/Setup/AuthGateView.swift */; };
 		000000000000000000000034 /* YeneDeskNative/Utilities/DashboardComposer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000033 /* YeneDeskNative/Utilities/DashboardComposer.swift */; };
 		000000000000000000000036 /* YeneDeskNative/Utilities/DateUtilities.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000035 /* YeneDeskNative/Utilities/DateUtilities.swift */; };
 		000000000000000000000038 /* YeneDeskNative/Utilities/Formatters.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000037 /* YeneDeskNative/Utilities/Formatters.swift */; };
@@ -81,6 +84,9 @@
 		00000000000000000000002D /* YeneDeskNative/Persistence/CachedResponse.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = YeneDeskNative/Persistence/CachedResponse.swift; sourceTree = SOURCE_ROOT; };
 		00000000000000000000002F /* YeneDeskNative/Persistence/OfflineCache.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = YeneDeskNative/Persistence/OfflineCache.swift; sourceTree = SOURCE_ROOT; };
 		000000000000000000000031 /* YeneDeskNative/Security/LocalDevelopmentNotes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = YeneDeskNative/Security/LocalDevelopmentNotes.swift; sourceTree = SOURCE_ROOT; };
+		00000000000000000000007E /* YeneDeskNative/Security/KeychainStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = YeneDeskNative/Security/KeychainStore.swift; sourceTree = SOURCE_ROOT; };
+		000000000000000000000080 /* YeneDeskNative/Security/SupabaseAuthStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = YeneDeskNative/Security/SupabaseAuthStore.swift; sourceTree = SOURCE_ROOT; };
+		000000000000000000000082 /* YeneDeskNative/Features/Setup/AuthGateView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = YeneDeskNative/Features/Setup/AuthGateView.swift; sourceTree = SOURCE_ROOT; };
 		000000000000000000000033 /* YeneDeskNative/Utilities/DashboardComposer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = YeneDeskNative/Utilities/DashboardComposer.swift; sourceTree = SOURCE_ROOT; };
 		000000000000000000000035 /* YeneDeskNative/Utilities/DateUtilities.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = YeneDeskNative/Utilities/DateUtilities.swift; sourceTree = SOURCE_ROOT; };
 		000000000000000000000037 /* YeneDeskNative/Utilities/Formatters.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = YeneDeskNative/Utilities/Formatters.swift; sourceTree = SOURCE_ROOT; };
@@ -161,6 +167,8 @@
 				00000000000000000000002D /* YeneDeskNative/Persistence/CachedResponse.swift */,
 				00000000000000000000002F /* YeneDeskNative/Persistence/OfflineCache.swift */,
 				000000000000000000000031 /* YeneDeskNative/Security/LocalDevelopmentNotes.swift */,
+				00000000000000000000007E /* YeneDeskNative/Security/KeychainStore.swift */,
+				000000000000000000000080 /* YeneDeskNative/Security/SupabaseAuthStore.swift */,
 				000000000000000000000033 /* YeneDeskNative/Utilities/DashboardComposer.swift */,
 				000000000000000000000035 /* YeneDeskNative/Utilities/DateUtilities.swift */,
 				000000000000000000000037 /* YeneDeskNative/Utilities/Formatters.swift */,
@@ -173,6 +181,7 @@
 				000000000000000000000043 /* YeneDeskNative/Features/Review/ReviewViewModel.swift */,
 				000000000000000000000045 /* YeneDeskNative/Features/Today/TodayViewModel.swift */,
 				000000000000000000000047 /* YeneDeskNative/Features/Setup/ConnectionSetupView.swift */,
+				000000000000000000000082 /* YeneDeskNative/Features/Setup/AuthGateView.swift */,
 				000000000000000000000049 /* YeneDeskNative/Features/Desk/InboxView.swift */,
 				00000000000000000000007A /* YeneDeskNative/Features/Desk/DeskChatView.swift */,
 				00000000000000000000004B /* YeneDeskNative/Features/Track/LogsView.swift */,
@@ -336,6 +345,8 @@
 				00000000000000000000002E /* YeneDeskNative/Persistence/CachedResponse.swift in Sources */,
 				000000000000000000000030 /* YeneDeskNative/Persistence/OfflineCache.swift in Sources */,
 				000000000000000000000032 /* YeneDeskNative/Security/LocalDevelopmentNotes.swift in Sources */,
+				00000000000000000000007D /* YeneDeskNative/Security/KeychainStore.swift in Sources */,
+				00000000000000000000007F /* YeneDeskNative/Security/SupabaseAuthStore.swift in Sources */,
 				000000000000000000000034 /* YeneDeskNative/Utilities/DashboardComposer.swift in Sources */,
 				000000000000000000000036 /* YeneDeskNative/Utilities/DateUtilities.swift in Sources */,
 				000000000000000000000038 /* YeneDeskNative/Utilities/Formatters.swift in Sources */,
@@ -348,6 +359,7 @@
 				000000000000000000000044 /* YeneDeskNative/Features/Review/ReviewViewModel.swift in Sources */,
 				000000000000000000000046 /* YeneDeskNative/Features/Today/TodayViewModel.swift in Sources */,
 				000000000000000000000048 /* YeneDeskNative/Features/Setup/ConnectionSetupView.swift in Sources */,
+				000000000000000000000081 /* YeneDeskNative/Features/Setup/AuthGateView.swift in Sources */,
 				00000000000000000000004A /* YeneDeskNative/Features/Desk/InboxView.swift in Sources */,
 				000000000000000000000079 /* YeneDeskNative/Features/Desk/DeskChatView.swift in Sources */,
 				00000000000000000000004C /* YeneDeskNative/Features/Track/LogsView.swift in Sources */,

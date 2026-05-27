@@ -4,7 +4,6 @@ import { SegmentedControl, SegmentedPanel } from '@/components/app/SegmentedCont
 import { Surface } from '@/components/ui/surface'
 import { useTheme } from '@/components/use-theme'
 import AiPanel from './settings/AiPanel'
-import BackupPanel from './settings/BackupPanel'
 import CorePanel from './settings/CorePanel'
 import TelegramPanel from './settings/TelegramPanel'
 import WorkspacePanel from './settings/WorkspacePanel'
@@ -44,7 +43,6 @@ export default function Settings() {
         />
         ) : null}
         {activeSection === 'core' ? <CorePanel /> : null}
-        {activeSection === 'backups' ? <BackupPanel /> : null}
         {activeSection === 'integrations' ? (
           <div className="grid gap-6 xl:grid-cols-[0.95fr_1.05fr]">
             <AiPanel />

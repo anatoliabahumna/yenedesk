@@ -1,6 +1,6 @@
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { RefreshCcw, Upload, Repeat2, WalletCards } from 'lucide-react'
+import { RefreshCcw, Repeat2, WalletCards } from 'lucide-react'
 import { Masthead } from '@/components/app/Masthead'
 import { Meter } from '@/components/data/Meter'
 import { Badge } from '@/components/ui/badge'
@@ -9,7 +9,6 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from '@/components/ui/input'
 import { ListRow } from '@/components/ui/list-row'
 import { Surface } from '@/components/ui/surface'
-import { Textarea } from '@/components/ui/textarea'
 import { useToast } from '@/components/ui/use-toast'
 import { TransactionList } from './components/TransactionList'
 import { CategoryList } from './components/CategoryList'
@@ -30,7 +29,6 @@ const TABS = [
   { id: 'transactions', label: 'Transactions' },
   { id: 'budgets', label: 'Budgets' },
   { id: 'recurring', label: 'Recurring' },
-  { id: 'import', label: 'Import' },
   { id: 'categories', label: 'Categories' },
 ]
 
@@ -124,8 +122,6 @@ export default function Finance({ embedded = false } = {}) {
   const [activeTab, setActiveTab] = useState('overview')
   const [month, setMonth] = useState(currentMonth())
   const [quickAdd, setQuickAdd] = useState('')
-  const [importContent, setImportContent] = useState('')
-  const [importPreview, setImportPreview] = useState(null)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [isRecurringDrawerOpen, setIsRecurringDrawerOpen] = useState(false)
   const [isCreatingRecurring, setIsCreatingRecurring] = useState(false)
@@ -364,40 +360,6 @@ export default function Finance({ embedded = false } = {}) {
     }
   }
 
-  const previewImport = async () => {
-    if (!importContent.trim()) return
-    try {
-      const preview = await apiJsonRequest('/api/finance/import/preview', {
-        method: 'POST',
-        body: { file_name: 'pasted.csv', content: importContent },
-      }, 'Failed to preview import')
-      setImportPreview(preview)
-      toast.success('Import preview ready')
-    } catch (error) {
-      toast.error('Import preview failed', error.message)
-    }
-  }
-
-  const commitImport = async () => {
-    if (!importPreview) return
-    try {
-      const result = await apiJsonRequest('/api/finance/import/commit', {
-        method: 'POST',
-        body: {
-          file_id: importPreview.file_id,
-          mapping: importPreview.suggested_mapping,
-          default_category_id: categories.find((category) => category.kind === 'expense')?.id || null,
-        },
-      }, 'Failed to import CSV')
-      setImportContent('')
-      setImportPreview(null)
-      await Promise.all([fetchData(), loadFinanceExtras()])
-      toast.success(`Imported ${result.inserted} transactions`)
-    } catch (error) {
-      toast.error('Import failed', error.message)
-    }
-  }
-
   const openNewCategory = () => {
     setCurrentCategory(null)
     setCategoryForm({ name: '', kind: 'expense' })
@@ -534,7 +496,7 @@ export default function Finance({ embedded = false } = {}) {
             </div>
           )}
         >
-          Month spend, categories, recurring rules, imports, and transaction forms stay in the same ledger.
+          Month spend, categories, recurring rules, and transaction forms stay in the same ledger.
         </Masthead>
       )}
 
@@ -615,51 +577,6 @@ export default function Finance({ embedded = false } = {}) {
             onSubmit={createRecurring}
             isSubmitting={isCreatingRecurring}
           />
-        </SegmentedPanel>
-      ) : null}
-      {activeTab === 'import' ? (
-        <SegmentedPanel idPrefix="finance-section" value="import" className="space-y-4">
-          <Surface className="space-y-3 p-4">
-            <Textarea
-              value={importContent}
-              onChange={(event) => setImportContent(event.target.value)}
-              placeholder="Paste CSV content here"
-              aria-label="CSV import content"
-              className="min-h-48 font-mono text-xs"
-            />
-            <div className="flex flex-wrap gap-2">
-              <Button type="button" onClick={previewImport} disabled={!importContent.trim()}>
-                <Upload className="h-4 w-4" aria-hidden="true" />
-                Preview
-              </Button>
-              <a
-                href={`/api/finance/export?from=${month}-01&to=${month}-31&format=csv`}
-                className="inline-flex h-10 items-center justify-center rounded-md border border-border bg-background/90 px-4 py-2 text-sm font-medium text-foreground hover:bg-accent"
-              >
-                Export CSV
-              </a>
-            </div>
-          </Surface>
-          {importPreview ? (
-            <Surface className="space-y-3 p-4">
-              <p className="text-sm font-semibold text-foreground">Preview: {importPreview.rows.length} sample rows</p>
-              <div className="overflow-x-auto">
-                <table className="min-w-full text-left text-xs">
-                  <thead>
-                    <tr>{importPreview.headers.map((header) => <th key={header} className="border-b border-border px-2 py-2">{header}</th>)}</tr>
-                  </thead>
-                  <tbody>
-                    {importPreview.rows.map((row, rowIndex) => (
-                      <tr key={rowIndex}>
-                        {importPreview.headers.map((header) => <td key={header} className="border-b border-border/40 px-2 py-2">{row[header]}</td>)}
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-              <Button onClick={commitImport}>Import transactions</Button>
-            </Surface>
-          ) : null}
         </SegmentedPanel>
       ) : null}
       {activeTab === 'categories' ? (

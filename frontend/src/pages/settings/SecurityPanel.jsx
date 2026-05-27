@@ -28,8 +28,12 @@ export function SecurityPanel() {
                 : 'No expiry available',
             },
             {
+              label: 'Signed in as',
+              value: session?.email || 'Unknown account',
+            },
+            {
               label: 'Access model',
-              value: 'Admin session from server credentials',
+              value: 'Supabase email and password',
             },
           ]}
         />

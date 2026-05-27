@@ -27,7 +27,7 @@ ProtectKernelModules=true
 ProtectKernelTunables=true
 RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
 
-# Keep app files read-only and persist only the SQLite state directory.
+# Keep app files read-only and allow only legacy local state writes.
 ReadWritePaths=/var/lib/yenedesk
 
 [Install]

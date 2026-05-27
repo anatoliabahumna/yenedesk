@@ -1,24 +1,59 @@
 import { render, screen, waitFor } from '@testing-library/react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mockJsonResponse } from '@/test/http'
 import { AuthProvider, useAuth } from './AuthProvider'
 
+const supabaseMock = vi.hoisted(() => ({
+  auth: {
+    getSession: vi.fn(),
+    onAuthStateChange: vi.fn(() => ({
+      data: {
+        subscription: {
+          unsubscribe: vi.fn(),
+        },
+      },
+    })),
+    signOut: vi.fn(),
+  },
+}))
+
+vi.mock('@/lib/supabase', () => ({
+  isSupabaseConfigured: true,
+  supabase: supabaseMock,
+}))
+
 function Probe() {
-  const { status, error } = useAuth()
+  const { status, error, session } = useAuth()
   return (
     <div>
       <span data-testid="status">{status}</span>
       <span data-testid="error">{error?.message || ''}</span>
+      <span data-testid="email">{session?.email || ''}</span>
     </div>
   )
 }
 
 describe('AuthProvider session bootstrap', () => {
-  afterEach(() => {
-    vi.unstubAllGlobals()
+  beforeEach(() => {
+    supabaseMock.auth.getSession.mockResolvedValue({
+      data: {
+        session: {
+          access_token: 'access-token',
+          expires_at: 1_800_000_000,
+          user: { id: 'user-1', email: 'user@example.com' },
+        },
+      },
+      error: null,
+    })
+    supabaseMock.auth.signOut.mockResolvedValue({ error: null })
   })
 
-  it('keeps backend session failures distinct from logged-out state', async () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.clearAllMocks()
+  })
+
+  it('keeps backend profile failures distinct from logged-out state', async () => {
     vi.stubGlobal('fetch', vi.fn(() => mockJsonResponse({ error: 'Backend unavailable' }, { status: 500 })))
 
     render(
@@ -31,7 +66,7 @@ describe('AuthProvider session bootstrap', () => {
     expect(screen.getByTestId('error')).toHaveTextContent('Backend unavailable')
   })
 
-  it('treats a 401 session response as unauthenticated', async () => {
+  it('treats a 401 profile response as unauthenticated', async () => {
     vi.stubGlobal('fetch', vi.fn(() => mockJsonResponse({ error: 'Authentication required' }, { status: 401 })))
 
     render(
@@ -42,5 +77,23 @@ describe('AuthProvider session bootstrap', () => {
 
     await waitFor(() => expect(screen.getByTestId('status')).toHaveTextContent('unauthenticated'))
     expect(screen.getByTestId('error')).toHaveTextContent('')
+  })
+
+  it('reads the Supabase session and backend profile for authenticated users', async () => {
+    vi.stubGlobal('fetch', vi.fn(() => mockJsonResponse({ id: 'user-1', email: 'profile@example.com' })))
+
+    render(
+      <AuthProvider>
+        <Probe />
+      </AuthProvider>,
+    )
+
+    await waitFor(() => expect(screen.getByTestId('status')).toHaveTextContent('authenticated'))
+    expect(screen.getByTestId('email')).toHaveTextContent('profile@example.com')
+    expect(fetch).toHaveBeenCalledWith('/api/auth/me', expect.objectContaining({
+      headers: expect.objectContaining({
+        Authorization: 'Bearer access-token',
+      }),
+    }))
   })
 })

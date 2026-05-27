@@ -540,12 +540,6 @@ export default function Notes() {
             <StickyNote className="h-4 w-4" aria-hidden="true" />
             Today journal
           </Button>
-          <a
-            href="/api/notes/export"
-            className="inline-flex h-10 items-center justify-center gap-2 rounded-md border border-border bg-background/90 px-4 py-2 text-sm font-medium text-foreground shadow-sm transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
-          >
-            Export
-          </a>
         </div>
         <Button onClick={openNewDialog}>
           <Plus className="h-4 w-4" aria-hidden="true" />

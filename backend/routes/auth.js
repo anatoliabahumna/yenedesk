@@ -2,6 +2,7 @@ const express = require('express');
 const rateLimit = require('express-rate-limit');
 const { validate } = require('../validators/middleware');
 const { loginSchema } = require('../validators/auth');
+const { authMiddleware } = require('../lib/auth');
 const {
   CSRF_COOKIE_NAME,
   clearSessionCookie,
@@ -47,6 +48,15 @@ router.get('/session', (req, res) => {
     authenticated: Boolean(session) || (!IS_PRODUCTION && isDevelopmentAuthBypassEnabled() && !authConfigured),
     expiresAt: session ? new Date(session.exp).toISOString() : null,
     authMode: session ? 'session' : !IS_PRODUCTION && isDevelopmentAuthBypassEnabled() && !authConfigured ? 'development_bypass' : 'login',
+  });
+});
+
+router.get('/me', authMiddleware, (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  return res.json({
+    id: req.user?.id || null,
+    email: req.user?.email || null,
+    authMode: req.auth?.type || null,
   });
 });
 

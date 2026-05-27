@@ -8,6 +8,23 @@ export const EMPTY_CONFIG = {
     apiKeyConfigured: false,
     apiKeyEnvName: 'AI_API_KEY',
   },
+  user: {
+    ai: {
+      configured: false,
+      provider: '',
+      adapter: '',
+      model: '',
+      baseURL: '',
+      apiKeyConfigured: false,
+      source: 'missing',
+    },
+    telegram: {
+      configured: false,
+      botTokenSet: false,
+      botUsername: '',
+      source: 'missing',
+    },
+  },
   telegram: {
     configured: false,
     botTokenSet: false,
@@ -21,7 +38,6 @@ export const EMPTY_CONFIG = {
 export const SETTINGS_SECTIONS = [
   { id: 'workspace', label: 'Workspace' },
   { id: 'core', label: 'Core' },
-  { id: 'backups', label: 'Backups' },
   { id: 'integrations', label: 'Integrations' },
 ]
 
@@ -30,7 +46,6 @@ export const DEFAULT_CORE_SETTINGS = {
   'user.locale': 'en',
   'finance.currency': 'USD',
   'journal.prompt': 'What happened today? What did you learn?',
-  'backup.schedule': 'off',
 }
 
 export function normalizeConfig(nextConfig = {}) {
@@ -45,6 +60,18 @@ export function normalizeConfig(nextConfig = {}) {
       ...EMPTY_CONFIG.telegram,
       ...nextConfig.telegram,
     },
+    user: {
+      ...EMPTY_CONFIG.user,
+      ...nextConfig.user,
+      ai: {
+        ...EMPTY_CONFIG.user.ai,
+        ...nextConfig.user?.ai,
+      },
+      telegram: {
+        ...EMPTY_CONFIG.user.telegram,
+        ...nextConfig.user?.telegram,
+      },
+    },
   }
 }
 
@@ -56,5 +83,8 @@ export function getSourceLabel(source) {
 
 export function getProviderLabel(provider) {
   const value = String(provider || '').trim()
+  if (value.toLowerCase() === 'openai') return 'OpenAI'
+  if (value.toLowerCase() === 'anthropic') return 'Anthropic'
+  if (value.toLowerCase() === 'gemini') return 'Gemini'
   return value ? value.charAt(0).toUpperCase() + value.slice(1) : 'Not set'
 }

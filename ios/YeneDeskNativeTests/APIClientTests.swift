@@ -99,6 +99,33 @@ actor MockURLSession: URLSessionDataLoading {
     func requestCount() -> Int { urls.count }
 }
 
+actor MockAuthSession: AuthSessionProviding {
+    private let token: String?
+    private let ownerId: String?
+    private var unauthorizedCount = 0
+
+    init(token: String? = "ios-access-token", ownerId: String? = "user-1") {
+        self.token = token
+        self.ownerId = ownerId
+    }
+
+    func accessToken() async -> String? {
+        token
+    }
+
+    func userId() async -> String? {
+        ownerId
+    }
+
+    func handleUnauthorized() async {
+        unauthorizedCount += 1
+    }
+
+    func unauthorizedCalls() -> Int {
+        unauthorizedCount
+    }
+}
+
 @MainActor
 final class APIClientTests: XCTestCase {
     func testURLConstructionPreservesBaseQuery() throws {
@@ -147,6 +174,35 @@ final class APIClientTests: XCTestCase {
         XCTAssertEqual(response.status, "ok")
     }
 
+    func testAttachesBearerTokenToRequests() async throws {
+        let session = MockURLSession()
+        let auth = MockAuthSession(token: "test-access-token")
+        await session.enqueue(json: #"{"status":"ok"}"#)
+        let client = makeClient(session: session, authSession: auth)
+
+        let _: HealthResponse = try await client.get(APIEndpoints.health)
+
+        let headers = await session.requestedHeaders()
+        XCTAssertEqual(headers.first?["Authorization"], "Bearer test-access-token")
+    }
+
+    func testUnauthorizedResponseSignsOut() async throws {
+        let session = MockURLSession()
+        let auth = MockAuthSession(token: "expired-access-token")
+        await session.enqueue(statusCode: 401, json: #"{"error":"Authentication required"}"#)
+        let client = makeClient(session: session, authSession: auth)
+
+        do {
+            let _: HealthResponse = try await client.get(APIEndpoints.health)
+            XCTFail("Expected unauthorized error")
+        } catch APIError.unauthorized {
+            let calls = await auth.unauthorizedCalls()
+            XCTAssertEqual(calls, 1)
+        } catch {
+            XCTFail("Unexpected error: \(error)")
+        }
+    }
+
     func testNon2xxThrowsServerError() async throws {
         let session = MockURLSession()
         await session.enqueue(statusCode: 400, json: #"{"error":"Bad request"}"#)
@@ -168,7 +224,7 @@ final class APIClientTests: XCTestCase {
         await session.enqueueFailure(.url(.notConnectedToInternet))
         let harness = try makeClientWithCache(session: session)
         let client = harness.client
-        let cacheKey = try client.makeURL(path: APIEndpoints.health.path, query: APIEndpoints.health.query).absoluteString
+        let cacheKey = try scopedCacheKey(client: client, endpoint: APIEndpoints.health)
         harness.cache.store(Data(#"{"status":"cached"}"#.utf8), forKey: cacheKey)
 
         let result: APIResult<HealthResponse> = try await client.getWithMetadata(APIEndpoints.health)
@@ -182,7 +238,7 @@ final class APIClientTests: XCTestCase {
         await session.enqueue(json: #"{"status":42}"#)
         let harness = try makeClientWithCache(session: session)
         let client = harness.client
-        let cacheKey = try client.makeURL(path: APIEndpoints.health.path, query: APIEndpoints.health.query).absoluteString
+        let cacheKey = try scopedCacheKey(client: client, endpoint: APIEndpoints.health)
         let cachedData = Data(#"{"status":"cached"}"#.utf8)
         harness.cache.store(cachedData, forKey: cacheKey)
 
@@ -197,7 +253,7 @@ final class APIClientTests: XCTestCase {
         await session.enqueueFailure(.cancellation)
         let harness = try makeClientWithCache(session: session)
         let client = harness.client
-        let cacheKey = try client.makeURL(path: APIEndpoints.health.path, query: APIEndpoints.health.query).absoluteString
+        let cacheKey = try scopedCacheKey(client: client, endpoint: APIEndpoints.health)
         harness.cache.store(Data(#"{"status":"cached"}"#.utf8), forKey: cacheKey)
 
         do {
@@ -221,6 +277,27 @@ final class APIClientTests: XCTestCase {
         XCTAssertEqual(response.status, "ok")
         let count = await session.requestCount()
         XCTAssertEqual(count, 2)
+    }
+
+    func testOfflineCacheDoesNotFallbackAcrossAuthUsers() async throws {
+        let session = MockURLSession()
+        await session.enqueueFailure(.url(.notConnectedToInternet))
+        let harness = try makeClientWithCache(
+            session: session,
+            authSession: MockAuthSession(ownerId: "user-b")
+        )
+        let client = harness.client
+        let userACacheKey = try scopedCacheKey(client: client, endpoint: APIEndpoints.health, ownerId: "user-a")
+        harness.cache.store(Data(#"{"status":"cached"}"#.utf8), forKey: userACacheKey)
+
+        do {
+            let _: APIResult<HealthResponse> = try await client.getWithMetadata(APIEndpoints.health)
+            XCTFail("Expected transport failure without a same-user cache entry")
+        } catch APIError.transport {
+            XCTAssertNil(client.lastMetadata)
+        } catch {
+            XCTFail("Unexpected error: \(error)")
+        }
     }
 
     func testMutatingRequestsDoNotRetry() async throws {
@@ -271,6 +348,22 @@ final class APIClientTests: XCTestCase {
         let methods = await session.requestedMethods()
         XCTAssertEqual(urls, ["https://example.com/api/ai/ask"])
         XCTAssertEqual(methods, ["POST"])
+    }
+
+    func testStreamAskAttachesBearerToken() async throws {
+        let session = MockURLSession()
+        let auth = MockAuthSession(token: "stream-access-token")
+        await session.enqueueLines(lines: [
+            "event: done",
+            "data: {\"mode\":\"assistant\",\"reply\":\"Hello\",\"ingestionId\":null}",
+            ""
+        ])
+        let client = makeClient(session: session, authSession: auth)
+
+        for try await _ in client.streamAsk(AskPayload(question: "Hello", scope: nil, contextRef: nil)) {}
+
+        let headers = await session.requestedHeaders()
+        XCTAssertEqual(headers.first?["Authorization"], "Bearer stream-access-token")
     }
 
     func testStreamAskIncludesActiveConversationHeaderAndSurfacesServerErrors() async throws {
@@ -336,17 +429,25 @@ final class APIClientTests: XCTestCase {
         }
     }
 
-    private func makeClient(baseURL: String = "https://example.com", session: MockURLSession, activeConversationId: String? = nil) -> APIClient {
+    private func makeClient(
+        baseURL: String = "https://example.com",
+        session: MockURLSession,
+        activeConversationId: String? = nil,
+        authSession: (any AuthSessionProviding)? = nil
+    ) -> APIClient {
         let suiteName = "APIClientTests.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suiteName)!
         defaults.removePersistentDomain(forName: suiteName)
         let configuration = AppConfiguration(defaultBaseURL: baseURL, defaults: defaults)
         configuration.activeConversationId = activeConversationId
-        return APIClient(configuration: configuration, session: session)
+        return APIClient(configuration: configuration, session: session, authSession: authSession)
     }
 
-    private func makeClientWithCache(session: MockURLSession) throws -> (client: APIClient, cache: OfflineCache, container: ModelContainer) {
-        let client = makeClient(session: session)
+    private func makeClientWithCache(
+        session: MockURLSession,
+        authSession: (any AuthSessionProviding)? = MockAuthSession()
+    ) throws -> (client: APIClient, cache: OfflineCache, container: ModelContainer) {
+        let client = makeClient(session: session, authSession: authSession)
         let container = try ModelContainer(
             for: CachedResponse.self,
             configurations: ModelConfiguration(isStoredInMemoryOnly: true)
@@ -354,5 +455,10 @@ final class APIClientTests: XCTestCase {
         let cache = OfflineCache(context: container.mainContext)
         client.attach(cache: cache)
         return (client, cache, container)
+    }
+
+    private func scopedCacheKey(client: APIClient, endpoint: APIEndpoint, ownerId: String = "user-1") throws -> String {
+        let url = try client.makeURL(path: endpoint.path, query: endpoint.query)
+        return "user:\(ownerId):\(url.absoluteString)"
     }
 }

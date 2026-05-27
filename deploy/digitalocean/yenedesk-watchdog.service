@@ -1,6 +1,6 @@
 [Unit]
 Description=Yene Desk uptime watchdog
-After=network-online.target yenedesk-backend.service nginx.service cloudflared.service
+After=network-online.target yenedesk-backend.service nginx.service
 Wants=network-online.target
 
 [Service]

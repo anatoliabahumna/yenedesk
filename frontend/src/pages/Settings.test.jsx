@@ -15,7 +15,6 @@ vi.mock('@/components/AuthProvider', () => ({
 
 import Settings from './Settings'
 import { AiPanel } from './settings/AiPanel'
-import { BackupPanel } from './settings/BackupPanel'
 import { CorePanel } from './settings/CorePanel'
 import { SecurityPanel } from './settings/SecurityPanel'
 import { TelegramPanel } from './settings/TelegramPanel'
@@ -62,6 +61,25 @@ function createStatusResponse(overrides = {}) {
       webhookUrl: 'https://desk.example.com/api/integrations/telegram/webhook',
       ...overrides.telegram,
     },
+    user: {
+      ai: {
+        configured: true,
+        provider: 'openai',
+        adapter: 'openai-compatible',
+        model: 'gpt-4o-mini',
+        baseURL: 'https://api.openai.com/v1',
+        apiKeyConfigured: true,
+        source: 'user',
+        ...overrides.user?.ai,
+      },
+      telegram: {
+        configured: true,
+        botTokenSet: true,
+        botUsername: 'yenedesk_bot',
+        source: 'user',
+        ...overrides.user?.telegram,
+      },
+    },
   }
 }
 
@@ -81,12 +99,11 @@ function createCoreSettingsResponse() {
       'user.locale': 'en',
       'finance.currency': 'USD',
       'journal.prompt': 'What happened today? What did you learn?',
-      'backup.schedule': 'off',
     },
   }
 }
 
-function mockSettingsEndpoints({ backups = [] } = {}) {
+function mockSettingsEndpoints() {
   globalThis.fetch = vi.fn(async (url, options = {}) => {
     if (url === '/api/integrations/status' && (!options.method || options.method === 'GET')) {
       return mockJsonResponse(createStatusResponse())
@@ -98,10 +115,6 @@ function mockSettingsEndpoints({ backups = [] } = {}) {
 
     if (url === '/api/settings' && (!options.method || options.method === 'GET')) {
       return mockJsonResponse(createCoreSettingsResponse())
-    }
-
-    if (url === '/api/backup/list') {
-      return mockJsonResponse(backups)
     }
 
     if (url === '/api/integrations/telegram/webhook') {
@@ -131,10 +144,6 @@ describe('Settings', () => {
         return mockJsonResponse(createCoreSettingsResponse())
       }
 
-      if (url === '/api/backup/list') {
-        return mockJsonResponse([])
-      }
-
       if (url === '/api/integrations/telegram/webhook') {
         return mockJsonResponse({ webhookInfo: { url: 'https://api.telegram.org/bot' } })
       }
@@ -146,12 +155,12 @@ describe('Settings', () => {
 
     fireEvent.click(await screen.findByRole('tab', { name: 'Integrations' }))
     expect(await screen.findByText('Provider')).toBeInTheDocument()
-    expect(screen.getByText('Fireworks')).toBeInTheDocument()
-    expect(screen.getByText('accounts/fireworks/routers/kimi-k2p5-turbo')).toBeInTheDocument()
+    expect(screen.getAllByText('OpenAI')).not.toHaveLength(0)
+    expect(screen.getByText('gpt-4o-mini')).toBeInTheDocument()
     expect(screen.getByText('Bot token')).toBeInTheDocument()
-    expect(screen.getByText('Webhook secret')).toBeInTheDocument()
+    expect(screen.getByText('yenedesk_bot')).toBeInTheDocument()
 
-    expect(screen.queryByRole('button', { name: /Save AI|Save Telegram|Set Webhook|Delete Webhook/i })).not.toBeInTheDocument()
+    expect(screen.queryByText(/fw_|sk-proj|sk-ant|AIza/i)).not.toBeInTheDocument()
     expect(requests).not.toContainEqual({ url: '/api/integrations/config', method: 'GET' })
     expect(requests.some((request) => request.url.includes('/api/integrations/config'))).toBe(false)
     expect(requests.some((request) => request.url.includes('/api/integrations/telegram/webhook/set'))).toBe(false)
@@ -169,10 +178,6 @@ describe('Settings', () => {
 
       if (url === '/api/settings' && (!options.method || options.method === 'GET')) {
         return mockJsonResponse(createCoreSettingsResponse())
-      }
-
-      if (url === '/api/backup/list') {
-        return mockJsonResponse([])
       }
 
       if (url === '/api/integrations/telegram/webhook') {
@@ -210,7 +215,7 @@ describe('Settings', () => {
     expect(warsawResult).not.toHaveTextContent('21.01')
     expect(globalThis.fetch).toHaveBeenCalledWith(
       '/api/dashboard/weather-search?q=Warsaw',
-      expect.objectContaining({ credentials: 'same-origin' }),
+      expect.objectContaining({ credentials: 'omit' }),
     )
 
     fireEvent.click(warsawResult)
@@ -235,10 +240,6 @@ describe('Settings', () => {
 
       if (url === '/api/settings' && (!options.method || options.method === 'GET')) {
         return mockJsonResponse(createCoreSettingsResponse())
-      }
-
-      if (url === '/api/backup/list') {
-        return mockJsonResponse([])
       }
 
       if (url === '/api/integrations/telegram/webhook') {
@@ -301,6 +302,14 @@ describe('Settings', () => {
             webhookSecretSet: true,
             appBaseUrlSet: true,
           },
+          user: {
+            telegram: {
+              configured: false,
+              botTokenSet: false,
+              botUsername: '',
+              source: 'missing',
+            },
+          },
         }))
       }
 
@@ -351,33 +360,14 @@ describe('Settings', () => {
     expect(screen.getByRole('status')).toHaveTextContent('Loading core settings')
   })
 
-  it('renders the backup panel independently', async () => {
-    mockSettingsEndpoints({
-      backups: [
-        {
-          id: 'backup-1',
-          file_name: 'workspace-snapshot.enc',
-          created_at: '2026-05-15T10:00:00.000Z',
-          size_bytes: 2048,
-        },
-      ],
-    })
-
-    renderSettingsPanel(<BackupPanel />)
-
-    expect(await screen.findByText('workspace-snapshot.enc')).toBeInTheDocument()
-    expect(screen.getByLabelText('Backup passphrase')).toHaveAttribute('aria-describedby', 'backup-passphrase-hint')
-    expect(screen.getByRole('link', { name: 'Download workspace-snapshot.enc' })).toHaveAttribute('href', '/api/backup/backup-1/download')
-  })
-
   it('renders the AI panel independently', async () => {
     mockSettingsEndpoints()
 
     renderSettingsPanel(<AiPanel />)
 
     expect(await screen.findByText('Provider')).toBeInTheDocument()
-    expect(screen.getByText('Fireworks')).toBeInTheDocument()
-    expect(screen.getByText('API key')).toBeInTheDocument()
+    expect(screen.getAllByText('OpenAI')).not.toHaveLength(0)
+    expect(screen.getAllByText('API key')).not.toHaveLength(0)
   })
 
   it('renders the Telegram panel independently', async () => {

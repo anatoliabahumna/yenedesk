@@ -13,6 +13,7 @@
 // shouldn't be one tap away on a phone.
 
 const express = require('express');
+const { z } = require('zod');
 const { asyncRoute } = require('../lib/http-errors');
 const {
   getIntegrationStatus,
@@ -22,11 +23,69 @@ const {
 const { handleTelegramUpdate } = require('../lib/integrations/telegram-service');
 const { getTelegramWebhookInfo } = require('../lib/integrations/telegram-api');
 const { safeCompare } = require('../lib/session');
+const {
+  deleteUserAISecret,
+  deleteUserTelegramSecret,
+  getUserAIStatus,
+  getUserTelegramStatus,
+  ownerIdFromRequest,
+  saveUserAISecret,
+  saveUserTelegramSecret,
+} = require('../lib/user-secrets');
 
 const router = express.Router();
 
-router.get('/status', (_req, res) => {
-  res.json(getIntegrationStatus());
+const aiKeySchema = z.object({
+  provider: z.enum(['openai', 'anthropic', 'gemini']),
+  apiKey: z.string().trim().min(1),
+  model: z.string().trim().optional(),
+  baseURL: z.string().trim().url().optional(),
+});
+
+const telegramKeySchema = z.object({
+  botToken: z.string().trim().min(1),
+  botUsername: z.string().trim().optional(),
+});
+
+router.get('/status', (req, res) => {
+  const ownerId = ownerIdFromRequest(req);
+  res.json({
+    ...getIntegrationStatus(),
+    user: {
+      ai: getUserAIStatus(ownerId),
+      telegram: getUserTelegramStatus(ownerId),
+    },
+  });
+});
+
+router.put('/ai/key', (req, res) => {
+  const parsed = aiKeySchema.safeParse(req.body || {});
+  if (!parsed.success) {
+    return res.status(400).json({ error: 'Invalid AI key settings.' });
+  }
+  const ownerId = ownerIdFromRequest(req);
+  saveUserAISecret(ownerId, parsed.data);
+  return res.json({ ai: getUserAIStatus(ownerId) });
+});
+
+router.delete('/ai/key', (req, res) => {
+  deleteUserAISecret(ownerIdFromRequest(req));
+  return res.status(204).send();
+});
+
+router.put('/telegram/key', (req, res) => {
+  const parsed = telegramKeySchema.safeParse(req.body || {});
+  if (!parsed.success) {
+    return res.status(400).json({ error: 'Invalid Telegram key settings.' });
+  }
+  const ownerId = ownerIdFromRequest(req);
+  saveUserTelegramSecret(ownerId, parsed.data);
+  return res.json({ telegram: getUserTelegramStatus(ownerId) });
+});
+
+router.delete('/telegram/key', (req, res) => {
+  deleteUserTelegramSecret(ownerIdFromRequest(req));
+  return res.status(204).send();
 });
 
 router.get('/telegram/webhook', asyncRoute(async (_req, res) => {

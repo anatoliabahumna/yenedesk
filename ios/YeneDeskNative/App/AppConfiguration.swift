@@ -18,15 +18,16 @@ final class AppConfiguration: ObservableObject {
         didSet { defaults.set(allowLocalNetworkHTTP, forKey: Keys.allowLocalNetworkHTTP) }
     }
 
-    init(defaultBaseURL: String = "http://100.121.127.46:3010", defaults: UserDefaults = .standard) {
+    init(defaultBaseURL: String? = nil, defaults: UserDefaults = .standard) {
         self.defaults = defaults
+        let defaultBaseURL = defaultBaseURL ?? AppConfiguration.defaultProductionBaseURL()
         let savedBaseURL = defaults.string(forKey: Keys.baseURL)
-        let resolvedBaseURL = Self.migratedBaseURL(savedBaseURL ?? defaultBaseURL, fallback: defaultBaseURL)
+        let resolvedBaseURL = AppConfiguration.migratedBaseURL(savedBaseURL ?? defaultBaseURL, fallback: defaultBaseURL)
         if savedBaseURL != resolvedBaseURL {
             defaults.set(resolvedBaseURL, forKey: Keys.baseURL)
         }
         self.baseURLString = resolvedBaseURL
-        self.allowLocalNetworkHTTP = defaults.object(forKey: Keys.allowLocalNetworkHTTP) as? Bool ?? true
+        self.allowLocalNetworkHTTP = defaults.object(forKey: Keys.allowLocalNetworkHTTP) as? Bool ?? AppConfiguration.defaultAllowLocalNetworkHTTP()
     }
 
     var hasBaseURL: Bool {
@@ -55,7 +56,7 @@ final class AppConfiguration: ObservableObject {
               let scheme = url.scheme?.lowercased(),
               let host = url.host,
               !host.isEmpty else {
-            throw APIError.invalidConfiguration("Enter a valid local backend URL, for example http://100.121.127.46:3010.")
+            throw APIError.invalidConfiguration("Enter a valid backend URL, for example https://api.yenedesk.com.")
         }
 
         guard scheme == "https" || isAllowedDevelopmentHTTP(host: host, scheme: scheme, allowLocalNetworkHTTPOverride: allowLocalNetworkHTTPOverride) else {
@@ -88,6 +89,22 @@ final class AppConfiguration: ObservableObject {
         value
             .trimmingCharacters(in: .whitespacesAndNewlines)
             .trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+    }
+
+    private static func defaultProductionBaseURL() -> String {
+        if let value = Bundle.main.object(forInfoDictionaryKey: "YeneDeskAPIBaseURL") as? String,
+           !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return value
+        }
+        return "https://api.yenedesk.com"
+    }
+
+    private static func defaultAllowLocalNetworkHTTP() -> Bool {
+        #if DEBUG
+        return true
+        #else
+        return false
+        #endif
     }
 
     private static func migratedBaseURL(_ value: String, fallback: String) -> String {
