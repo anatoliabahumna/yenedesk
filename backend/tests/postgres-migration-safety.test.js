@@ -84,3 +84,24 @@ test('migrations add deleted-account tombstones for immediate app-layer token bl
   assert.match(allMigrations, /deleted_accounts backend owned rows/i);
   assert.match(allMigrations, /grant select, insert, update on public\.deleted_accounts to yenedesk_api/i);
 });
+
+test('migrations revoke direct PostgREST grants from backend-owned workflow tables', () => {
+  const grantMigration = fs.readFileSync(
+    path.resolve(__dirname, '../../supabase/migrations/20260528130000_revoke_backend_owned_postgrest_grants.sql'),
+    'utf8',
+  );
+  for (const table of [
+    'telegram_bindings',
+    'telegram_bind_codes',
+    'message_ingestions',
+    'ai_calls',
+    'ai_conversations',
+    'ai_messages',
+    'user_secrets',
+    'scheduler_runs',
+    'app_settings',
+  ]) {
+    assert.match(grantMigration, new RegExp(`public\\.${table}`, 'i'));
+  }
+  assert.match(grantMigration, /revoke all privileges[\s\S]*from anon,\s*authenticated/i);
+});
