@@ -39,6 +39,7 @@ export const SETTINGS_SECTIONS = [
   { id: 'workspace', label: 'Workspace' },
   { id: 'core', label: 'Core' },
   { id: 'integrations', label: 'Integrations' },
+  { id: 'operations', label: 'Operations' },
 ]
 
 export const DEFAULT_CORE_SETTINGS = {

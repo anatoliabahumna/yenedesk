@@ -51,13 +51,71 @@ final class ProductionHardeningTests: XCTestCase {
         ])
     }
 
-    func testConfigurationDefaultsToLocalCompanionBackend() throws {
+    func testConfigurationAllowsExplicitDebugLocalBackend() throws {
         let configuration = AppConfiguration(defaultBaseURL: "http://localhost:3010", defaults: isolatedDefaults())
 
         XCTAssertEqual(configuration.baseURLString, "http://localhost:3010")
         XCTAssertNoThrow(try configuration.normalizedBaseURL())
         configuration.saveConnection(baseURL: "http://127.0.0.1:3010", allowLocalNetworkHTTP: true)
         XCTAssertEqual(configuration.baseURLString, "http://127.0.0.1:3010")
+    }
+
+    func testReleaseBearerTokensArePinnedToProductionAPIHost() throws {
+        let productionURL = try XCTUnwrap(URL(string: "https://api.yenedesk.com/api/tasks"))
+        let customURL = try XCTUnwrap(URL(string: "https://desk.example.com/api/tasks"))
+        let localURL = try XCTUnwrap(URL(string: "http://127.0.0.1:3010/api/tasks"))
+
+        XCTAssertTrue(AppConfiguration.shouldAttachBearerToken(to: productionURL, enforceProductionPinning: true))
+        XCTAssertFalse(AppConfiguration.shouldAttachBearerToken(to: customURL, enforceProductionPinning: true))
+        XCTAssertFalse(AppConfiguration.shouldAttachBearerToken(to: localURL, enforceProductionPinning: true))
+    }
+
+    func testNativeSignupAndResetUseProtectedWebFlow() async throws {
+        let auth = SupabaseAuthStore(
+            configuration: SupabaseMobileConfiguration(
+                url: URL(string: "https://project-ref.supabase.co"),
+                publishableKey: "sb_publishable_test",
+                authWebURL: URL(string: "https://app.yenedesk.com/login")
+            ),
+            keychain: KeychainStore(service: "YeneDeskNativeTests.\(#function).\(UUID().uuidString)")
+        )
+
+        await auth.signUp(email: "new@example.com", password: "Password1!")
+        XCTAssertEqual(auth.lastError, "Open the YeneDesk web account page to create an account.")
+
+        await auth.sendPasswordReset(email: "new@example.com")
+        XCTAssertEqual(auth.lastError, "Open the YeneDesk web account page to reset your password.")
+    }
+
+    func testConfiguredAuthWebFlowIsProductionHTTPS() throws {
+        let authURLString = try XCTUnwrap(Bundle.main.object(forInfoDictionaryKey: "YeneDeskAuthWebURL") as? String)
+        let authURL = try XCTUnwrap(URL(string: authURLString))
+
+        XCTAssertEqual(authURL.scheme, "https")
+        XCTAssertEqual(authURL.host, "app.yenedesk.com")
+    }
+
+    func testIntegrationStatusPrefersCloudPerUserConfig() throws {
+        let json = """
+        {
+          "ai": { "configured": false, "provider": "openai", "model": null, "baseURL": null, "apiKeyConfigured": false, "apiKeyEnvName": "OPENAI_API_KEY" },
+          "telegram": { "configured": false, "botTokenSet": false, "allowedUserIdSet": true, "webhookSecretSet": true, "appBaseUrlSet": true },
+          "user": {
+            "ai": { "configured": true, "provider": "anthropic", "adapter": "anthropic", "model": "claude-4", "baseURL": "https://api.anthropic.com", "apiKeyConfigured": true },
+            "telegram": { "configured": true, "botTokenSet": true, "botUsername": "yenedesk_bot" }
+          }
+        }
+        """
+
+        let config = try JSONDecoder().decode(IntegrationConfig.self, from: Data(json.utf8))
+
+        XCTAssertTrue(config.ai.configured)
+        XCTAssertEqual(config.ai.provider, "anthropic")
+        XCTAssertEqual(config.ai.model, "claude-4")
+        XCTAssertTrue(config.telegram.configured)
+        XCTAssertTrue(config.telegram.botTokenSet)
+        XCTAssertEqual(config.telegram.botUsername, "yenedesk_bot")
+        XCTAssertFalse(config.telegram.webhookSecretSet)
     }
 
     func testCaptureInterpreterRoutesDailyInputs() throws {

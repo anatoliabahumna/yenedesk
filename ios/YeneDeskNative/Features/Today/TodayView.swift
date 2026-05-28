@@ -415,7 +415,7 @@ struct StaleSnapshotBanner: View {
         if let last = metadata?.lastUpdatedAt ?? metadata?.generatedAt {
             return "Last backend timestamp: \(DateUtilities.formatDateTime(last)). Mutating actions need the backend online."
         }
-        return "This data may be stale. Pull to retry the local backend."
+        return "This data may be stale. Pull to retry the backend."
     }
 }
 

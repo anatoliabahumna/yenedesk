@@ -9,11 +9,13 @@ protocol AuthSessionProviding: AnyObject, Sendable {
 struct SupabaseMobileConfiguration: Sendable {
     var url: URL?
     var publishableKey: String
+    var authWebURL: URL?
 
     static func fromBundle(_ bundle: Bundle = .main) -> SupabaseMobileConfiguration {
         let urlString = (bundle.object(forInfoDictionaryKey: "YeneDeskSupabaseURL") as? String) ?? ""
         let key = (bundle.object(forInfoDictionaryKey: "YeneDeskSupabasePublishableKey") as? String) ?? ""
-        return SupabaseMobileConfiguration(url: URL(string: urlString), publishableKey: key)
+        let authWebURLString = (bundle.object(forInfoDictionaryKey: "YeneDeskAuthWebURL") as? String) ?? "https://app.yenedesk.com/login"
+        return SupabaseMobileConfiguration(url: URL(string: urlString), publishableKey: key, authWebURL: URL(string: authWebURLString))
     }
 
     var isConfigured: Bool {
@@ -62,6 +64,7 @@ final class SupabaseAuthStore: ObservableObject, AuthSessionProviding {
 
     var isConfigured: Bool { configuration.isConfigured }
     var isSignedIn: Bool { phase == .signedIn && session != nil }
+    var authWebURL: URL { configuration.authWebURL ?? URL(string: "https://app.yenedesk.com/login")! }
 
     func bootstrap() {
         guard configuration.isConfigured else {
@@ -95,26 +98,15 @@ final class SupabaseAuthStore: ObservableObject, AuthSessionProviding {
     }
 
     func signUp(email: String, password: String) async {
-        await performAuthAction {
-            let response: TokenResponse = try await request(
-                path: "/auth/v1/signup",
-                body: ["email": email, "password": password]
-            )
-            if let session = response.optionalSession {
-                try persist(session)
-            } else {
-                phase = .signedOut
-            }
-        }
+        _ = (email, password)
+        lastError = "Open the YeneDesk web account page to create an account."
+        if session == nil { phase = .signedOut }
     }
 
     func sendPasswordReset(email: String) async {
-        await performAuthAction {
-            let _: EmptyAuthResponse = try await request(
-                path: "/auth/v1/recover",
-                body: ["email": email]
-            )
-        }
+        _ = email
+        lastError = "Open the YeneDesk web account page to reset your password."
+        if session == nil { phase = .signedOut }
     }
 
     func signOut() async {
@@ -123,6 +115,7 @@ final class SupabaseAuthStore: ObservableObject, AuthSessionProviding {
                 _ = try? await requestWithoutDecoding(
                     path: "/auth/v1/logout",
                     method: "POST",
+                    query: [URLQueryItem(name: "scope", value: "global")],
                     bearerToken: accessToken,
                     body: EmptyAuthRequest()
                 )

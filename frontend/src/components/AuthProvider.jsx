@@ -78,7 +78,7 @@ export function AuthProvider({ children }) {
 
   useEffect(() => {
     return onUnauthorized(() => {
-      supabase?.auth.signOut().catch(() => {})
+      supabase?.auth.signOut({ scope: 'global' }).catch(() => {})
       resetOfflineCacheOwner()
       setSession({ authenticated: false, expiresAt: null, userId: null, email: null })
       setError(null)
@@ -156,7 +156,7 @@ export function AuthProvider({ children }) {
   }, [refreshSession])
 
   const logout = useCallback(async () => {
-    const { error: signOutError } = await supabase.auth.signOut()
+    const { error: signOutError } = await supabase.auth.signOut({ scope: 'global' })
     if (signOutError) throw signOutError
 
     resetOfflineCacheOwner()

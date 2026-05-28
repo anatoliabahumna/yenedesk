@@ -13,6 +13,7 @@
 // shouldn't be one tap away on a phone.
 
 const express = require('express');
+const rateLimit = require('express-rate-limit');
 const { z } = require('zod');
 const { asyncRoute } = require('../lib/http-errors');
 const {
@@ -23,6 +24,8 @@ const {
 const { handleTelegramUpdate } = require('../lib/integrations/telegram-service');
 const { getTelegramWebhookInfo } = require('../lib/integrations/telegram-api');
 const { safeCompare } = require('../lib/session');
+const { checkTelegramUpdateRateLimit } = require('../lib/telegram-update-rate-limit');
+const { logger } = require('../lib/logger');
 const {
   deleteUserAISecret,
   deleteUserTelegramSecret,
@@ -34,6 +37,13 @@ const {
 } = require('../lib/user-secrets');
 
 const router = express.Router();
+const telegramWebhookLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 120,
+  message: { error: 'Too many Telegram webhook requests. Please try again later.' },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
 
 const aiKeySchema = z.object({
   provider: z.enum(['openai', 'anthropic', 'gemini']),
@@ -96,12 +106,24 @@ router.get('/telegram/webhook', asyncRoute(async (_req, res) => {
   });
 }));
 
-router.post('/telegram/webhook', asyncRoute(async (req, res) => {
+router.post('/telegram/webhook', telegramWebhookLimiter, asyncRoute(async (req, res) => {
   const { webhookSecret } = assertTelegramConfig();
   const incomingSecret = req.get('X-Telegram-Bot-Api-Secret-Token');
 
   if (!incomingSecret || !safeCompare(incomingSecret, webhookSecret)) {
     return res.status(401).json({ error: 'Invalid webhook secret' });
+  }
+
+  const identityLimit = checkTelegramUpdateRateLimit(req.body);
+  if (!identityLimit.allowed) {
+    const retryAfterSeconds = identityLimit.retryAfterSeconds || 60;
+    res.set('Retry-After', String(retryAfterSeconds));
+    (req.logger || logger).warn({
+      scope: identityLimit.scope,
+      key_hash: identityLimit.keyHash,
+      retry_after_seconds: retryAfterSeconds,
+    }, 'telegram webhook identity rate limit exceeded');
+    return res.status(429).json({ error: 'Too many Telegram webhook requests. Please try again later.' });
   }
 
   await handleTelegramUpdate(req.body);

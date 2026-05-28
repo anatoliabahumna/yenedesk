@@ -29,15 +29,12 @@ const { createWorkoutSchema, deleteWorkoutSchema, updateWorkoutSchema } = requir
 const {
   budgetsQuerySchema,
   createCategorySchema,
-  createRecurringSchema,
   createTransactionSchema,
   deleteCategorySchema,
   deleteTransactionSchema,
   quickAddSchema,
-  recurringIdSchema,
   summaryQuerySchema,
   updateCategorySchema,
-  updateRecurringSchema,
   updateTransactionSchema,
   upsertBudgetSchema,
 } = require('../validators/finance');
@@ -64,7 +61,9 @@ const { executeCommandSchema, previewCommandSchema } = require('../validators/co
 const { parseCommand } = require('../lib/commands/parser');
 const { getBaseExternalKey } = require('../lib/ai/external-key');
 const { runAgent } = require('../lib/ai/agent');
+const { chatComplete: defaultChatComplete } = require('../lib/ai/client');
 const { normalizeTelegramInput } = require('../lib/integrations/input-normalizer');
+const { parseCallbackData: parseSignedCallbackData } = require('../lib/integrations/telegram-callbacks');
 const {
   answerTelegramCallbackQuery,
   buildPreviewKeyboard,
@@ -75,11 +74,16 @@ const {
 } = require('../lib/integrations/telegram-api');
 const { formatPreviewMessage } = require('../lib/integrations/telegram-preview');
 const { safeCompare } = require('../lib/session');
+const { checkTelegramUpdateRateLimit } = require('../lib/telegram-update-rate-limit');
+const { logger } = require('../lib/logger');
 const { getIntegrationStatus, getTelegramWebhookUrl } = require('../lib/integrations/config');
 const { many, one, query, runWithRlsContext, withTransaction } = require('../lib/postgres');
 const {
   appendMessage,
   applyIngestion,
+  assertOwnedFinanceCategory,
+  assertOwnedFinanceImportBatch,
+  assertOwnedMealRecipe,
   createConversation,
   createNote,
   createProfileIfMissing,
@@ -87,13 +91,16 @@ const {
   deleteConversation,
   deleteNote,
   deleteNoteTag,
+  deleteOwnerData,
   deleteTask,
+  exportOwnerData,
   getConversation,
   getIngestion,
   getOrCreateConversation,
   getOrCreateTodayJournal,
   getSettings,
   getTelegramCallbackIngestion,
+  isAccountDeleted,
   isExpiredIngestion,
   listConversations,
   listIngestions,
@@ -123,8 +130,8 @@ const {
   deleteSecret,
   getAIConfig,
   getAIStatus,
+  getTelegramBindingOwnerByChatId,
   getTelegramSecret,
-  getTelegramSecretByChatId,
   getTelegramStatus,
   saveAISecret,
   saveTelegramSecret,
@@ -138,7 +145,21 @@ const webhookSecret = String(process.env.TELEGRAM_WEBHOOK_SECRET || '').trim();
 const askLimiter = rateLimit({
   windowMs: 60 * 60 * 1000,
   max: 60,
+  keyGenerator: (req) => {
+    const ownerId = req.userId || req.user?.id;
+    if (ownerId) return `user:${ownerId}`;
+    return typeof rateLimit.ipKeyGenerator === 'function'
+      ? rateLimit.ipKeyGenerator(req.ip)
+      : req.ip;
+  },
   message: { error: 'Too many AI requests. Please try again later.' },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+const telegramWebhookLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 120,
+  message: { error: 'Too many Telegram webhook requests. Please try again later.' },
   standardHeaders: true,
   legacyHeaders: false,
 });
@@ -153,6 +174,11 @@ const telegramKeySchema = z.object({
   botToken: z.string().trim().min(1),
   botUsername: z.string().trim().optional(),
 });
+const deleteAccountSchema = z.object({
+  body: z.object({
+    confirm: z.literal('DELETE'),
+  }),
+});
 
 function today() {
   return new Date().toISOString().slice(0, 10);
@@ -162,15 +188,16 @@ function notFound(res, entity) {
   return res.status(404).json({ error: `${entity} not found` });
 }
 
-function toIntBool(row, fields = []) {
-  if (!row) return null;
-  const next = { ...row };
-  for (const field of fields) next[field] = row[field] ? 1 : 0;
-  return next;
-}
-
 function requireOwner(req) {
   return ownerIdFromRequest(req);
+}
+
+function cloudBetaUnavailable(res, feature) {
+  return res.status(410).json({
+    available: false,
+    reason: 'cloud_beta_unavailable',
+    error: `${feature} is unavailable in cloud beta.`,
+  });
 }
 
 async function currentUser(req, _res, next) {
@@ -188,6 +215,20 @@ router.use((req, _res, next) => {
   return runWithRlsContext(ownerId, () => next());
 });
 
+async function rejectDeletedAccount(req, res, next) {
+  try {
+    const ownerId = req.userId || req.user?.id;
+    if (!ownerId) return next();
+    if (await isAccountDeleted(ownerId)) {
+      return res.status(410).json({ error: 'Account has been deleted.' });
+    }
+    return next();
+  } catch (error) {
+    return next(error);
+  }
+}
+
+router.use(rejectDeletedAccount);
 router.use(currentUser);
 
 // Notes
@@ -441,20 +482,24 @@ router.get('/finance/transactions', asyncRoute(async (req, res) => {
 
 router.post('/finance/transactions', validate(createTransactionSchema), asyncRoute(async (req, res) => {
   const ownerId = requireOwner(req);
+  await assertOwnedFinanceCategory(ownerId, req.body.category_id);
+  if (req.body.import_batch_id) {
+    await assertOwnedFinanceImportBatch(ownerId, req.body.import_batch_id);
+  }
   const inserted = await one(
     `insert into public.finance_transactions (owner_id, category_id, amount, date, note, import_batch_id)
-     select $1, c.id, $3, $4, $5, $6
-     from public.finance_categories c
-     where c.owner_id = $1 and c.id = $2
+     values ($1, $2, $3, $4, $5, $6)
      returning id`,
     [ownerId, req.body.category_id, req.body.amount, req.body.date, req.body.note || '', req.body.import_batch_id || null],
   );
-  if (!inserted) return res.status(400).json({ error: 'Category not found' });
   res.status(201).json(await selectTransaction(ownerId, inserted.id));
 }));
 
 router.patch('/finance/transactions/:id', validate(updateTransactionSchema), asyncRoute(async (req, res) => {
   const ownerId = requireOwner(req);
+  if (req.body.category_id !== undefined) {
+    await assertOwnedFinanceCategory(ownerId, req.body.category_id);
+  }
   const fields = [];
   const params = [ownerId, req.params.id];
   for (const key of ['category_id', 'amount', 'date', 'note']) {
@@ -495,6 +540,8 @@ router.get('/finance/budgets', validate(budgetsQuerySchema), asyncRoute(async (r
 }));
 
 router.put('/finance/budgets/:categoryId/:month', validate(upsertBudgetSchema), asyncRoute(async (req, res) => {
+  const ownerId = requireOwner(req);
+  await assertOwnedFinanceCategory(ownerId, req.params.categoryId);
   const row = await one(
     `insert into public.finance_budgets (owner_id, category_id, month, amount, updated_at)
      values ($1, $2, $3, $4, now())
@@ -502,7 +549,7 @@ router.put('/finance/budgets/:categoryId/:month', validate(upsertBudgetSchema), 
        amount = excluded.amount,
        updated_at = excluded.updated_at
      returning id::int, category_id::int, month, amount::float, created_at, updated_at`,
-    [requireOwner(req), req.params.categoryId, req.params.month, req.body.amount],
+    [ownerId, req.params.categoryId, req.params.month, req.body.amount],
   );
   res.json(row);
 }));
@@ -535,62 +582,10 @@ router.post('/finance/quick-add', validate(quickAddSchema), asyncRoute(async (re
   res.status(201).json(await selectTransaction(ownerId, inserted.id));
 }));
 
-router.get('/finance/recurring', asyncRoute(async (req, res) => {
-  res.json(await many(
-    `select id::int, category_id::int, amount::float, recurrence_rule, next_due_date,
-            note, active, skip_next_count, last_generated_at, created_at, updated_at
-     from public.finance_recurring
-     where owner_id = $1
-     order by active desc, next_due_date asc`,
-    [requireOwner(req)],
-  ));
-}));
-
-router.post('/finance/recurring', validate(createRecurringSchema), asyncRoute(async (req, res) => {
-  const row = await one(
-    `insert into public.finance_recurring (
-       owner_id, category_id, amount, recurrence_rule, next_due_date, note, active
-     )
-     values ($1, $2, $3, $4, $5, $6, $7)
-     returning id::int, category_id::int, amount::float, recurrence_rule, next_due_date, note, active, skip_next_count, created_at, updated_at`,
-    [requireOwner(req), req.body.category_id, req.body.amount, req.body.recurrence_rule, req.body.next_due_date, req.body.note || '', Boolean(req.body.active)],
-  );
-  res.status(201).json(toIntBool(row, ['active']));
-}));
-
-router.patch('/finance/recurring/:id', validate(updateRecurringSchema), asyncRoute(async (req, res) => {
-  const ownerId = requireOwner(req);
-  const fields = [];
-  const params = [ownerId, req.params.id];
-  if (req.body.action === 'pause') req.body.active = 0;
-  if (req.body.action === 'activate') req.body.active = 1;
-  if (req.body.action === 'skip_next') req.body.skip_next_count = 1;
-  for (const key of ['category_id', 'amount', 'recurrence_rule', 'next_due_date', 'note', 'skip_next_count']) {
-    if (req.body[key] !== undefined) {
-      params.push(req.body[key]);
-      fields.push(`${key} = $${params.length}`);
-    }
-  }
-  if (req.body.active !== undefined) {
-    params.push(Boolean(req.body.active));
-    fields.push(`active = $${params.length}`);
-  }
-  const row = await one(
-    `update public.finance_recurring
-     set ${fields.join(', ')}, updated_at = now()
-     where owner_id = $1 and id = $2
-     returning id::int, category_id::int, amount::float, recurrence_rule, next_due_date, note, active, skip_next_count, created_at, updated_at`,
-    params,
-  );
-  if (!row) return notFound(res, 'Recurring transaction');
-  return res.json(toIntBool(row, ['active']));
-}));
-
-router.delete('/finance/recurring/:id', validate(recurringIdSchema), asyncRoute(async (req, res) => {
-  const result = await query('delete from public.finance_recurring where owner_id = $1 and id = $2', [requireOwner(req), req.params.id]);
-  if (result.rowCount === 0) return notFound(res, 'Recurring transaction');
-  return res.status(204).send();
-}));
+router.get('/finance/recurring', (_req, res) => cloudBetaUnavailable(res, 'Recurring transactions'));
+router.post('/finance/recurring', (_req, res) => cloudBetaUnavailable(res, 'Recurring transactions'));
+router.patch('/finance/recurring/:id', (_req, res) => cloudBetaUnavailable(res, 'Recurring transactions'));
+router.delete('/finance/recurring/:id', (_req, res) => cloudBetaUnavailable(res, 'Recurring transactions'));
 
 router.post('/finance/import/preview', (_req, res) => res.status(410).json({ error: 'Finance CSV import is not part of the public v1 launch.' }));
 router.post('/finance/import/commit', (_req, res) => res.status(410).json({ error: 'Finance CSV import is not part of the public v1 launch.' }));
@@ -706,18 +701,22 @@ router.get('/meal/plans', validate(listPlansSchema), asyncRoute(async (req, res)
 }));
 
 router.post('/meal/plans', validate(createPlanSchema), asyncRoute(async (req, res) => {
+  const ownerId = requireOwner(req);
+  if (req.body.recipe_id) await assertOwnedMealRecipe(ownerId, req.body.recipe_id);
   const row = await one(
     `insert into public.meal_plans (owner_id, date, type, recipe_id, note)
      values ($1, $2, $3, $4, $5)
      returning *`,
-    [requireOwner(req), req.body.date, req.body.type || 'dinner', req.body.recipe_id || null, req.body.note || ''],
+    [ownerId, req.body.date, req.body.type || 'dinner', req.body.recipe_id || null, req.body.note || ''],
   );
   res.status(201).json(row);
 }));
 
 router.patch('/meal/plans/:id', validate(updatePlanSchema), asyncRoute(async (req, res) => {
+  const ownerId = requireOwner(req);
+  if (req.body.recipe_id) await assertOwnedMealRecipe(ownerId, req.body.recipe_id);
   const fields = [];
-  const params = [requireOwner(req), req.params.id];
+  const params = [ownerId, req.params.id];
   for (const key of ['date', 'type', 'recipe_id', 'note']) {
     if (req.body[key] !== undefined) {
       params.push(req.body[key]);
@@ -736,17 +735,9 @@ router.delete('/meal/plans/:id', validate(deletePlanSchema), asyncRoute(async (r
 }));
 
 // Dashboard
-router.get('/dashboard/weather-location', asyncRoute(async (_req, res) => {
-  res.json({ location: null });
-}));
-
-router.put('/dashboard/weather-location', asyncRoute(async (_req, res) => {
-  res.json({ location: null });
-}));
-
-router.get('/dashboard/weather-search', asyncRoute(async (_req, res) => {
-  res.json({ results: [] });
-}));
+router.get('/dashboard/weather-location', (_req, res) => cloudBetaUnavailable(res, 'Dashboard weather'));
+router.put('/dashboard/weather-location', (_req, res) => cloudBetaUnavailable(res, 'Dashboard weather'));
+router.get('/dashboard/weather-search', (_req, res) => cloudBetaUnavailable(res, 'Dashboard weather'));
 
 router.get('/dashboard/summary', asyncRoute(async (req, res) => {
   const ownerId = requireOwner(req);
@@ -848,7 +839,9 @@ router.patch('/inbox/:id', validate(updateIngestionSchema), asyncRoute(async (re
   const ownerId = requireOwner(req);
   const ingestion = await getIngestion(ownerId, req.params.id);
   if (!ensurePending(ingestion, res)) return;
-  res.json(await replaceDraftActions(ownerId, req.params.id, req.body.draft_actions));
+  const updated = await replaceDraftActions(ownerId, req.params.id, req.body.draft_actions);
+  if (!updated) return res.status(409).json({ error: 'Capture is no longer pending' });
+  res.json(updated);
 }));
 
 router.post('/inbox/:id/confirm', validate(ingestionIdParamsSchema), asyncRoute(async (req, res) => {
@@ -862,7 +855,9 @@ router.post('/inbox/:id/cancel', validate(ingestionIdParamsSchema), asyncRoute(a
   const ownerId = requireOwner(req);
   const ingestion = await getIngestion(ownerId, req.params.id);
   if (!ensurePending(ingestion, res)) return;
-  res.json(await markIngestionStatus(ownerId, req.params.id, 'cancelled'));
+  const cancelled = await markIngestionStatus(ownerId, req.params.id, 'cancelled');
+  if (!cancelled) return res.status(409).json({ error: 'Capture is no longer pending' });
+  res.json(cancelled);
 }));
 
 // AI
@@ -877,6 +872,57 @@ function aiPayload(result) {
     ingestionId: result.ingestionId,
     draftActions: result.draftActions,
   };
+}
+
+function rememberToolCall(toolCallMap, toolCall) {
+  if (!toolCall) return;
+  const key = toolCall.index ?? toolCall.id ?? `tool_${toolCallMap.size}`;
+  const current = toolCallMap.get(key) || {
+    id: toolCall.id ?? null,
+    index: toolCall.index ?? null,
+    name: null,
+    arguments: '',
+  };
+  toolCallMap.set(key, {
+    id: toolCall.id ?? current.id,
+    index: toolCall.index ?? current.index,
+    name: toolCall.name || current.name,
+    arguments: `${current.arguments || ''}${toolCall.arguments || ''}`,
+  });
+}
+
+function writeSseEvent(res, eventName, payload) {
+  res.write(`event: ${eventName}\n`);
+  res.write(`data: ${JSON.stringify(payload)}\n\n`);
+  if (typeof res.flush === 'function') res.flush();
+}
+
+function createStreamingChatComplete(writeEvent) {
+  return async (request, options) => {
+    const stream = await defaultChatComplete({ ...request, stream: true }, options);
+    const contentParts = [];
+    const toolCallMap = new Map();
+
+    for await (const event of stream) {
+      if (typeof event.delta === 'string') {
+        contentParts.push(event.delta);
+        writeEvent('token', { delta: event.delta });
+      }
+      if (event.tool_call) {
+        rememberToolCall(toolCallMap, event.tool_call);
+        writeEvent('tool_call', { tool_call: event.tool_call });
+      }
+    }
+
+    return {
+      content: contentParts.join('') || null,
+      toolCalls: Array.from(toolCallMap.values()),
+    };
+  };
+}
+
+function wantsEventStream(req) {
+  return String(req.get('accept') || '').split(',').some((value) => value.trim().startsWith('text/event-stream'));
 }
 
 function isOwnedWebConversation(conversation, baseKey) {
@@ -896,7 +942,7 @@ async function getAskConversation(req) {
   return getOrCreateConversation(ownerId, { surface: 'web', externalKey: baseKey });
 }
 
-async function runCloudAsk(req, conversation) {
+async function runCloudAsk(req, { conversation, stream = false, writeEvent } = {}) {
   const ownerId = requireOwner(req);
   const config = await getAIConfig(ownerId);
   if (!config) throw createHttpError(400, 'Add an OpenAI, Anthropic, or Gemini API key in Settings before using AI.');
@@ -908,6 +954,7 @@ async function runCloudAsk(req, conversation) {
     input: { text: req.body.question },
     options: {
       requestId: `web:${activeConversation.id}:${Date.now()}`,
+      chatComplete: stream ? createStreamingChatComplete(writeEvent) : undefined,
       config,
       observer: makeAIObserver(ownerId),
       workspace: makeAgentWorkspace(ownerId),
@@ -955,7 +1002,35 @@ router.get('/ai/calls', validate(aiCallsQuerySchema), asyncRoute(async (req, res
 
 router.post('/ai/ask', askLimiter, validate(askQuestionSchema), asyncRoute(async (req, res) => {
   res.set('Cache-Control', 'no-store');
-  res.json(await runCloudAsk(req));
+  if (!wantsEventStream(req)) {
+    return res.json(await runCloudAsk(req));
+  }
+
+  const conversation = await getAskConversation(req);
+  if (!conversation) throw createHttpError(404, 'Conversation not found');
+
+  res.status(200);
+  res.set({
+    'Content-Type': 'text/event-stream; charset=utf-8',
+    'Cache-Control': 'no-store, no-cache, no-transform',
+    Connection: 'keep-alive',
+  });
+  if (typeof res.flushHeaders === 'function') res.flushHeaders();
+
+  try {
+    const payload = await runCloudAsk(req, {
+      conversation,
+      stream: true,
+      writeEvent: (eventName, eventPayload) => writeSseEvent(res, eventName, eventPayload),
+    });
+    writeSseEvent(res, 'done', payload);
+  } catch (error) {
+    writeSseEvent(res, 'error', {
+      error: error.expose ? error.message : 'AI request failed',
+      upstreamStatus: Number.isInteger(error.upstreamStatus) ? error.upstreamStatus : undefined,
+    });
+  }
+  return res.end();
 }));
 
 router.get('/ai/conversations', validate(listConversationsQuerySchema), asyncRoute(async (req, res) => {
@@ -1080,9 +1155,7 @@ router.get('/integrations/telegram/webhook', asyncRoute(async (req, res) => {
 }));
 
 function parseCallbackData(value) {
-  const [prefix, action, id] = String(value || '').split(':');
-  if (prefix !== 'ingestion' || !['confirm', 'cancel'].includes(action) || !/^\d+$/.test(id)) return null;
-  return { action, ingestionId: Number(id) };
+  return parseSignedCallbackData(value, webhookSecret);
 }
 
 async function bindTelegramStart(message) {
@@ -1105,26 +1178,23 @@ async function bindTelegramStart(message) {
 
 async function handleTelegramMessage(message) {
   const boundOwner = await bindTelegramStart(message);
-  const binding = boundOwner
-    ? {
-      ownerId: boundOwner,
-      ...(await runWithRlsContext(boundOwner, () => getTelegramSecret(boundOwner))),
-    }
-    : await getTelegramSecretByChatId(message.chat?.id);
-  if (!binding?.ownerId || !binding?.botToken) return { ignored: true, reason: 'unbound' };
+  const ownerId = boundOwner || await getTelegramBindingOwnerByChatId(message.chat?.id, message.from?.id);
+  if (!ownerId) return { ignored: true, reason: 'unbound' };
 
-  return runWithRlsContext(binding.ownerId, async () => {
+  return runWithRlsContext(ownerId, async () => {
+    const secret = await getTelegramSecret(ownerId);
+    if (!secret?.botToken) return { ignored: true, reason: 'missing_bot_token' };
     if (boundOwner) {
-      await sendTelegramMessage({ chatId: message.chat.id, text: 'Telegram is connected to your YeneDesk account.', options: { token: binding.botToken } });
+      await sendTelegramMessage({ chatId: message.chat.id, text: 'Telegram is connected to your YeneDesk account.', options: { token: secret.botToken } });
       return { bound: true };
     }
-    const aiConfig = await getAIConfig(binding.ownerId);
+    const aiConfig = await getAIConfig(ownerId);
     if (!aiConfig) {
-      await sendTelegramMessage({ chatId: message.chat.id, text: 'Add an AI key in YeneDesk Settings before using Telegram AI.', options: { token: binding.botToken } });
+      await sendTelegramMessage({ chatId: message.chat.id, text: 'Add an AI key in YeneDesk Settings before using Telegram AI.', options: { token: secret.botToken } });
       return { ignored: true, reason: 'ai_not_configured' };
     }
-    const input = await normalizeTelegramInput(message, { token: binding.botToken });
-    const conversation = await getOrCreateConversation(binding.ownerId, { surface: 'telegram', externalKey: String(message.chat.id) });
+    const input = await normalizeTelegramInput(message, { token: secret.botToken });
+    const conversation = await getOrCreateConversation(ownerId, { surface: 'telegram', externalKey: String(message.chat.id) });
     const result = await runAgent({
       surface: 'telegram',
       conversationId: conversation.id,
@@ -1135,28 +1205,28 @@ async function handleTelegramMessage(message) {
         providerMessageId: message.message_id,
         requestId: `telegram:${message.chat.id}:${message.message_id}`,
         config: aiConfig,
-        observer: makeAIObserver(binding.ownerId),
-        workspace: makeAgentWorkspace(binding.ownerId),
+        observer: makeAIObserver(ownerId),
+        workspace: makeAgentWorkspace(ownerId),
       },
     });
-    await appendMessage(binding.ownerId, conversation.id, { role: 'user', content: input.text || message.text || message.caption || '' });
+    await appendMessage(ownerId, conversation.id, { role: 'user', content: input.text || message.text || message.caption || '' });
     if (!result.ingestionId) {
       const reply = result.reply || 'I could not complete that request.';
-      await sendTelegramMessage({ chatId: message.chat.id, text: reply, options: { token: binding.botToken } });
-      await appendMessage(binding.ownerId, conversation.id, { role: 'assistant', content: reply });
+      await sendTelegramMessage({ chatId: message.chat.id, text: reply, options: { token: secret.botToken } });
+      await appendMessage(ownerId, conversation.id, { role: 'assistant', content: reply });
       return { query: hasTool(result, 'query_data') };
     }
-    const ingestion = await getIngestion(binding.ownerId, result.ingestionId);
+    const ingestion = await getIngestion(ownerId, result.ingestionId);
     const actions = result.draftActions || ingestion?.draft_actions || [];
     const previewText = actions.length ? formatPreviewMessage(actions) : result.reply;
     const preview = await sendTelegramMessage({
       chatId: message.chat.id,
       text: previewText,
-      replyMarkup: buildPreviewKeyboard(result.ingestionId),
-      options: { token: binding.botToken },
+      replyMarkup: buildPreviewKeyboard(result.ingestionId, { callbackSecret: webhookSecret }),
+      options: { token: secret.botToken },
     });
-    await setPreviewMessageId(binding.ownerId, result.ingestionId, preview.message_id);
-    await appendMessage(binding.ownerId, conversation.id, { role: 'assistant', content: previewText });
+    await setPreviewMessageId(ownerId, result.ingestionId, preview.message_id);
+    await appendMessage(ownerId, conversation.id, { role: 'assistant', content: previewText });
     return { ingestionId: result.ingestionId, status: 'pending' };
   });
 }
@@ -1178,6 +1248,7 @@ async function handleTelegramCallback(callbackQuery) {
     await answerTelegramCallbackQuery({ callbackQueryId: callbackQuery.id, text: parsed.action === 'confirm' ? 'Saving…' : 'Cancelling…', options });
     if (parsed.action === 'cancel') {
       const cancelled = await markIngestionStatus(ingestion.owner_id, ingestion.id, 'cancelled');
+      if (!cancelled) return { ignored: true, reason: 'not_pending' };
       await editTelegramMessageText({
         chatId: callbackQuery.message.chat.id,
         messageId: callbackQuery.message.message_id,
@@ -1199,10 +1270,32 @@ async function handleTelegramCallback(callbackQuery) {
   });
 }
 
-router.post('/integrations/telegram/webhook', asyncRoute(async (req, res) => {
+router.post('/integrations/telegram/webhook', telegramWebhookLimiter, asyncRoute(async (req, res) => {
   const incomingSecret = req.get('X-Telegram-Bot-Api-Secret-Token');
-  if (webhookSecret && (!incomingSecret || !safeCompare(incomingSecret, webhookSecret))) {
+  if (!webhookSecret) {
+    (req.logger || logger).error({
+      event: 'telegram_webhook_auth_failed',
+      reason: 'missing_configured_secret',
+    }, 'telegram webhook rejected because secret is not configured');
+    return res.status(503).json({ error: 'Telegram webhook secret is not configured.' });
+  }
+  if (!incomingSecret || !safeCompare(incomingSecret, webhookSecret)) {
+    (req.logger || logger).warn({
+      event: 'telegram_webhook_auth_failed',
+      reason: incomingSecret ? 'invalid_secret' : 'missing_request_secret',
+    }, 'telegram webhook rejected invalid secret');
     return res.status(401).json({ error: 'Invalid webhook secret' });
+  }
+  const identityLimit = checkTelegramUpdateRateLimit(req.body);
+  if (!identityLimit.allowed) {
+    const retryAfterSeconds = identityLimit.retryAfterSeconds || 60;
+    res.set('Retry-After', String(retryAfterSeconds));
+    (req.logger || logger).warn({
+      scope: identityLimit.scope,
+      key_hash: identityLimit.keyHash,
+      retry_after_seconds: retryAfterSeconds,
+    }, 'telegram webhook identity rate limit exceeded');
+    return res.status(429).json({ error: 'Too many Telegram webhook requests. Please try again later.' });
   }
   if (req.body?.message) await handleTelegramMessage(req.body.message);
   if (req.body?.callback_query) await handleTelegramCallback(req.body.callback_query);
@@ -1227,8 +1320,31 @@ router.post('/commands/execute', validate(executeCommandSchema), asyncRoute(asyn
   throw createHttpError(422, 'Command cannot be executed');
 }));
 
+router.get('/export', asyncRoute(async (req, res) => {
+  const ownerId = requireOwner(req);
+  const payload = await exportOwnerData(ownerId);
+  res.set('Content-Type', 'application/json; charset=utf-8');
+  res.set('Content-Disposition', `attachment; filename="yenedesk-export-${new Date().toISOString().slice(0, 10)}.json"`);
+  res.json(payload);
+}));
+
+router.delete('/account', validate(deleteAccountSchema), asyncRoute(async (req, res) => {
+  res.json({
+    ok: true,
+    ...(await deleteOwnerData(requireOwner(req))),
+  });
+}));
+
 // Public-v1 exclusions
-router.use('/backup', (_req, res) => res.status(410).json({ error: 'Backup and export are not part of the public v1 launch.' }));
-router.use('/export', (_req, res) => res.status(410).json({ error: 'Backup and export are not part of the public v1 launch.' }));
+router.use('/backup', (_req, res) => res.status(410).json({ error: 'Operator database backup and restore are documented runbook procedures for public-cloud beta.' }));
+
+router._test = {
+  createStreamingChatComplete,
+  handleTelegramCallback,
+  handleTelegramMessage,
+  parseCallbackData,
+  wantsEventStream,
+  writeSseEvent,
+};
 
 module.exports = router;

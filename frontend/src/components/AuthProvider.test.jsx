@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mockJsonResponse } from '@/test/http'
 import { AuthProvider, useAuth } from './AuthProvider'
@@ -34,7 +34,10 @@ function Probe() {
 }
 
 describe('AuthProvider session bootstrap', () => {
+  let authStateCallback
+
   beforeEach(() => {
+    authStateCallback = null
     supabaseMock.auth.getSession.mockResolvedValue({
       data: {
         session: {
@@ -45,10 +48,21 @@ describe('AuthProvider session bootstrap', () => {
       },
       error: null,
     })
+    supabaseMock.auth.onAuthStateChange.mockImplementation((callback) => {
+      authStateCallback = callback
+      return {
+        data: {
+          subscription: {
+            unsubscribe: vi.fn(),
+          },
+        },
+      }
+    })
     supabaseMock.auth.signOut.mockResolvedValue({ error: null })
   })
 
   afterEach(() => {
+    window.localStorage.clear()
     vi.unstubAllGlobals()
     vi.clearAllMocks()
   })
@@ -95,5 +109,43 @@ describe('AuthProvider session bootstrap', () => {
         Authorization: 'Bearer access-token',
       }),
     }))
+  })
+
+  it('clears persisted query snapshots when Supabase signs out', async () => {
+    vi.stubGlobal('fetch', vi.fn(() => mockJsonResponse({ id: 'user-1', email: 'profile@example.com' })))
+
+    render(
+      <AuthProvider>
+        <Probe />
+      </AuthProvider>,
+    )
+
+    await waitFor(() => expect(screen.getByTestId('status')).toHaveTextContent('authenticated'))
+    window.localStorage.setItem('yenedesk:query-cache:v2:user-1', '{"timestamp":1,"state":{"queries":[]}}')
+
+    authStateCallback('SIGNED_OUT', null)
+
+    await waitFor(() => expect(screen.getByTestId('status')).toHaveTextContent('unauthenticated'))
+    expect(window.localStorage.getItem('yenedesk:query-cache:v2:user-1')).toBeNull()
+  })
+
+  it('uses explicit global scope when signing out', async () => {
+    vi.stubGlobal('fetch', vi.fn(() => mockJsonResponse({ id: 'user-1', email: 'profile@example.com' })))
+
+    function LogoutButton() {
+      const { logout } = useAuth()
+      return <button type="button" onClick={() => logout()}>Sign out</button>
+    }
+
+    render(
+      <AuthProvider>
+        <LogoutButton />
+      </AuthProvider>,
+    )
+
+    await waitFor(() => expect(supabaseMock.auth.getSession).toHaveBeenCalled())
+    fireEvent.click(screen.getByRole('button', { name: 'Sign out' }))
+
+    await waitFor(() => expect(supabaseMock.auth.signOut).toHaveBeenCalledWith({ scope: 'global' }))
   })
 })

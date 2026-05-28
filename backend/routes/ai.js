@@ -264,7 +264,7 @@ router.post('/ask', askLimiter, validate(askQuestionSchema), asyncRoute(async (r
   res.status(200);
   res.set({
     'Content-Type': 'text/event-stream; charset=utf-8',
-    'Cache-Control': 'no-cache, no-transform',
+    'Cache-Control': 'no-store, no-cache, no-transform',
     Connection: 'keep-alive',
   });
   if (typeof res.flushHeaders === 'function') res.flushHeaders();

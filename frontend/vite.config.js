@@ -17,8 +17,18 @@ export default defineConfig({
       includeAssets: ['favicon.svg', 'apple-touch-icon.png', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png'],
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,ico,woff2}'],
+        globIgnores: ['**/env.js'],
         cleanupOutdatedCaches: true,
         navigateFallbackDenylist: [/^\/api\//],
+        runtimeCaching: [
+          {
+            urlPattern: ({ url }) => url.pathname === '/env.js',
+            handler: 'NetworkOnly',
+            options: {
+              cacheName: 'yenedesk-runtime-config-network-only',
+            },
+          },
+        ],
       },
       manifest: {
         name: 'YeneDesk',

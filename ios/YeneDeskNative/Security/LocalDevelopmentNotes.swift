@@ -1,4 +1,4 @@
 import Foundation
 
-// Intentionally empty for the local-development companion stage.
+// Intentionally empty; local development controls are compiled through explicit debug configuration.
 // YeneDesk Native does not store account credentials, session cookies, or app auth API keys.

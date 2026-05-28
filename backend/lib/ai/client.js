@@ -20,6 +20,7 @@
 const { assertAIConfig } = require('./config');
 const { withRetry } = require('./retry');
 const { fetchWithTimeout } = require('../http-client');
+const { fetchWithValidatedRedirects } = require('./outbound-url-policy');
 
 const ADAPTERS = {
   'openai-compatible': require('./providers/openai-compatible'),
@@ -270,12 +271,15 @@ async function chatComplete({
 
   try {
     const response = await withRetry(async () => {
-      const upstreamResponse = await fetchImpl(url, {
+      const upstreamResponse = await fetchWithValidatedRedirects(fetchImpl, url, {
         method: 'POST',
         headers,
         body: JSON.stringify(body),
       }, {
         timeoutMs: getAiTimeoutMs(),
+      }, {
+        lookup: options.lookupHostname,
+        resolve: Boolean(options.lookupHostname) || fetchImpl === fetchWithTimeout,
       });
 
       if (!upstreamResponse.ok) {

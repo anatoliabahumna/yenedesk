@@ -3,12 +3,19 @@ import Foundation
 
 @MainActor
 final class AppConfiguration: ObservableObject {
+    enum DistributionChannel: String {
+        case debug
+        case testFlight
+        case appStore
+    }
+
     private enum Keys {
         static let baseURL = "baseURL"
         static let allowLocalNetworkHTTP = "allowLocalNetworkHTTP"
     }
 
     private let defaults: UserDefaults
+    static let trustedProductionAPIHosts: Set<String> = ["api.yenedesk.com"]
 
     @Published var baseURLString: String {
         didSet { defaults.set(baseURLString, forKey: Keys.baseURL) }
@@ -63,6 +70,10 @@ final class AppConfiguration: ObservableObject {
             throw APIError.invalidConfiguration("Use HTTPS for remote servers, or enable Local Development for localhost, .local, private LAN, or Tailscale addresses.")
         }
 
+        if Self.enforcesProductionHostPinning && !Self.isTrustedProductionAPIURL(url) {
+            throw APIError.invalidConfiguration("Release builds can connect only to the YeneDesk production API.")
+        }
+
         return url
     }
 
@@ -105,6 +116,32 @@ final class AppConfiguration: ObservableObject {
         #else
         return false
         #endif
+    }
+
+    static var enforcesProductionHostPinning: Bool {
+        distributionChannel != .debug
+    }
+
+    static var distributionChannel: DistributionChannel {
+        #if DEBUG
+        return .debug
+        #elseif TESTFLIGHT
+        return .testFlight
+        #else
+        return .appStore
+        #endif
+    }
+
+    static func isTrustedProductionAPIURL(_ url: URL) -> Bool {
+        guard url.scheme?.lowercased() == "https",
+              let host = url.host?.lowercased() else {
+            return false
+        }
+        return trustedProductionAPIHosts.contains(host)
+    }
+
+    static func shouldAttachBearerToken(to url: URL, enforceProductionPinning: Bool = enforcesProductionHostPinning) -> Bool {
+        !enforceProductionPinning || isTrustedProductionAPIURL(url)
     }
 
     private static func migratedBaseURL(_ value: String, fallback: String) -> String {
@@ -154,6 +191,10 @@ extension String {
     }
 
     var isAllowedTailnetHost: Bool {
+        #if DEBUG
         lowercased() == "anatolis-macbook-pro.tailb8b5c1.ts.net"
+        #else
+        false
+        #endif
     }
 }

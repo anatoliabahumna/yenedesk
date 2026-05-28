@@ -40,6 +40,8 @@ SHARED_DIR="${SHARED_DIR:-${APP_ROOT}/shared}"
 STATE_DIR="${STATE_DIR:-${SHARED_DIR}/release-state}"
 DEPLOYMENTS_STATE_DIR="${STATE_DIR}/deployments"
 SHARED_ENV_FILE="${SHARED_ENV_FILE:-${SHARED_DIR}/backend.env}"
+MIGRATION_ENV_FILE="${MIGRATION_ENV_FILE:-${SHARED_DIR}/migration.env}"
+SYSTEM_CONFIG_DIR="${SYSTEM_CONFIG_DIR:-${SHARED_DIR}/system}"
 BACKUP_DIR="${BACKUP_DIR:-/var/lib/yenedesk/backups}"
 DATABASE_PATH="${DATABASE_PATH:-/var/lib/yenedesk/database.db}"
 BACKEND_SERVICE="${BACKEND_SERVICE:-yenedesk-backend}"
@@ -48,6 +50,9 @@ BOT_HOSTNAME="${BOT_HOSTNAME:-}"
 SKIP_SQLITE_BACKUP="${SKIP_SQLITE_BACKUP:-}"
 VERIFY_SCRIPT_RELATIVE="deploy/digitalocean/verify.sh"
 BACKUP_SCRIPT_RELATIVE="deploy/digitalocean/sqlite-backup.js"
+VALIDATE_ENV_SCRIPT_RELATIVE="deploy/digitalocean/validate-cloud-env.sh"
+VALIDATE_ORIGIN_CONFIG_SCRIPT_RELATIVE="deploy/digitalocean/validate-origin-config.sh"
+APPLY_MIGRATIONS_SCRIPT_RELATIVE="deploy/digitalocean/apply-postgres-migrations.sh"
 
 NEW_RELEASE="${RELEASES_DIR}/${RELEASE_SHA}"
 PREVIOUS_TARGET=""
@@ -163,7 +168,7 @@ trap cleanup_temp_release EXIT
 
 if [[ "$PREVIOUS_TARGET" == "$NEW_RELEASE" && -d "$NEW_RELEASE" ]]; then
   echo "Release ${RELEASE_SHA} is already active; verifying current release"
-  BOT_HOSTNAME="$BOT_HOSTNAME" bash "${NEW_RELEASE}/${VERIFY_SCRIPT_RELATIVE}"
+  ENV_FILE="$SHARED_ENV_FILE" BOT_HOSTNAME="$BOT_HOSTNAME" bash "${NEW_RELEASE}/${VERIFY_SCRIPT_RELATIVE}"
   exit 0
 fi
 
@@ -185,10 +190,31 @@ if [[ ! -f "${TEMP_RELEASE}/${VERIFY_SCRIPT_RELATIVE}" ]]; then
   exit 1
 fi
 
+if [[ ! -f "${TEMP_RELEASE}/${VALIDATE_ENV_SCRIPT_RELATIVE}" ]]; then
+  echo "Release archive is missing ${VALIDATE_ENV_SCRIPT_RELATIVE}" >&2
+  exit 1
+fi
+
+if [[ ! -f "${TEMP_RELEASE}/${VALIDATE_ORIGIN_CONFIG_SCRIPT_RELATIVE}" ]]; then
+  echo "Release archive is missing ${VALIDATE_ORIGIN_CONFIG_SCRIPT_RELATIVE}" >&2
+  exit 1
+fi
+
+if [[ ! -f "${TEMP_RELEASE}/${APPLY_MIGRATIONS_SCRIPT_RELATIVE}" ]]; then
+  echo "Release archive is missing ${APPLY_MIGRATIONS_SCRIPT_RELATIVE}" >&2
+  exit 1
+fi
+
 if [[ ! -f "${TEMP_RELEASE}/${BACKUP_SCRIPT_RELATIVE}" ]]; then
   echo "Release archive is missing ${BACKUP_SCRIPT_RELATIVE}" >&2
   exit 1
 fi
+
+BACKEND_ENV_FILE="$SHARED_ENV_FILE" bash "${TEMP_RELEASE}/${VALIDATE_ENV_SCRIPT_RELATIVE}" "$SHARED_ENV_FILE"
+BACKEND_ENV_FILE="$SHARED_ENV_FILE" SYSTEM_CONFIG_DIR="$SYSTEM_CONFIG_DIR" \
+  bash "${TEMP_RELEASE}/${VALIDATE_ORIGIN_CONFIG_SCRIPT_RELATIVE}" "$SHARED_ENV_FILE"
+BACKEND_ENV_FILE="$SHARED_ENV_FILE" MIGRATION_ENV_FILE="$MIGRATION_ENV_FILE" \
+  bash "${TEMP_RELEASE}/${APPLY_MIGRATIONS_SCRIPT_RELATIVE}" "$SHARED_ENV_FILE"
 
 (
   cd "${TEMP_RELEASE}/backend"
@@ -224,7 +250,7 @@ ROLLED_FORWARD="1"
 
 sudo systemctl restart "${BACKEND_SERVICE}"
 
-BOT_HOSTNAME="$BOT_HOSTNAME" bash "${NEW_RELEASE}/${VERIFY_SCRIPT_RELATIVE}"
+ENV_FILE="$SHARED_ENV_FILE" BOT_HOSTNAME="$BOT_HOSTNAME" bash "${NEW_RELEASE}/${VERIFY_SCRIPT_RELATIVE}"
 
 printf '%s\n' "$RELEASE_SHA" >"${STATE_DIR}/current"
 printf '%s\n' "$PREVIOUS_SHA" >"${STATE_DIR}/previous"

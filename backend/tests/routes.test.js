@@ -1199,6 +1199,7 @@ describe('dashboard configuration', () => {
 
     assert.equal(response.status, 200);
     assert.equal(String(response.headers['content-type']).includes('text/event-stream'), true);
+    assert.equal(response.headers['cache-control'], 'no-store, no-cache, no-transform');
     assert.equal(JSON.parse(aiFetch.calls[0].options.body).stream, true);
     assert.equal(events.some((event) => event.event === 'tool_call'), true);
     assert.deepEqual(events.filter((event) => event.event === 'token').map((event) => event.data.delta), [

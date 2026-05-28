@@ -2,6 +2,7 @@ import SwiftUI
 
 struct AuthGateView: View {
     @EnvironmentObject private var auth: SupabaseAuthStore
+    @Environment(\.openURL) private var openURL
     @State private var mode: Mode = .signIn
     @State private var email = ""
     @State private var password = ""
@@ -55,8 +56,8 @@ struct AuthGateView: View {
     private var primaryTitle: String {
         switch mode {
         case .signIn: "Sign in"
-        case .signUp: "Create account"
-        case .reset: "Send reset email"
+        case .signUp: "Open account page"
+        case .reset: "Open reset page"
         }
     }
 
@@ -72,9 +73,9 @@ struct AuthGateView: View {
         case .signIn:
             await auth.signIn(email: normalizedEmail, password: password)
         case .signUp:
-            await auth.signUp(email: normalizedEmail, password: password)
+            openURL(auth.authWebURL)
         case .reset:
-            await auth.sendPasswordReset(email: normalizedEmail)
+            openURL(auth.authWebURL)
         }
     }
 }

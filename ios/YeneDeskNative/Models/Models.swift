@@ -1136,12 +1136,19 @@ struct IntegrationConfig: Codable, Equatable, Sendable {
     }
 
     enum CodingKeys: String, CodingKey { case ai, telegram }
+    private enum RootCodingKeys: String, CodingKey { case ai, telegram, user }
 
     init(from decoder: Decoder) throws {
-        let container = try decoder.container(keyedBy: CodingKeys.self)
-        ai = (try? container.decodeIfPresent(AIConfig.self, forKey: .ai)) ?? AIConfig()
-        telegram = (try? container.decodeIfPresent(TelegramConfig.self, forKey: .telegram)) ?? TelegramConfig()
+        let container = try decoder.container(keyedBy: RootCodingKeys.self)
+        let user = try? container.decodeIfPresent(UserIntegrationConfig.self, forKey: .user)
+        ai = user?.ai ?? (try? container.decodeIfPresent(AIConfig.self, forKey: .ai)) ?? AIConfig()
+        telegram = user?.telegram ?? (try? container.decodeIfPresent(TelegramConfig.self, forKey: .telegram)) ?? TelegramConfig()
     }
+}
+
+private struct UserIntegrationConfig: Codable, Equatable, Sendable {
+    var ai: AIConfig?
+    var telegram: TelegramConfig?
 }
 
 struct AIConfig: Codable, Equatable, Sendable {
@@ -1170,11 +1177,27 @@ struct AIConfig: Codable, Equatable, Sendable {
         self.apiKeyConfigured = apiKeyConfigured
         self.apiKeyEnvName = apiKeyEnvName
     }
+
+    private enum CodingKeys: String, CodingKey {
+        case provider, adapter, model, baseURL, configured, apiKeyConfigured, apiKeyEnvName
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.provider = try container.decodeIfPresent(String.self, forKey: .provider)
+        self.adapter = try container.decodeIfPresent(String.self, forKey: .adapter)
+        self.model = try container.decodeIfPresent(String.self, forKey: .model)
+        self.baseURL = try container.decodeIfPresent(String.self, forKey: .baseURL)
+        self.configured = try container.decodeIfPresent(Bool.self, forKey: .configured) ?? false
+        self.apiKeyConfigured = try container.decodeIfPresent(Bool.self, forKey: .apiKeyConfigured) ?? false
+        self.apiKeyEnvName = try container.decodeIfPresent(String.self, forKey: .apiKeyEnvName)
+    }
 }
 
 struct TelegramConfig: Codable, Equatable, Sendable {
     var allowedUserId: String?
     var appBaseUrl: String?
+    var botUsername: String?
     var configured: Bool
     var botTokenSet: Bool
     var allowedUserIdSet: Bool
@@ -1186,6 +1209,7 @@ struct TelegramConfig: Codable, Equatable, Sendable {
     init(
         allowedUserId: String? = nil,
         appBaseUrl: String? = nil,
+        botUsername: String? = nil,
         configured: Bool = false,
         botTokenSet: Bool = false,
         allowedUserIdSet: Bool = false,
@@ -1196,6 +1220,7 @@ struct TelegramConfig: Codable, Equatable, Sendable {
     ) {
         self.allowedUserId = allowedUserId
         self.appBaseUrl = appBaseUrl
+        self.botUsername = botUsername
         self.configured = configured
         self.botTokenSet = botTokenSet
         self.allowedUserIdSet = allowedUserIdSet
@@ -1203,6 +1228,25 @@ struct TelegramConfig: Codable, Equatable, Sendable {
         self.appBaseUrlSet = appBaseUrlSet
         self.webhookUrl = webhookUrl
         self.sources = sources
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case allowedUserId, appBaseUrl, botUsername, configured, botTokenSet, allowedUserIdSet
+        case webhookSecretSet, appBaseUrlSet, webhookUrl, sources
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.allowedUserId = try container.decodeIfPresent(String.self, forKey: .allowedUserId)
+        self.appBaseUrl = try container.decodeIfPresent(String.self, forKey: .appBaseUrl)
+        self.botUsername = try container.decodeIfPresent(String.self, forKey: .botUsername)
+        self.configured = try container.decodeIfPresent(Bool.self, forKey: .configured) ?? false
+        self.botTokenSet = try container.decodeIfPresent(Bool.self, forKey: .botTokenSet) ?? false
+        self.allowedUserIdSet = try container.decodeIfPresent(Bool.self, forKey: .allowedUserIdSet) ?? false
+        self.webhookSecretSet = try container.decodeIfPresent(Bool.self, forKey: .webhookSecretSet) ?? false
+        self.appBaseUrlSet = try container.decodeIfPresent(Bool.self, forKey: .appBaseUrlSet) ?? false
+        self.webhookUrl = try container.decodeIfPresent(String.self, forKey: .webhookUrl)
+        self.sources = try container.decodeIfPresent([String: String].self, forKey: .sources)
     }
 }
 

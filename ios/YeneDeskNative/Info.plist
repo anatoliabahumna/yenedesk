@@ -20,21 +20,6 @@
 	<string>1</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
-	<key>NSAppTransportSecurity</key>
-	<dict>
-		<key>NSAllowsLocalNetworking</key>
-		<true/>
-		<key>NSExceptionDomains</key>
-		<dict>
-			<key>anatolis-macbook-pro.tailb8b5c1.ts.net</key>
-			<dict>
-				<key>NSExceptionAllowsInsecureHTTPLoads</key>
-				<true/>
-			</dict>
-		</dict>
-	</dict>
-	<key>NSLocalNetworkUsageDescription</key>
-	<string>YeneDesk connects to the local development backend over your Tailscale network.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>
@@ -60,6 +45,8 @@
 	</array>
 	<key>YeneDeskAPIBaseURL</key>
 	<string>https://api.yenedesk.com</string>
+	<key>YeneDeskAuthWebURL</key>
+	<string>https://app.yenedesk.com/login</string>
 	<key>YeneDeskSupabasePublishableKey</key>
 	<string>sb_publishable_ryrRpOoeWuqftlUUO9PxKg_QKDTvYZb</string>
 	<key>YeneDeskSupabaseURL</key>

@@ -15,18 +15,7 @@
     <meta name="apple-mobile-web-app-title" content="YeneDesk" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <title>YeneDesk</title>
-    <script>
-      (function() {
-        try {
-          var saved = localStorage.getItem('theme');
-          var prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-          var dark = saved === 'dark' || ((!saved || saved === 'system') && prefersDark);
-          if (dark) document.documentElement.classList.add('dark');
-          document.documentElement.style.colorScheme = dark ? 'dark' : 'light';
-          document.documentElement.dataset.theme = saved || 'system';
-        } catch (e) {}
-      })();
-    </script>
+    <script src="/theme-init.js"></script>
   </head>
   <body>
     <div id="root"></div>

@@ -23,8 +23,9 @@ import { apiJsonRequest } from '@/lib/api'
 import { getLocalDateString } from '@/lib/dates'
 import { formatCurrency, formatMonthYear } from '@/lib/formatters'
 import { queryKeys } from '@/lib/query'
+import { publicFeatureEnabled } from '@/lib/runtime-config'
 
-const TABS = [
+const BASE_TABS = [
   { id: 'overview', label: 'Overview' },
   { id: 'transactions', label: 'Transactions' },
   { id: 'budgets', label: 'Budgets' },
@@ -118,6 +119,11 @@ function RecurringPanel({ recurring, onAction, onNew }) {
 export default function Finance({ embedded = false } = {}) {
   const { toast } = useToast()
   const { categories, transactions, isLoading, isError, error, fetchData, saveCategory, saveTransaction, deleteItem } = useFinanceData(toast)
+  const recurrenceEnabled = publicFeatureEnabled('recurrence', true)
+  const tabs = useMemo(
+    () => (recurrenceEnabled ? BASE_TABS : BASE_TABS.filter((tab) => tab.id !== 'recurring')),
+    [recurrenceEnabled],
+  )
 
   const [activeTab, setActiveTab] = useState('overview')
   const [month, setMonth] = useState(currentMonth())
@@ -171,6 +177,7 @@ export default function Finance({ embedded = false } = {}) {
   } = useQuery({
     queryKey: queryKeys.financeRecurring,
     queryFn: () => apiJsonRequest('/api/finance/recurring', {}, 'Failed to load recurring transactions'),
+    enabled: recurrenceEnabled,
   })
 
   const recurring = Array.isArray(recurringData) ? recurringData : []
@@ -187,11 +194,18 @@ export default function Finance({ embedded = false } = {}) {
 
   const loadFinanceExtras = async () => {
     try {
-      await Promise.all([reloadFinanceSummary(), reloadFinanceRecurring()])
+      await Promise.all([
+        reloadFinanceSummary(),
+        recurrenceEnabled ? reloadFinanceRecurring() : Promise.resolve(),
+      ])
     } catch (error) {
       toast.error('Failed to load finance extras', error.message)
     }
   }
+
+  useEffect(() => {
+    if (!recurrenceEnabled && activeTab === 'recurring') setActiveTab('overview')
+  }, [activeTab, recurrenceEnabled])
 
   useEffect(() => {
     loadFinanceExtras()
@@ -503,7 +517,7 @@ export default function Finance({ embedded = false } = {}) {
       <Surface className="space-y-3 p-3">
         <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
           <SegmentedControl
-            items={TABS}
+            items={tabs}
             value={activeTab}
             onChange={setActiveTab}
             label="Finance sections"
@@ -526,6 +540,9 @@ export default function Finance({ embedded = false } = {}) {
             </form>
           </div>
         </div>
+        {!recurrenceEnabled ? (
+          <p className="px-1 text-xs text-muted-foreground">Recurring finance rules are unavailable during the cloud beta.</p>
+        ) : null}
       </Surface>
 
       {activeTab === 'overview' ? (

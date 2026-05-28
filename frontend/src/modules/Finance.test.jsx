@@ -1,8 +1,9 @@
 import { fireEvent, screen } from '@testing-library/react'
 import { QueryClientProvider } from '@tanstack/react-query'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import Finance from './Finance'
 import { createQueryClient } from '@/lib/query'
+import { mockJsonResponse } from '@/test/http'
 import { renderWithProviders } from '@/test/test-utils'
 import { TransactionList } from './components/TransactionList'
 
@@ -34,6 +35,10 @@ describe('Finance', () => {
   beforeEach(() => {
     fetchData.mockClear()
     financeMocks.useFinanceData.mockReturnValue(financeData())
+  })
+
+  afterEach(() => {
+    delete window.__YENEDESK_CONFIG__
   })
 
   it('announces the loading state', () => {
@@ -88,5 +93,28 @@ describe('Finance', () => {
 
     expect(screen.getByRole('button', { name: 'Edit transaction Weekly shop' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Delete transaction Weekly shop' })).toBeInTheDocument()
+  })
+
+  it('hides recurring finance controls when disabled by runtime config', async () => {
+    window.__YENEDESK_CONFIG__ = { features: { recurrence: false } }
+    const fetchMock = vi.fn(() => mockJsonResponse({ sentence: 'No spend yet.', totals: {} }))
+    vi.stubGlobal('fetch', fetchMock)
+    const queryClient = createQueryClient()
+    financeMocks.useFinanceData.mockReturnValue(financeData({
+      categories: [],
+      transactions: [],
+      isError: false,
+      error: null,
+    }))
+
+    renderWithProviders(
+      <QueryClientProvider client={queryClient}>
+        <Finance />
+      </QueryClientProvider>,
+    )
+
+    expect(screen.queryByRole('tab', { name: 'Recurring' })).not.toBeInTheDocument()
+    expect(screen.getByText('Recurring finance rules are unavailable during the cloud beta.')).toBeInTheDocument()
+    expect(fetchMock.mock.calls.some(([url]) => url === '/api/finance/recurring')).toBe(false)
   })
 })

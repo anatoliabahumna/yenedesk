@@ -240,6 +240,81 @@ test('voice messages insert the transcript into runAgent input', async () => {
   }
 });
 
+test('oversized voice messages reply before getFile, download, transcription, or runAgent', async () => {
+  const context = loadTelegramTestContext();
+  const { calls, fetchImpl } = createTelegramFetchMock();
+  const blockedCalls = [];
+
+  try {
+    const result = await context.handleTelegramUpdate(
+      {
+        message: {
+          message_id: 1004,
+          voice: {
+            file_id: 'voice-file',
+            mime_type: 'audio/ogg',
+            duration: 10,
+            file_size: 2 * 1024 * 1024 + 1,
+          },
+          from: { id: 12345 },
+          chat: { id: 555 },
+        },
+      },
+      {
+        fetchImpl,
+        getTelegramFile: async () => blockedCalls.push('get'),
+        downloadTelegramFile: async () => blockedCalls.push('download'),
+        transcribe: async () => blockedCalls.push('transcribe'),
+        runAgent: async () => blockedCalls.push('runAgent'),
+      },
+    );
+
+    assert.equal(result.reason, 'telegram_media_too_large');
+    assert.deepEqual(blockedCalls, []);
+    assert.equal(JSON.parse(calls[0].options.body).text.includes('too large'), true);
+    assert.deepEqual(conversationMessages(context.db), []);
+  } finally {
+    context.teardown();
+  }
+});
+
+test('unsupported media replies before normalization downloads or runAgent', async () => {
+  const context = loadTelegramTestContext();
+  const { calls, fetchImpl } = createTelegramFetchMock();
+  const blockedCalls = [];
+
+  try {
+    const result = await context.handleTelegramUpdate(
+      {
+        message: {
+          message_id: 1005,
+          document: {
+            file_id: 'document-file',
+            mime_type: 'application/pdf',
+            file_size: 1000,
+          },
+          from: { id: 12345 },
+          chat: { id: 555 },
+        },
+      },
+      {
+        fetchImpl,
+        getTelegramFile: async () => blockedCalls.push('get'),
+        downloadTelegramFile: async () => blockedCalls.push('download'),
+        transcribe: async () => blockedCalls.push('transcribe'),
+        runAgent: async () => blockedCalls.push('runAgent'),
+      },
+    );
+
+    assert.equal(result.reason, 'telegram_media_unsupported_type');
+    assert.deepEqual(blockedCalls, []);
+    assert.equal(JSON.parse(calls[0].options.body).text.includes('not supported'), true);
+    assert.deepEqual(conversationMessages(context.db), []);
+  } finally {
+    context.teardown();
+  }
+});
+
 test('text messages call runAgent and persist the reply', async () => {
   const context = loadTelegramTestContext();
   const { calls, fetchImpl } = createTelegramFetchMock();
@@ -305,7 +380,11 @@ test('agent ingestion result sends a confirmation preview', async () => {
     assert.equal(result.status, 'pending');
     const sendBody = JSON.parse(calls.find((call) => call.url.includes('/sendMessage')).options.body);
     assert.equal(sendBody.text.includes('Task: Buy milk'), true);
-    assert.equal(sendBody.reply_markup.inline_keyboard[0][0].callback_data, `ingestion:confirm:${result.ingestionId}`);
+    const { buildCallbackData } = context.requireBackend('../lib/integrations/telegram-callbacks');
+    assert.equal(
+      sendBody.reply_markup.inline_keyboard[0][0].callback_data,
+      buildCallbackData('confirm', result.ingestionId, 'telegram-secret'),
+    );
     assert.equal(
       context.db.prepare('SELECT preview_message_id FROM message_ingestions WHERE id = ?').get(result.ingestionId).preview_message_id,
       '902',
@@ -331,7 +410,10 @@ test('confirm callback applies a pending ingestion', async () => {
     });
 
     const result = await context.handleTelegramUpdate(
-      makeCallback('callback-confirm', `ingestion:confirm:${ingestion.id}`),
+      makeCallback(
+        'callback-confirm',
+        context.requireBackend('../lib/integrations/telegram-callbacks').buildCallbackData('confirm', ingestion.id, 'telegram-secret'),
+      ),
       { fetchImpl },
     );
 

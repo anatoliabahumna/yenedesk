@@ -1,6 +1,9 @@
-const crypto = require('node:crypto');
 const db = require('../database');
 const { PROVIDER_DEFAULTS, getActiveAdapterId } = require('./ai/config');
+const {
+  decryptJson: decryptSecretJson,
+  encryptJson: encryptSecretJson,
+} = require('./secret-keys');
 
 const SUPPORTED_BYOK_AI_PROVIDERS = ['openai', 'anthropic', 'gemini'];
 const SECRET_PREFIX = 'user_secrets';
@@ -9,65 +12,20 @@ function ownerIdFromRequest(req) {
   return req.userId || req.user?.id || 'legacy_owner';
 }
 
-function getSecretKeyMaterial() {
-  const configured = String(process.env.USER_SECRETS_ENCRYPTION_KEY || '').trim();
-  if (configured) return configured;
-  if (process.env.NODE_ENV === 'production') {
-    const error = new Error('USER_SECRETS_ENCRYPTION_KEY is required to store user API keys.');
-    error.status = 503;
-    error.expose = true;
-    throw error;
-  }
-  return 'dev-only-yenedesk-user-secrets-key';
-}
-
-function encryptionKey() {
-  const material = getSecretKeyMaterial();
-  if (/^[a-f0-9]{64}$/i.test(material)) {
-    return Buffer.from(material, 'hex');
-  }
-  try {
-    const decoded = Buffer.from(material, 'base64');
-    if (decoded.length === 32) return decoded;
-  } catch {
-    // Fall back to hashing below.
-  }
-  return crypto.createHash('sha256').update(material).digest();
-}
-
 function settingKey(ownerId, namespace) {
   return `${SECRET_PREFIX}:${ownerId}:${namespace}`;
 }
 
 function encryptJson(value) {
-  const iv = crypto.randomBytes(12);
-  const cipher = crypto.createCipheriv('aes-256-gcm', encryptionKey(), iv);
-  const encrypted = Buffer.concat([
-    cipher.update(JSON.stringify(value), 'utf8'),
-    cipher.final(),
-  ]);
-  return JSON.stringify({
-    v: 1,
-    iv: iv.toString('base64'),
-    tag: cipher.getAuthTag().toString('base64'),
-    data: encrypted.toString('base64'),
-  });
+  return JSON.stringify(encryptSecretJson(value, {
+    fallbackMaterial: 'dev-only-yenedesk-user-secrets-key',
+  }));
 }
 
 function decryptJson(rawValue) {
-  if (!rawValue) return null;
-  const parsed = JSON.parse(rawValue);
-  const decipher = crypto.createDecipheriv(
-    'aes-256-gcm',
-    encryptionKey(),
-    Buffer.from(parsed.iv, 'base64'),
-  );
-  decipher.setAuthTag(Buffer.from(parsed.tag, 'base64'));
-  const decrypted = Buffer.concat([
-    decipher.update(Buffer.from(parsed.data, 'base64')),
-    decipher.final(),
-  ]);
-  return JSON.parse(decrypted.toString('utf8'));
+  return decryptSecretJson(rawValue, {
+    fallbackMaterial: 'dev-only-yenedesk-user-secrets-key',
+  });
 }
 
 function readUserSecret(ownerId, namespace) {

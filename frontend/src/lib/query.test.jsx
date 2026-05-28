@@ -12,7 +12,7 @@ describe('offline query cache', () => {
     vi.useRealTimers()
   })
 
-  it('scopes persisted reads by authenticated user', async () => {
+  it('does not persist ordinary private query results to localStorage', async () => {
     vi.useFakeTimers()
     const client = createQueryClient()
 
@@ -20,17 +20,51 @@ describe('offline query cache', () => {
     client.setQueryData(['notes'], [{ id: 'a-note' }])
     await flushOfflinePersistence()
 
-    setOfflineCacheOwner('user-b', client)
-    expect(client.getQueryData(['notes'])).toBeUndefined()
-    client.setQueryData(['notes'], [{ id: 'b-note' }])
+    const nextClient = createQueryClient()
+    setOfflineCacheOwner('user-a', nextClient)
+    expect(nextClient.getQueryData(['notes'])).toBeUndefined()
+    expect(window.localStorage.getItem('yenedesk:query-cache:v2:user-a')).toBeNull()
+  })
+
+  it('persists only queries explicitly marked as offline-safe', async () => {
+    vi.useFakeTimers()
+    const client = createQueryClient()
+
+    setOfflineCacheOwner('user-a', client)
+    await client.prefetchQuery({
+      queryKey: ['public-runtime-flags'],
+      queryFn: async () => ({ ok: true }),
+      meta: { persistOffline: true },
+    })
     await flushOfflinePersistence()
 
     const nextClient = createQueryClient()
     setOfflineCacheOwner('user-a', nextClient)
-    expect(nextClient.getQueryData(['notes'])).toEqual([{ id: 'a-note' }])
+    expect(nextClient.getQueryData(['public-runtime-flags'])).toEqual({ ok: true })
+  })
 
-    setOfflineCacheOwner('user-b', nextClient)
-    expect(nextClient.getQueryData(['notes'])).toEqual([{ id: 'b-note' }])
+  it('clears persisted owner snapshots on account switch and logout', async () => {
+    const client = createQueryClient()
+    const snapshot = JSON.stringify({ timestamp: Date.now(), state: { queries: [], mutations: [] } })
+
+    window.localStorage.setItem('yenedesk:query-cache:v2:user-a', snapshot)
+    window.localStorage.setItem('yenedesk:query-cache:v2:user-b', snapshot)
+
+    setOfflineCacheOwner('user-a', client)
+    setOfflineCacheOwner('user-b', client)
+    expect(window.localStorage.getItem('yenedesk:query-cache:v2:user-a')).toBeNull()
+    expect(window.localStorage.getItem('yenedesk:query-cache:v2:user-b')).not.toBeNull()
+
+    resetOfflineCacheOwner(client)
+    expect(window.localStorage.getItem('yenedesk:query-cache:v2:user-b')).toBeNull()
+  })
+
+  it('removes legacy v1 private cache snapshots on startup', () => {
+    window.localStorage.setItem('yenedesk:query-cache:v1:user-a', '{"timestamp":1,"state":{"queries":[]}}')
+
+    createQueryClient()
+
+    expect(window.localStorage.getItem('yenedesk:query-cache:v1:user-a')).toBeNull()
   })
 
   it('clears in-memory cached rows when auth is reset', () => {

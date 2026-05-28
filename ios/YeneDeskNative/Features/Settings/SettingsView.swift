@@ -89,7 +89,7 @@ struct SettingsView: View {
 
     private var serverSection: some View {
         Section {
-            TextField("http://100.121.127.46:3010", text: $baseURL)
+            TextField("https://api.yenedesk.com", text: $baseURL)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
                 .keyboardType(.URL)
@@ -117,19 +117,16 @@ struct SettingsView: View {
                 Button("Test") { Task { await workspace.refreshBackendStatus() } }
             }
         } header: {
-            Text("Local Backend")
+            Text("Backend")
         } footer: {
-            Text("This stage intentionally uses a local companion connection only. The app opens against the configured local server and labels cached data when the backend is unavailable.")
+            Text("Release builds use the YeneDesk production API. Debug builds can still enable local development HTTP explicitly.")
         }
     }
 
     private var weatherSection: some View {
         Section("Weather") {
-            TextField("Location", text: $weatherLocationName)
-            TextField("Latitude", text: $latitude).keyboardType(.numbersAndPunctuation)
-            TextField("Longitude", text: $longitude).keyboardType(.numbersAndPunctuation)
-            TextField("Timezone", text: $timezone).textInputAutocapitalization(.never)
-            Button("Save Weather Location") { Task { await saveWeather() } }
+            Text("Dashboard weather is unavailable during the cloud beta.")
+                .foregroundStyle(.secondary)
         }
     }
 
@@ -142,13 +139,13 @@ struct SettingsView: View {
                 Text(viewModel.config?.ai.apiKeyConfigured == true ? "Configured" : "Missing \(viewModel.config?.ai.apiKeyEnvName ?? "AI_API_KEY")")
             }
             LabeledContent("Telegram bot token") { Text(viewModel.config?.telegram.botTokenSet == true ? "Configured" : "Missing") }
-            LabeledContent("Telegram allowed user") { Text(viewModel.config?.telegram.allowedUserIdSet == true ? "Configured" : "Missing") }
+            LabeledContent("Telegram chat binding") { Text(viewModel.config?.telegram.configured == true ? "Configured" : "Missing") }
             LabeledContent("Telegram app base URL") { Text(viewModel.config?.telegram.appBaseUrlSet == true ? "Configured" : "Missing") }
             LabeledContent("Telegram webhook secret") { Text(viewModel.config?.telegram.webhookSecretSet == true ? "Configured" : "Missing") }
         } header: {
             Text("Integrations")
         } footer: {
-            Text("Secrets and integration metadata stay on the backend environment. Use server settings and CLI webhook scripts for operational changes.")
+            Text("Per-user integration secrets stay encrypted on the backend. Use server settings and CLI webhook scripts for operational changes.")
         }
     }
 

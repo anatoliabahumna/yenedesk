@@ -7,6 +7,19 @@ const rateLimit = require('express-rate-limit');
 const { errorHandler } = require('./lib/http-errors');
 const { logger, requestIdMiddleware } = require('./lib/logger');
 const { getReadinessStatus } = require('./lib/readiness');
+const {
+  assertCloudDataModeSafety,
+  usePostgresDataBackend,
+} = require('./lib/data-mode');
+const { assertDatabaseRoleSafety } = require('./lib/postgres');
+const {
+  assertTelegramWebhookSecretConfigured,
+  telegramWebhookSecretPrecheck,
+} = require('./lib/telegram-webhook-secret');
+const {
+  noStoreMiddleware,
+  securityHeadersMiddleware,
+} = require('./lib/security-headers');
 
 function loadLocalEnv() {
   const isNodeTestRun = process.argv.some((arg) => arg === '--test' || arg.endsWith('.test.js'));
@@ -31,6 +44,7 @@ function loadLocalEnv() {
 }
 
 loadLocalEnv();
+assertCloudDataModeSafety(process.env);
 
 const app = express();
 const HOST = process.env.HOST || '127.0.0.1';
@@ -41,7 +55,6 @@ const FRONTEND_ORIGINS = String(process.env.FRONTEND_URL || process.env.CORS_ALL
   .split(',')
   .map((origin) => origin.trim())
   .filter(Boolean);
-const { usePostgresDataBackend } = require('./lib/data-mode');
 const USE_POSTGRES_DATA = usePostgresDataBackend();
 
 function publicRuntimeConfig() {
@@ -50,6 +63,10 @@ function publicRuntimeConfig() {
     supabaseUrl: process.env.SUPABASE_URL || '',
     supabasePublishableKey: process.env.SUPABASE_PUBLISHABLE_KEY || process.env.SUPABASE_ANON_KEY || '',
     turnstileSiteKey: process.env.TURNSTILE_SITE_KEY || '',
+    features: {
+      recurrence: !USE_POSTGRES_DATA,
+      weather: !USE_POSTGRES_DATA,
+    },
   };
 }
 
@@ -80,18 +97,21 @@ const limiter = rateLimit({
   standardHeaders: true,
   legacyHeaders: false,
 });
+const telegramWebhookIngressLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 120,
+  message: { error: 'Too many Telegram webhook requests. Please try again later.' },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
 
 // Middleware
 app.use(requestIdMiddleware);
 app.use(cors(corsOptions));
 app.use(limiter);
-app.use((req, res, next) => {
-  res.set('X-Content-Type-Options', 'nosniff');
-  res.set('X-Frame-Options', 'DENY');
-  res.set('Referrer-Policy', 'same-origin');
-  next();
-});
+app.use(securityHeadersMiddleware);
 app.use(compression());
+app.use('/api/integrations/telegram/webhook', telegramWebhookIngressLimiter, telegramWebhookSecretPrecheck);
 app.use(express.json({ limit: '10mb' })); // Request size limit
 
 app.get('/env.js', (_req, res) => {
@@ -100,6 +120,7 @@ app.get('/env.js', (_req, res) => {
   res.send(`window.__YENEDESK_CONFIG__ = ${JSON.stringify(publicRuntimeConfig())};\n`);
 });
 
+app.use('/api', noStoreMiddleware);
 app.use('/api/auth', require('./routes/auth'));
 
 // Auth
@@ -143,8 +164,12 @@ app.get('/api/ready', async (req, res, next) => {
 
 app.use(errorHandler);
 
-if (require.main === module) {
+async function start() {
   assertSafeDevAuthListen({ host: HOST, env: process.env, db, logger });
+  if (IS_PRODUCTION && USE_POSTGRES_DATA) {
+    await assertDatabaseRoleSafety();
+    assertTelegramWebhookSecretConfigured(process.env);
+  }
 
   const scheduler = USE_POSTGRES_DATA
     ? { start() {}, stop() {} }
@@ -180,6 +205,13 @@ if (require.main === module) {
   process.on('SIGTERM', () => shutdown('SIGTERM'));
   process.on('uncaughtException', (error) => shutdown('uncaughtException', error));
   process.on('unhandledRejection', (reason) => shutdown('unhandledRejection', reason));
+}
+
+if (require.main === module) {
+  start().catch((error) => {
+    logger.error({ err: error }, 'backend server refused to start');
+    process.exit(1);
+  });
 }
 
 module.exports = app;

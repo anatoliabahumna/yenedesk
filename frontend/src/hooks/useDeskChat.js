@@ -214,6 +214,25 @@ export function useDeskChat() {
         throw new Error(`Failed to send message: ${response.statusText || response.status}`)
       }
 
+      const contentType = response.headers.get('content-type') || ''
+      if (contentType && !contentType.includes('text/event-stream')) {
+        const payload = await response.json()
+        setMessages((prev) =>
+          prev.map((msg) =>
+            msg.id === assistantMessageId
+              ? {
+                  ...msg,
+                  content: payload?.reply || msg.content || 'I could not complete that request.',
+                  mode: payload?.mode || msg.mode,
+                  ingestionId: payload?.ingestionId || null,
+                  draftActions: payload?.draftActions || [],
+                }
+              : msg
+          )
+        )
+        return
+      }
+
       const reader = response.body.getReader()
       const decoder = new TextDecoder()
       let buffer = ''

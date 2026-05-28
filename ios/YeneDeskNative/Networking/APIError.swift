@@ -14,7 +14,7 @@ enum APIError: LocalizedError, Equatable, Sendable {
         case .invalidConfiguration(let message): return message
         case .invalidURL: return "The server URL could not be built."
         case .transport(let message): return message
-        case .unauthorized: return "The local backend rejected this request. Check the server routes and retry."
+        case .unauthorized: return "The backend rejected this request. Sign in again and retry."
         case .server(_, let message): return message
         case .decoding(let message): return "Could not read the server response: \(message)"
         case .emptyResponse: return "The server returned an empty response."

@@ -60,6 +60,50 @@ jobs:
       - name: Run backend tests
         run: npm -w @yenedesk/backend test
 
+  postgres_live_rls:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - name: Install workspace dependencies
+        run: npm ci
+
+      - name: Run required live Postgres RLS isolation test
+        working-directory: backend
+        env:
+          POSTGRES_RLS_TEST_REQUIRED: "1"
+          POSTGRES_RLS_TEST_DATABASE_URL: ${{ secrets.POSTGRES_RLS_TEST_DATABASE_URL }}
+          POSTGRES_RLS_TEST_OWNER_A: ${{ secrets.POSTGRES_RLS_TEST_OWNER_A }}
+          POSTGRES_RLS_TEST_OWNER_B: ${{ secrets.POSTGRES_RLS_TEST_OWNER_B }}
+        run: node --test tests/postgres-live-rls.test.js
+
+  backend_production_install:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Install backend production dependencies
+        working-directory: backend
+        run: npm ci --omit=dev
+
   frontend:
     runs-on: ubuntu-latest
 
@@ -128,6 +172,8 @@ jobs:
     needs:
       - lint
       - backend
+      - postgres_live_rls
+      - backend_production_install
       - frontend
     if: always()
     runs-on: ubuntu-latest
@@ -136,6 +182,8 @@ jobs:
       - name: Assert required CI jobs completed cleanly
         run: |
           backend_result="${{ needs.backend.result }}"
+          postgres_live_rls_result="${{ needs.postgres_live_rls.result }}"
+          backend_production_install_result="${{ needs.backend_production_install.result }}"
           frontend_result="${{ needs.frontend.result }}"
           lint_result="${{ needs.lint.result }}"
 
@@ -147,6 +195,16 @@ jobs:
           case "$backend_result" in
             success) ;;
             *) echo "Backend job finished with ${backend_result}" >&2; exit 1 ;;
+          esac
+
+          case "$postgres_live_rls_result" in
+            success) ;;
+            *) echo "Postgres live RLS job finished with ${postgres_live_rls_result}" >&2; exit 1 ;;
+          esac
+
+          case "$backend_production_install_result" in
+            success) ;;
+            *) echo "Backend production install job finished with ${backend_production_install_result}" >&2; exit 1 ;;
           esac
 
           case "$frontend_result" in

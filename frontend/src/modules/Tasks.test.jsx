@@ -56,6 +56,7 @@ function taskRows() {
 describe('Tasks', () => {
   afterEach(() => {
     vi.unstubAllGlobals()
+    delete window.__YENEDESK_CONFIG__
   })
 
   it('announces the loading state', () => {
@@ -185,6 +186,42 @@ describe('Tasks', () => {
         raw: todayTasks[1],
       },
       prompt: 'Help me plan this task: Second task',
+    })
+  })
+
+  it('hides recurrence controls and omits recurrence payloads when disabled by runtime config', async () => {
+    window.__YENEDESK_CONFIG__ = { features: { recurrence: false } }
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(mockJsonResponse([]))
+      .mockResolvedValueOnce(mockJsonResponse({
+        id: 3,
+        content: 'Cloud task',
+        due_date: null,
+        recurrence_rule: null,
+        is_completed: 0,
+        subtask_count: 0,
+        completed_subtask_count: 0,
+      }))
+      .mockResolvedValue(mockJsonResponse([]))
+    vi.stubGlobal('fetch', fetchMock)
+
+    renderTasks()
+
+    await screen.findByText('No tasks due today.')
+    expect(screen.queryByLabelText('Repeat')).not.toBeInTheDocument()
+    expect(screen.getByText('Recurring tasks are unavailable during the cloud beta.')).toBeInTheDocument()
+
+    fireEvent.change(screen.getByLabelText('Task'), { target: { value: 'Cloud task' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Add' }))
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/tasks', expect.objectContaining({ method: 'POST' })))
+    const createCall = fetchMock.mock.calls.find(([url, options]) => url === '/api/tasks' && options?.method === 'POST')
+    expect(JSON.parse(createCall[1].body)).toEqual({
+      content: 'Cloud task',
+      due_date: null,
+      recurrence_rule: null,
+      type: 'general',
     })
   })
 })

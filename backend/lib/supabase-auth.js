@@ -1,4 +1,8 @@
 const { logger } = require('./logger');
+const {
+  isEmailConfirmed,
+  shouldRequireConfirmedEmail,
+} = require('./supabase-auth-policy');
 
 const DEFAULT_AUDIENCE = 'authenticated';
 
@@ -43,6 +47,29 @@ function normalizeUserFromClaims(claims) {
   };
 }
 
+async function fetchSupabaseAuthUser(token) {
+  const supabaseUrl = getSupabaseUrl();
+  const publishableKey = getPublishableKey();
+  if (!publishableKey) {
+    throw new Error('SUPABASE_PUBLISHABLE_KEY is required for Supabase Auth API verification.');
+  }
+
+  const response = await fetch(`${supabaseUrl}/auth/v1/user`, {
+    headers: {
+      apikey: publishableKey,
+      Authorization: `Bearer ${token}`,
+    },
+  });
+
+  if (!response.ok) {
+    const error = new Error('Supabase Auth rejected the access token.');
+    error.status = response.status;
+    throw error;
+  }
+
+  return response.json();
+}
+
 async function verifyWithJwtSecret(token, secret) {
   const { jwtVerify } = await loadJose();
   const issuer = process.env.SUPABASE_JWT_ISSUER || `${getSupabaseUrl()}/auth/v1`;
@@ -73,32 +100,33 @@ async function verifyWithJwks(token) {
 }
 
 async function verifyWithAuthApi(token) {
-  const supabaseUrl = getSupabaseUrl();
-  const publishableKey = getPublishableKey();
-  if (!publishableKey) {
-    throw new Error('SUPABASE_PUBLISHABLE_KEY is required for Supabase Auth API verification.');
-  }
-
-  const response = await fetch(`${supabaseUrl}/auth/v1/user`, {
-    headers: {
-      apikey: publishableKey,
-      Authorization: `Bearer ${token}`,
-    },
-  });
-
-  if (!response.ok) {
-    const error = new Error('Supabase Auth rejected the access token.');
-    error.status = response.status;
-    throw error;
-  }
-
-  const user = await response.json();
+  const user = await fetchSupabaseAuthUser(token);
   return {
     id: user.id,
     email: user.email || null,
     role: 'authenticated',
     claims: user,
+    authUser: user,
   };
+}
+
+async function enforceConfirmedEmail(user, token) {
+  if (!shouldRequireConfirmedEmail()) return user;
+  if (isEmailConfirmed(user)) return user;
+
+  const authUser = user.authUser || await fetchSupabaseAuthUser(token);
+  if (isEmailConfirmed({ ...user, authUser })) {
+    return {
+      ...user,
+      id: user.id || authUser.id,
+      email: user.email || authUser.email || null,
+      authUser,
+    };
+  }
+
+  const error = new Error('Email confirmation required.');
+  error.status = 403;
+  throw error;
 }
 
 async function verifySupabaseAccessToken(token) {
@@ -117,7 +145,7 @@ async function verifySupabaseAccessToken(token) {
   const mode = String(process.env.SUPABASE_AUTH_VERIFY_MODE || 'jwks').toLowerCase();
 
   if (mode === 'auth-api') {
-    return verifyWithAuthApi(token);
+    return enforceConfirmedEmail(await verifyWithAuthApi(token), token);
   }
 
   if (mode === 'jwt-secret') {
@@ -126,18 +154,21 @@ async function verifySupabaseAccessToken(token) {
       error.status = 503;
       throw error;
     }
-    return verifyWithJwtSecret(token, process.env.SUPABASE_JWT_SECRET);
+    return enforceConfirmedEmail(await verifyWithJwtSecret(token, process.env.SUPABASE_JWT_SECRET), token);
   }
 
   try {
+    let user;
     if (process.env.SUPABASE_JWT_SECRET && mode === 'auto') {
-      return await verifyWithJwtSecret(token, process.env.SUPABASE_JWT_SECRET);
+      user = await verifyWithJwtSecret(token, process.env.SUPABASE_JWT_SECRET);
+    } else {
+      user = await verifyWithJwks(token);
     }
-    return await verifyWithJwks(token);
+    return enforceConfirmedEmail(user, token);
   } catch (error) {
     if (mode !== 'auto') throw error;
     logger.warn({ err: error }, 'Supabase JWKS verification failed; falling back to Auth API verification');
-    return verifyWithAuthApi(token);
+    return enforceConfirmedEmail(await verifyWithAuthApi(token), token);
   }
 }
 
@@ -154,9 +185,9 @@ async function supabaseAuthMiddleware(req, res, next) {
     req.userEmail = user.email;
     return next();
   } catch (error) {
-    const status = error.status === 503 ? 503 : 401;
+    const status = [401, 403, 503].includes(error.status) ? error.status : 401;
     return res.status(status).json({
-      error: status === 503 ? error.message : 'Authentication required',
+      error: status === 503 || status === 403 ? error.message : 'Authentication required',
     });
   }
 }
@@ -164,6 +195,7 @@ async function supabaseAuthMiddleware(req, res, next) {
 module.exports = {
   getBearerToken,
   isSupabaseAuthConfigured,
+  shouldRequireConfirmedEmail,
   supabaseAuthMiddleware,
   verifySupabaseAccessToken,
 };

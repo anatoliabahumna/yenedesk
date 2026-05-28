@@ -1,9 +1,11 @@
 import { QueryClient, QueryClientProvider, dehydrate, hydrate } from '@tanstack/react-query'
 import { createElement } from 'react'
 
-const OFFLINE_CACHE_PREFIX = 'yenedesk:query-cache:v1'
-const OFFLINE_CACHE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000
+const OFFLINE_CACHE_PREFIX = 'yenedesk:query-cache:v2'
+const LEGACY_OFFLINE_CACHE_PREFIXES = ['yenedesk:query-cache:v1']
+const OFFLINE_CACHE_MAX_AGE_MS = 60 * 60 * 1000
 let offlineCacheOwnerId = null
+let offlineCacheClient = null
 
 export const queryKeys = {
   dashboardSummary: ['dashboard', 'summary'],
@@ -67,20 +69,54 @@ function offlineCacheKey(ownerId = offlineCacheOwnerId) {
 
 function removeLegacyUnscopedOfflineCache() {
   if (!storageAvailable()) return
-  window.localStorage.removeItem(OFFLINE_CACHE_PREFIX)
+  for (const prefix of LEGACY_OFFLINE_CACHE_PREFIXES) {
+    for (const key of offlineCacheKeys(prefix)) {
+      window.localStorage.removeItem(key)
+    }
+  }
 }
 
 export function setOfflineCacheOwner(ownerId, client = queryClient) {
   const nextOwnerId = ownerId ? String(ownerId) : null
-  if (offlineCacheOwnerId === nextOwnerId) return
+  if (offlineCacheOwnerId === nextOwnerId && offlineCacheClient === client) return
+  if (offlineCacheOwnerId !== nextOwnerId) {
+    removeOfflineCache(offlineCacheOwnerId)
+  }
   offlineCacheOwnerId = nextOwnerId
+  offlineCacheClient = client
   client.clear()
   hydrateOfflineCache(client)
 }
 
 export function resetOfflineCacheOwner(client = queryClient) {
+  removeOfflineCache(offlineCacheOwnerId)
   offlineCacheOwnerId = null
+  offlineCacheClient = null
   client.clear()
+}
+
+export function clearOfflineCache(ownerId = offlineCacheOwnerId) {
+  removeOfflineCache(ownerId)
+}
+
+function offlineCacheKeys(prefix = OFFLINE_CACHE_PREFIX) {
+  if (!storageAvailable()) return []
+  const keys = []
+  for (let index = 0; index < window.localStorage.length; index += 1) {
+    const key = window.localStorage.key(index)
+    if (key === prefix || key?.startsWith(`${prefix}:`)) {
+      keys.push(key)
+    }
+  }
+  return keys
+}
+
+function removeOfflineCache(ownerId) {
+  if (!storageAvailable()) return
+  const key = offlineCacheKey(ownerId)
+  if (key) {
+    window.localStorage.removeItem(key)
+  }
 }
 
 function hydrateOfflineCache(client) {
@@ -111,8 +147,12 @@ function persistOfflineCache(client) {
     if (!key) return
     try {
       const state = dehydrate(client, {
-        shouldDehydrateQuery: (query) => query.state.status === 'success',
+        shouldDehydrateQuery: (query) => query.state.status === 'success' && query.meta?.persistOffline === true,
       })
+      if (state.queries.length === 0 && state.mutations.length === 0) {
+        window.localStorage.removeItem(key)
+        return
+      }
       window.localStorage.setItem(key, JSON.stringify({
         timestamp: Date.now(),
         state,

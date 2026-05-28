@@ -66,6 +66,24 @@ describe('Sidebar', () => {
     expect(signOutButton).toHaveClass('w-8', 'shrink-0')
   })
 
+  it('labels the workspace as cloud beta when cloud-only features are unavailable', () => {
+    window.__YENEDESK_CONFIG__ = { features: { recurrence: false, weather: false } }
+
+    try {
+      renderWithProviders(
+        <MemoryRouter initialEntries={['/settings']}>
+          <Sidebar isOpen={false} setIsOpen={vi.fn()} isMobile={false} />
+        </MemoryRouter>,
+      )
+
+      expect(screen.getByText('Cloud beta')).toBeInTheDocument()
+      expect(screen.getByText('private cloud workspace')).toBeInTheDocument()
+      expect(screen.queryByText('Local')).not.toBeInTheDocument()
+    } finally {
+      delete window.__YENEDESK_CONFIG__
+    }
+  })
+
   it('keeps the mobile drawer open until a navigation link is selected', async () => {
     const setIsOpen = vi.fn()
 

@@ -337,6 +337,8 @@ Public production traffic is blocked until every P0 goal passes. TestFlight or A
 
 **Goal:** Operator recovery and user privacy workflows are documented, implemented, and testable.
 
+**Runbook:** See `docs/Public_Cloud_Backup_Restore_Export_Deletion_Runbook.md` for the beta backup tier, RPO/RTO, restore owner, staging restore drill, logical export, and authenticated app-data deletion procedures.
+
 **Implementation:**
 
 - Document Supabase backup tier, RPO, RTO, retention, and restore owner.
@@ -542,7 +544,7 @@ The launch candidate is ready for public beta only when all of the following are
 
 1. All P0 items have passing automated tests or documented staging proof.
 2. The production deployment path has been executed from a clean checkout.
-3. The database role and RLS probes fail closed under intentional misconfiguration.
+3. The database role and RLS probes fail closed under intentional misconfiguration, and CI's required `postgres_live_rls` job passes with app-role test credentials.
 4. Telegram webhook, ingestion replay, and tenant-boundary negative tests pass.
 5. Web and iOS clients complete the same core cloud workflows.
 6. Security headers, authenticated cache controls, and iOS release network restrictions are verified against built artifacts.

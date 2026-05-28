@@ -1,4 +1,5 @@
 const { getTelegramConfig, getTelegramWebhookUrl } = require('./config');
+const { buildCallbackData } = require('./telegram-callbacks');
 const { fetchWithTimeout } = require('../http-client');
 
 function createTelegramApiError(message, status = 502) {
@@ -139,7 +140,46 @@ async function downloadTelegramFile(file, options = {}) {
     throw createTelegramApiError('Telegram file download failed.');
   }
 
-  return Buffer.from(await response.arrayBuffer());
+  return readResponseBuffer(response, options.maxBytes);
+}
+
+async function readResponseBuffer(response, maxBytes) {
+  const limit = Number.isFinite(Number(maxBytes)) && Number(maxBytes) > 0
+    ? Number(maxBytes)
+    : null;
+  const contentLength = Number(response.headers?.get?.('content-length'));
+
+  if (limit && Number.isFinite(contentLength) && contentLength > limit) {
+    throw createTelegramApiError('Telegram file is too large.', 413);
+  }
+
+  if (!response.body || typeof response.body.getReader !== 'function') {
+    const buffer = Buffer.from(await response.arrayBuffer());
+    if (limit && buffer.length > limit) {
+      throw createTelegramApiError('Telegram file is too large.', 413);
+    }
+    return buffer;
+  }
+
+  const reader = response.body.getReader();
+  const chunks = [];
+  let total = 0;
+
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    const chunk = Buffer.from(value);
+    total += chunk.length;
+    if (limit && total > limit) {
+      if (typeof reader.cancel === 'function') {
+        await reader.cancel();
+      }
+      throw createTelegramApiError('Telegram file is too large.', 413);
+    }
+    chunks.push(chunk);
+  }
+
+  return Buffer.concat(chunks, total);
 }
 
 function setTelegramWebhook(options = {}) {
@@ -182,17 +222,18 @@ function getTelegramWebhookInfo(options = {}) {
   return telegramRequest('getWebhookInfo', {}, options);
 }
 
-function buildPreviewKeyboard(ingestionId) {
+function buildPreviewKeyboard(ingestionId, options = {}) {
+  const callbackSecret = options.callbackSecret || getTelegramConfig().webhookSecret;
   return {
     inline_keyboard: [
       [
         {
           text: 'Confirm',
-          callback_data: `ingestion:confirm:${ingestionId}`,
+          callback_data: buildCallbackData('confirm', ingestionId, callbackSecret),
         },
         {
           text: 'Cancel',
-          callback_data: `ingestion:cancel:${ingestionId}`,
+          callback_data: buildCallbackData('cancel', ingestionId, callbackSecret),
         },
       ],
     ],
@@ -209,6 +250,7 @@ module.exports = {
   getTelegramUpdates,
   getTelegramWebhookInfo,
   getTelegramWebhookUrl,
+  readResponseBuffer,
   sendTelegramMessage,
   setTelegramWebhook,
   telegramRequest,

@@ -16,10 +16,10 @@ struct ConnectionSetupView: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 24) {
                         VStack(alignment: .leading, spacing: 10) {
-                            StatusPill(title: "Local Command Center", systemImage: "command", tint: DeskDesign.teal)
+                            StatusPill(title: "YeneDesk Cloud", systemImage: "cloud", tint: DeskDesign.teal)
                             Text("YeneDesk Native")
                                 .font(.largeTitle.weight(.bold))
-                            Text("Connect to your local YeneDesk backend and open the daily operations dashboard. No login or session setup is required for this development companion.")
+                            Text("Connect to the YeneDesk API for your signed-in workspace. Debug builds can still target an explicitly allowed development backend.")
                                 .font(.body)
                                 .foregroundStyle(.secondary)
                                 .fixedSize(horizontal: false, vertical: true)
@@ -29,7 +29,7 @@ struct ConnectionSetupView: View {
                         VStack(alignment: .leading, spacing: 16) {
                             Text("Backend Server")
                                 .font(.headline)
-                            TextField("http://100.121.127.46:3010", text: $baseURL)
+                            TextField("https://api.yenedesk.com", text: $baseURL)
                                 .textInputAutocapitalization(.never)
                                 .keyboardType(.URL)
                                 .autocorrectionDisabled()

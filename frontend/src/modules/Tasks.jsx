@@ -29,6 +29,7 @@ import { useToast } from '@/components/ui/use-toast'
 import { apiJsonRequest, apiRequest } from '@/lib/api'
 import { formatRelativeDate } from '@/lib/formatters'
 import { queryKeys } from '@/lib/query'
+import { publicFeatureEnabled } from '@/lib/runtime-config'
 import { YDAskBar, YDKbd, YDPill, YDSectionTitle } from '@/components/app/YDPrimitives'
 
 const VIEWS = [
@@ -428,6 +429,7 @@ function TaskDetailRail({ task }) {
 export default function Tasks() {
   const { toast } = useToast()
   const queryClient = useQueryClient()
+  const recurrenceEnabled = publicFeatureEnabled('recurrence', true)
   const inputRef = useRef(null)
   const searchRef = useRef(null)
   const taskRowRefs = useRef(new Map())
@@ -462,6 +464,10 @@ export default function Tasks() {
     && task.due_date
     && task.original_due_date !== task.due_date
   )).length
+
+  useEffect(() => {
+    if (!recurrenceEnabled) setRepeat('')
+  }, [recurrenceEnabled])
 
   const openSelectedTaskInDeskChat = () => {
     if (!deskChatContext?.openWithSeed || !selectedTask) return
@@ -760,7 +766,7 @@ export default function Tasks() {
         setEditingTaskId(selectedTask.id)
         setContent(selectedTask.content || '')
         setDueDate(selectedTask.due_date || '')
-        setRepeat(selectedTask.recurrence_rule || '')
+        setRepeat(recurrenceEnabled ? selectedTask.recurrence_rule || '' : '')
         inputRef.current?.focus()
       }
       if (key === 'd' && selectedTask) {
@@ -788,7 +794,7 @@ export default function Tasks() {
     }
     window.addEventListener('keydown', handler)
     return () => window.removeEventListener('keydown', handler)
-  }, [completeTask, deleteTask, selectedTask, tasks.length])
+  }, [completeTask, deleteTask, recurrenceEnabled, selectedTask, tasks.length])
 
   const emptyState = useMemo(() => {
     if (view === 'today') {
@@ -800,7 +806,9 @@ export default function Tasks() {
     if (view === 'upcoming') {
       return {
         title: 'Nothing scheduled ahead.',
-        description: 'Add due dates or recurrence to tasks to build this queue.',
+        description: recurrenceEnabled
+          ? 'Add due dates or recurrence to tasks to build this queue.'
+          : 'Add due dates to tasks to build this queue.',
       }
     }
     if (view === 'done') {
@@ -813,7 +821,7 @@ export default function Tasks() {
       title: 'No tasks found.',
       description: search ? 'Try a different search or clear the filter.' : 'Add a task to start the workspace queue.',
     }
-  }, [search, view])
+  }, [recurrenceEnabled, search, view])
 
   const taskListTitle = {
     today: "Today's tasks",
@@ -878,9 +886,11 @@ export default function Tasks() {
           center={(
             <>
               <Input value={dueDate} onChange={(event) => setDueDate(event.target.value)} placeholder="Due date or phrase" aria-label="Due date or phrase" />
-              <Select value={repeat} onChange={(event) => setRepeat(event.target.value)} aria-label="Repeat">
-                {REPEAT_OPTIONS.map((option) => <option key={option.value || 'none'} value={option.value}>{option.label}</option>)}
-              </Select>
+              {recurrenceEnabled ? (
+                <Select value={repeat} onChange={(event) => setRepeat(event.target.value)} aria-label="Repeat">
+                  {REPEAT_OPTIONS.map((option) => <option key={option.value || 'none'} value={option.value}>{option.label}</option>)}
+                </Select>
+              ) : null}
             </>
           )}
           right={(
@@ -893,7 +903,8 @@ export default function Tasks() {
         <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
           <Clock3 className="h-3.5 w-3.5" aria-hidden="true" />
           {dueDate ? <span>Due {duePreview(dueDate)}</span> : <span>No date yet</span>}
-          {repeat ? <span>· {recurrenceLabel(repeat)}</span> : null}
+          {recurrenceEnabled && repeat ? <span>· {recurrenceLabel(repeat)}</span> : null}
+          {!recurrenceEnabled ? <span>Recurring tasks are unavailable during the cloud beta.</span> : null}
           <button type="button" className="inline-flex min-h-6 items-center rounded px-1 underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" onClick={() => setShowHelp((current) => !current)}>
             Shortcuts
           </button>

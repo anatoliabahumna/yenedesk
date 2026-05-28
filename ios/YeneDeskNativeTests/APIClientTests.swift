@@ -15,7 +15,7 @@ actor MockURLSession: URLSessionDataLoading {
     }
 
     private var stubs: [Stub] = []
-    private var lineStubs: [([String], Int, Failure?)] = []
+    private var lineStubs: [([String], Int, Failure?, [String: String]?)] = []
     private var urls: [String] = []
     private var methods: [String] = []
     private var headers: [[String: String]] = []
@@ -28,12 +28,12 @@ actor MockURLSession: URLSessionDataLoading {
         stubs.append(Stub(statusCode: 0, data: Data(), failure: failure))
     }
 
-    func enqueueLines(statusCode: Int = 200, lines: [String]) {
-        lineStubs.append((lines, statusCode, nil))
+    func enqueueLines(statusCode: Int = 200, headers: [String: String]? = ["Content-Type": "text/event-stream"], lines: [String]) {
+        lineStubs.append((lines, statusCode, nil, headers))
     }
 
     func enqueueLineFailure(_ failure: Failure) {
-        lineStubs.append(([], 0, failure))
+        lineStubs.append(([], 0, failure, nil))
     }
 
     func data(for request: URLRequest) async throws -> (Data, URLResponse) {
@@ -81,7 +81,7 @@ actor MockURLSession: URLSessionDataLoading {
             url: request.url ?? URL(string: "https://example.com")!,
             statusCode: stub.1,
             httpVersion: nil,
-            headerFields: nil
+            headerFields: stub.3
         )!
         let lines = stub.0
         let stream = AsyncThrowingStream<String, Error> { continuation in
@@ -348,6 +348,23 @@ final class APIClientTests: XCTestCase {
         let methods = await session.requestedMethods()
         XCTAssertEqual(urls, ["https://example.com/api/ai/ask"])
         XCTAssertEqual(methods, ["POST"])
+    }
+
+    func testStreamAskFallsBackToJSONWhenResponseIsNotEventStream() async throws {
+        let session = MockURLSession()
+        await session.enqueueLines(headers: ["Content-Type": "application/json"], lines: [
+            "{\"mode\":\"assistant\",\"reply\":\"JSON fallback\",\"ingestionId\":null}"
+        ])
+        let client = makeClient(session: session)
+
+        var events: [DeskChatSSEEvent] = []
+        for try await event in client.streamAsk(AskPayload(question: "Hello", scope: nil, contextRef: nil)) {
+            events.append(event)
+        }
+
+        XCTAssertEqual(events, [
+            DeskChatSSEEvent(kind: .done(DonePayload(mode: "assistant", reply: "JSON fallback", ingestionId: nil)))
+        ])
     }
 
     func testStreamAskAttachesBearerToken() async throws {

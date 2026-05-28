@@ -9,6 +9,7 @@ import { Select } from '@/components/ui/select'
 import { useToast } from '@/components/ui/use-toast'
 import { apiJsonRequest } from '@/lib/api'
 import { queryKeys } from '@/lib/query'
+import { publicFeatureEnabled } from '@/lib/runtime-config'
 import { StatusRows } from './shared'
 
 const EMPTY_WEATHER_LOCATION = {
@@ -28,10 +29,12 @@ export function WeatherPanel({
   const [weatherSearch, setWeatherSearch] = useState('')
   const [cityResults, setCityResults] = useState([])
   const citySearchInFlightRef = useRef(false)
+  const weatherEnabled = publicFeatureEnabled('weather', true)
 
   const weatherLocationQuery = useQuery({
     queryKey: queryKeys.settingsWeatherLocation,
     queryFn: ({ signal }) => apiJsonRequest('/api/dashboard/weather-location', { signal }, 'Failed to load weather location'),
+    enabled: weatherEnabled,
   })
 
   const citySearchMutation = useMutation({
@@ -142,7 +145,7 @@ export function WeatherPanel({
   return (
     <SectionCard
       title="Workspace"
-      description="Local appearance preferences and the weather location used on the dashboard."
+      description="Appearance preferences and the dashboard weather location."
     >
       <div className="space-y-6">
         <div className="border-b border-border/70 pb-5">
@@ -168,76 +171,82 @@ export function WeatherPanel({
           </div>
         </div>
 
-        <div className="space-y-4">
-          <div>
-            <h3 className="text-sm font-semibold leading-5 text-foreground">Location</h3>
-            <p className="text-sm leading-5 text-muted-foreground">Search for a city. The selected result sets dashboard weather and timezone.</p>
-          </div>
-
-          {weatherLocationQuery.isLoading ? (
-            <div className="flex items-center gap-2 py-4 text-sm text-muted-foreground" role="status" aria-live="polite">
-              <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-              Loading weather location…
+        {weatherEnabled ? (
+          <div className="space-y-4">
+            <div>
+              <h3 className="text-sm font-semibold leading-5 text-foreground">Location</h3>
+              <p className="text-sm leading-5 text-muted-foreground">Search for a city. The selected result sets dashboard weather and timezone.</p>
             </div>
-          ) : (
-            <>
-              <div className="space-y-2">
-                <FieldLabel htmlFor="weather-search">Find city</FieldLabel>
-                <div className="flex flex-col gap-2 sm:flex-row">
-                  <Input
-                    id="weather-search"
-                    value={weatherSearch}
-                    onChange={(event) => setWeatherSearch(event.target.value)}
-                    placeholder="Berlin, Paris, Amsterdam"
-                    disabled={isSearchingCity}
-                    onKeyDown={(event) => {
-                      if (event.key === 'Enter') {
-                        event.preventDefault()
-                        searchCity()
-                      }
-                    }}
-                  />
-                  <Button type="button" variant="outline" onClick={searchCity} disabled={isSearchingCity || !weatherSearch.trim()}>
-                    {isSearchingCity ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <CloudSun className="h-4 w-4" aria-hidden="true" />}
-                    {isSearchingCity ? 'Searching cities' : 'Search'}
+
+            {weatherLocationQuery.isLoading ? (
+              <div className="flex items-center gap-2 py-4 text-sm text-muted-foreground" role="status" aria-live="polite">
+                <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                Loading weather location…
+              </div>
+            ) : (
+              <>
+                <div className="space-y-2">
+                  <FieldLabel htmlFor="weather-search">Find city</FieldLabel>
+                  <div className="flex flex-col gap-2 sm:flex-row">
+                    <Input
+                      id="weather-search"
+                      value={weatherSearch}
+                      onChange={(event) => setWeatherSearch(event.target.value)}
+                      placeholder="Berlin, Paris, Amsterdam"
+                      disabled={isSearchingCity}
+                      onKeyDown={(event) => {
+                        if (event.key === 'Enter') {
+                          event.preventDefault()
+                          searchCity()
+                        }
+                      }}
+                    />
+                    <Button type="button" variant="outline" onClick={searchCity} disabled={isSearchingCity || !weatherSearch.trim()}>
+                      {isSearchingCity ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <CloudSun className="h-4 w-4" aria-hidden="true" />}
+                      {isSearchingCity ? 'Searching cities' : 'Search'}
+                    </Button>
+                  </div>
+                  <div className="sr-only" role="status" aria-live="polite" aria-atomic="true">
+                    {isSearchingCity ? 'Searching cities.' : ''}
+                  </div>
+                </div>
+
+                {cityResults.length ? (
+                  <div className="divide-y divide-border/70 border-y border-border/70">
+                    {cityResults.map((city) => (
+                      <button
+                        key={`${city.id}-${city.latitude}-${city.longitude}`}
+                        type="button"
+                        onClick={() => selectCity(city)}
+                        className="flex min-h-11 w-full items-center gap-3 rounded-md px-2 py-3 text-left text-sm transition-colors hover:bg-accent/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1"
+                      >
+                        <MapPin className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+                        <span className="flex-1">
+                          <span className="font-medium text-foreground">{city.name}</span>
+                          {city.admin1 ? <span className="text-muted-foreground">, {city.admin1}</span> : null}
+                          {city.country ? <span className="text-muted-foreground"> - {city.country}</span> : null}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                ) : null}
+
+                <StatusRows rows={locationRows} />
+
+                <div className="flex justify-end border-t border-border pt-4">
+                  <Button onClick={saveWeatherLocation} disabled={isSavingWeather}>
+                    {isSavingWeather ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Save className="h-4 w-4" aria-hidden="true" />}
+                    Use city
                   </Button>
                 </div>
-                <div className="sr-only" role="status" aria-live="polite" aria-atomic="true">
-                  {isSearchingCity ? 'Searching cities.' : ''}
-                </div>
-              </div>
-
-              {cityResults.length ? (
-                <div className="divide-y divide-border/70 border-y border-border/70">
-                  {cityResults.map((city) => (
-                    <button
-                      key={`${city.id}-${city.latitude}-${city.longitude}`}
-                      type="button"
-                      onClick={() => selectCity(city)}
-                      className="flex min-h-11 w-full items-center gap-3 rounded-md px-2 py-3 text-left text-sm transition-colors hover:bg-accent/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1"
-                    >
-                      <MapPin className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
-                      <span className="flex-1">
-                        <span className="font-medium text-foreground">{city.name}</span>
-                        {city.admin1 ? <span className="text-muted-foreground">, {city.admin1}</span> : null}
-                        {city.country ? <span className="text-muted-foreground"> - {city.country}</span> : null}
-                      </span>
-                    </button>
-                  ))}
-                </div>
-              ) : null}
-
-              <StatusRows rows={locationRows} />
-
-              <div className="flex justify-end border-t border-border pt-4">
-                <Button onClick={saveWeatherLocation} disabled={isSavingWeather}>
-                  {isSavingWeather ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Save className="h-4 w-4" aria-hidden="true" />}
-                  Use city
-                </Button>
-              </div>
-            </>
-          )}
-        </div>
+              </>
+            )}
+          </div>
+        ) : (
+          <div className="rounded-md border border-border/70 bg-surface-muted px-3 py-3 text-sm text-muted-foreground">
+            Dashboard weather is unavailable during the cloud beta.
+          </div>
+        )}
       </div>
     </SectionCard>
   )

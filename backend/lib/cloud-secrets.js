@@ -1,5 +1,10 @@
-const crypto = require('node:crypto');
 const { one, query } = require('./postgres');
+const { assertSafeAIUrl } = require('./ai/outbound-url-policy');
+const {
+  decryptJson,
+  encryptJson,
+  getActiveKeyId,
+} = require('./secret-keys');
 
 const SECRET_NAMESPACES = new Set(['ai', 'telegram']);
 const AI_PROVIDERS = {
@@ -20,57 +25,6 @@ const AI_PROVIDERS = {
   },
 };
 
-function encryptionKey() {
-  const configured = String(process.env.USER_SECRETS_ENCRYPTION_KEY || '').trim();
-  if (!configured && process.env.NODE_ENV === 'production') {
-    throw new Error('USER_SECRETS_ENCRYPTION_KEY is required in production.');
-  }
-
-  const material = configured || 'development-only-user-secret-key';
-  if (/^[A-Za-z0-9+/=]{43,88}$/.test(material)) {
-    try {
-      const decoded = Buffer.from(material, 'base64');
-      if (decoded.length === 32) return decoded;
-    } catch {
-      // Fall through to hashing.
-    }
-  }
-  return crypto.createHash('sha256').update(material).digest();
-}
-
-function encryptJson(value) {
-  const iv = crypto.randomBytes(12);
-  const cipher = crypto.createCipheriv('aes-256-gcm', encryptionKey(), iv);
-  const ciphertext = Buffer.concat([
-    cipher.update(JSON.stringify(value), 'utf8'),
-    cipher.final(),
-  ]);
-  const tag = cipher.getAuthTag();
-
-  return {
-    v: 1,
-    alg: 'aes-256-gcm',
-    iv: iv.toString('base64'),
-    tag: tag.toString('base64'),
-    ciphertext: ciphertext.toString('base64'),
-  };
-}
-
-function decryptJson(payload) {
-  if (!payload?.iv || !payload?.tag || !payload?.ciphertext) return null;
-  const decipher = crypto.createDecipheriv(
-    'aes-256-gcm',
-    encryptionKey(),
-    Buffer.from(payload.iv, 'base64'),
-  );
-  decipher.setAuthTag(Buffer.from(payload.tag, 'base64'));
-  const plaintext = Buffer.concat([
-    decipher.update(Buffer.from(payload.ciphertext, 'base64')),
-    decipher.final(),
-  ]);
-  return JSON.parse(plaintext.toString('utf8'));
-}
-
 function assertNamespace(namespace) {
   if (!SECRET_NAMESPACES.has(namespace)) {
     throw new Error(`Unsupported user secret namespace: ${namespace}`);
@@ -83,11 +37,16 @@ function sanitizeAISecret(input = {}) {
   if (!defaults) {
     throw new Error('Unsupported AI provider.');
   }
+  const model = String(input.model || defaults.model).trim();
+  if (!model) {
+    throw new Error('AI model is required.');
+  }
+  const baseURL = String(input.baseURL || defaults.baseURL).trim().replace(/\/+$/, '');
   return {
     provider,
     adapter: defaults.adapter,
-    baseURL: String(input.baseURL || defaults.baseURL).trim().replace(/\/+$/, ''),
-    model: String(input.model || defaults.model).trim(),
+    baseURL,
+    model,
     apiKey: String(input.apiKey || '').trim(),
   };
 }
@@ -149,6 +108,55 @@ async function saveSecret(ownerId, namespace, value, client = { query }) {
   );
 }
 
+async function rewrapSecretsToActiveKey({ client = { query }, limit = 500 } = {}) {
+  const activeKeyId = getActiveKeyId();
+  const result = await client.query(
+    `select owner_id, namespace, ciphertext
+       from public.user_secrets
+      where coalesce(ciphertext->>'key_id', '') <> $1
+      order by updated_at asc
+      limit $2`,
+    [activeKeyId, Math.max(1, Number(limit) || 500)],
+  );
+
+  let rewrapped = 0;
+  for (const row of result.rows) {
+    const plaintext = decryptJson(row.ciphertext);
+    const update = await client.query(
+      `update public.user_secrets
+          set ciphertext = $3::jsonb,
+              updated_at = now()
+        where owner_id = $1
+          and namespace = $2
+          and ciphertext = $4::jsonb`,
+      [
+        row.owner_id,
+        row.namespace,
+        JSON.stringify(encryptJson(plaintext)),
+        JSON.stringify(row.ciphertext),
+      ],
+    );
+    if (update.rowCount) rewrapped += 1;
+  }
+
+  return {
+    activeKeyId,
+    scanned: result.rows.length,
+    rewrapped,
+  };
+}
+
+async function getSecretKeyCounts(client = { query }) {
+  const result = await client.query(
+    `select coalesce(ciphertext->>'key_id', '__missing__') as key_id,
+            count(*)::int as count
+       from public.user_secrets
+      group by 1
+      order by 1`,
+  );
+  return result.rows;
+}
+
 async function deleteSecret(ownerId, namespace, client = { query }) {
   assertNamespace(namespace);
   await client.query(
@@ -176,6 +184,7 @@ async function getAIStatus(ownerId) {
 async function saveAISecret(ownerId, input) {
   const secret = sanitizeAISecret(input);
   if (!secret.apiKey) throw new Error('AI API key is required.');
+  await assertSafeAIUrl(secret.baseURL);
   await saveSecret(ownerId, 'ai', secret);
   return publicAIStatus(secret);
 }
@@ -195,33 +204,33 @@ async function saveTelegramSecret(ownerId, input) {
   return publicTelegramStatus(secret);
 }
 
-async function getTelegramSecretByChatId(chatId) {
+async function getTelegramBindingOwnerByChatId(chatId, telegramUserId = null) {
   const row = await one(
-    `select owner_id, ciphertext
-     from private.get_telegram_secret_by_chat_id($1)`,
-    [String(chatId)],
+    `select owner_id
+     from private.get_telegram_binding_owner_by_chat_id($1, $2)`,
+    [String(chatId), telegramUserId == null ? null : String(telegramUserId)],
   );
-  if (!row) return null;
-  const secret = decryptJson(row.ciphertext);
-  if (!secret?.botToken) return null;
-  return { ownerId: row.owner_id, ...secret };
+  return row?.owner_id || null;
 }
 
 module.exports = {
   AI_PROVIDERS,
   deleteSecret,
+  decryptJson,
   encryptJson,
   getAIConfig,
   getAIStatus,
   getSecret,
+  getSecretKeyCounts,
+  getTelegramBindingOwnerByChatId,
   getTelegramSecret,
-  getTelegramSecretByChatId,
   getTelegramStatus,
   publicAIStatus,
   publicTelegramStatus,
   saveAISecret,
   saveSecret,
   saveTelegramSecret,
+  rewrapSecretsToActiveKey,
   sanitizeAISecret,
   sanitizeTelegramSecret,
 };

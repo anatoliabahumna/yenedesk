@@ -23,6 +23,7 @@ const {
   formatDraftAction,
   formatPreviewMessage,
 } = require('./telegram-preview');
+const { parseCallbackData: parseSignedCallbackData } = require('./telegram-callbacks');
 
 function isAuthorizedUser(userId) {
   if (userId === undefined || userId === null) return false;
@@ -31,16 +32,8 @@ function isAuthorizedUser(userId) {
 }
 
 function parseCallbackData(value) {
-  const [prefix, action, id] = String(value || '').split(':');
-
-  if (prefix !== 'ingestion' || !['confirm', 'cancel'].includes(action) || !/^\d+$/.test(id)) {
-    return null;
-  }
-
-  return {
-    action,
-    ingestionId: Number(id),
-  };
+  const { webhookSecret } = assertTelegramConfig();
+  return parseSignedCallbackData(value, webhookSecret);
 }
 
 async function sendAndRememberAssistant(dependencies, conversation, payload) {
@@ -123,6 +116,14 @@ async function handleTelegramMessage(message, dependencies) {
 
     return { ingestionId: result.ingestionId, status: 'pending' };
   } catch (error) {
+    if (error?.telegramInputRejected) {
+      await dependencies.sendMessage({
+        chatId: message.chat.id,
+        text: error.message,
+      });
+      return { ignored: true, reason: error.code || 'telegram_input_rejected' };
+    }
+
     createIngestion({
       provider: 'telegram',
       providerUserId: message.from.id,

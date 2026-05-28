@@ -15,7 +15,7 @@ struct BackendStatus: Equatable {
     var checkedAt: Date?
 
     static let unknown = BackendStatus()
-    static let checking = BackendStatus(state: .checking, message: "Checking local backend…", checkedAt: nil)
+    static let checking = BackendStatus(state: .checking, message: "Checking backend…", checkedAt: nil)
 }
 
 @MainActor

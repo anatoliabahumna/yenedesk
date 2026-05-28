@@ -1,10 +1,13 @@
 const crypto = require('node:crypto');
 const { many, one, query, withTransaction } = require('./postgres');
+const { deleteSecret } = require('./cloud-secrets');
 const { sanitizeNoteHtml } = require('./sanitize');
 const { htmlToText } = require('./html-to-text');
 const { parseUserDate } = require('./datetime');
 const { nextOccurrence, parseRule } = require('./recurrence');
 const { addDays, nowInTimezone } = require('./dates');
+const { logger } = require('./logger');
+const { priceCall } = require('./ai/pricing');
 
 const DEFAULT_SETTINGS = {
   'user.locale': 'en',
@@ -18,6 +21,77 @@ const DEFAULT_SETTINGS = {
   log_retention_days: Number(process.env.LOG_RETENTION_DAYS || 30),
   max_upload_bytes: Number(process.env.MAX_UPLOAD_BYTES || 5_242_880),
 };
+
+const OWNER_EXPORTS = [
+  {
+    key: 'profile',
+    sql: `select id, email, display_name, created_at, updated_at
+          from public.profiles
+          where id = $1`,
+  },
+  {
+    key: 'user_settings',
+    sql: `select key, value, updated_at
+          from public.user_settings
+          where owner_id = $1
+          order by key`,
+  },
+  {
+    key: 'user_secrets',
+    sql: `select namespace, true as configured, created_at, updated_at
+          from public.user_secrets
+          where owner_id = $1
+          order by namespace`,
+  },
+  { key: 'notes', sql: 'select * from public.notes where owner_id = $1 order by updated_at desc, id desc' },
+  { key: 'note_tags', sql: 'select * from public.note_tags where owner_id = $1 order by note_id, tag' },
+  { key: 'note_revisions', sql: 'select * from public.note_revisions where owner_id = $1 order by note_id, saved_at desc, id desc' },
+  { key: 'notes_vec_meta', sql: 'select * from public.notes_vec_meta where owner_id = $1 order by note_id' },
+  { key: 'tasks', sql: 'select * from public.tasks where owner_id = $1 order by created_at desc, id desc' },
+  { key: 'ai_calls', sql: 'select * from public.ai_calls where owner_id = $1 order by created_at desc, id desc' },
+  { key: 'ai_conversations', sql: 'select * from public.ai_conversations where owner_id = $1 order by updated_at desc, id desc' },
+  { key: 'ai_messages', sql: 'select * from public.ai_messages where owner_id = $1 order by conversation_id, id' },
+  { key: 'message_ingestions', sql: 'select * from public.message_ingestions where owner_id = $1 order by created_at desc, id desc' },
+  { key: 'finance_categories', sql: 'select * from public.finance_categories where owner_id = $1 order by lower(name), id' },
+  { key: 'finance_import_batches', sql: 'select * from public.finance_import_batches where owner_id = $1 order by imported_at desc, id desc' },
+  { key: 'finance_transactions', sql: 'select * from public.finance_transactions where owner_id = $1 order by date desc, id desc' },
+  { key: 'finance_budgets', sql: 'select * from public.finance_budgets where owner_id = $1 order by month desc, category_id' },
+  { key: 'finance_recurring', sql: 'select * from public.finance_recurring where owner_id = $1 order by next_due_date asc, id' },
+  { key: 'fitness_workouts', sql: 'select * from public.fitness_workouts where owner_id = $1 order by date desc, id desc' },
+  { key: 'meal_recipes', sql: 'select * from public.meal_recipes where owner_id = $1 order by created_at desc, id desc' },
+  { key: 'meal_plans', sql: 'select * from public.meal_plans where owner_id = $1 order by date desc, id desc' },
+  { key: 'telegram_bindings', sql: 'select * from public.telegram_bindings where owner_id = $1 order by created_at desc' },
+  {
+    key: 'telegram_bind_codes',
+    sql: `select id, owner_id, expires_at, consumed_at, created_at
+          from public.telegram_bind_codes
+          where owner_id = $1
+          order by created_at desc`,
+  },
+];
+
+const OWNER_DELETE_TABLES = [
+  'telegram_bind_codes',
+  'telegram_bindings',
+  'ai_messages',
+  'ai_conversations',
+  'ai_calls',
+  'message_ingestions',
+  'note_tags',
+  'note_revisions',
+  'notes_vec_meta',
+  'notes',
+  'tasks',
+  'finance_transactions',
+  'finance_budgets',
+  'finance_recurring',
+  'finance_import_batches',
+  'finance_categories',
+  'fitness_workouts',
+  'meal_plans',
+  'meal_recipes',
+  'user_settings',
+];
 
 function todayString() {
   return new Date().toISOString().slice(0, 10);
@@ -428,6 +502,17 @@ function inferRecurrenceRule(text) {
   return null;
 }
 
+const CLOUD_RECURRENCE_UNAVAILABLE_MESSAGE = 'Recurrence is unavailable in cloud beta.';
+
+function hasExplicitRecurrence(value) {
+  return value !== undefined && value !== null && String(value).trim() !== '';
+}
+
+function assertCloudRecurrenceAvailable(value) {
+  if (!hasExplicitRecurrence(value)) return;
+  throw exposedError(410, CLOUD_RECURRENCE_UNAVAILABLE_MESSAGE);
+}
+
 function nextDueFromRule(ruleText) {
   const parsed = parseRule(ruleText);
   if (!parsed) return null;
@@ -550,7 +635,11 @@ async function listTasks(ownerId, filters = {}) {
 async function createTask(ownerId, payload, clientArg) {
   const run = async (client) => {
     const createdAt = new Date().toISOString();
+    const parentTaskId = payload.parent_task_id
+      ? await assertOwnedTaskParent(ownerId, payload.parent_task_id, client)
+      : null;
     const recurrenceRule = payload.recurrence_rule || inferRecurrenceRule(payload.content);
+    assertCloudRecurrenceAvailable(recurrenceRule);
     const dueDate = isoOrParsedDate(payload.due_date) || (recurrenceRule ? nextDueFromRule(recurrenceRule) : null);
     const recurrenceGroupId = recurrenceRule
       ? payload.recurrence_group_id || crypto.randomUUID()
@@ -571,7 +660,7 @@ async function createTask(ownerId, payload, clientArg) {
         dueDate,
         recurrenceRule || null,
         recurrenceGroupId,
-        payload.parent_task_id || null,
+        parentTaskId,
         completed,
         completed ? createdAt : null,
         createdAt,
@@ -597,6 +686,10 @@ async function updateTask(ownerId, id, payload) {
   return withTransaction(async (client) => {
     const current = await selectTask(ownerId, id, client);
     if (!current) return null;
+    assertCloudRecurrenceAvailable(payload.recurrence_rule);
+    if (payload.parent_task_id) {
+      await assertOwnedTaskParent(ownerId, payload.parent_task_id, client, id);
+    }
     const fields = [];
     const params = [ownerId, id];
     function setField(field, value) {
@@ -1027,6 +1120,18 @@ async function loadThread(ownerId, conversationId) {
 
 async function createIngestion(ownerId, payload) {
   const expiresAt = payload.expiresAt || new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
+  const params = [
+    ownerId,
+    payload.provider,
+    String(payload.providerUserId),
+    String(payload.providerChatId),
+    String(payload.providerMessageId),
+    payload.rawText || '',
+    JSON.stringify(payload.draftActions || []),
+    payload.status || 'pending',
+    payload.errorMessage || null,
+    expiresAt,
+  ];
   const inserted = await one(
     `insert into public.message_ingestions (
        owner_id, provider, provider_user_id, provider_chat_id,
@@ -1041,21 +1146,21 @@ async function createIngestion(ownerId, payload) {
        status = excluded.status,
        error_message = excluded.error_message,
        expires_at = excluded.expires_at
+     where public.message_ingestions.status = 'pending'
+       and (public.message_ingestions.expires_at is null or public.message_ingestions.expires_at > now())
      returning *`,
-    [
-      ownerId,
-      payload.provider,
-      String(payload.providerUserId),
-      String(payload.providerChatId),
-      String(payload.providerMessageId),
-      payload.rawText || '',
-      JSON.stringify(payload.draftActions || []),
-      payload.status || 'pending',
-      payload.errorMessage || null,
-      expiresAt,
-    ],
+    params,
   );
-  return rowToIngestion(inserted);
+  if (inserted) return rowToIngestion(inserted);
+  return rowToIngestion(await one(
+    `select *
+       from public.message_ingestions
+      where owner_id = $1
+        and provider = $2
+        and provider_chat_id = $3
+        and provider_message_id = $4`,
+    [ownerId, payload.provider, String(payload.providerChatId), String(payload.providerMessageId)],
+  ));
 }
 
 function rowToIngestion(row) {
@@ -1096,12 +1201,15 @@ function isExpiredIngestion(ingestion) {
 }
 
 async function markIngestionStatus(ownerId, id, status, errorMessage = null) {
+  const pendingOnly = ['cancelled', 'expired'].includes(status)
+    ? "and status = 'pending' and (expires_at is null or expires_at > now())"
+    : '';
   return rowToIngestion(await one(
     `update public.message_ingestions
      set status = $3,
          error_message = $4,
          applied_at = case when $3 = 'applied' then now() else applied_at end
-     where owner_id = $1 and id = $2
+     where owner_id = $1 and id = $2 ${pendingOnly}
      returning *`,
     [ownerId, id, status, errorMessage],
   ));
@@ -1111,7 +1219,10 @@ async function replaceDraftActions(ownerId, id, draftActions) {
   return rowToIngestion(await one(
     `update public.message_ingestions
      set draft_actions_json = $3::jsonb
-     where owner_id = $1 and id = $2 and status = 'pending'
+     where owner_id = $1
+       and id = $2
+       and status = 'pending'
+       and (expires_at is null or expires_at > now())
      returning *`,
     [ownerId, id, JSON.stringify(draftActions || [])],
   ));
@@ -1175,6 +1286,140 @@ function requireChangedRow(result, entity) {
   throw error;
 }
 
+function exposedError(status, message) {
+  const error = new Error(message);
+  error.status = status;
+  error.expose = true;
+  return error;
+}
+
+function conflictError(message) {
+  return exposedError(409, message);
+}
+
+async function exportOwnerData(ownerId) {
+  return withTransaction(async (client) => {
+    const exportedAt = new Date().toISOString();
+    const data = {};
+
+    for (const entry of OWNER_EXPORTS) {
+      const result = await client.query(entry.sql, [ownerId]);
+      data[entry.key] = entry.key === 'profile' ? result.rows[0] || null : result.rows;
+    }
+
+    return {
+      format: 'yenedesk-public-cloud-user-export-v1',
+      exported_at: exportedAt,
+      owner_id: ownerId,
+      notes: {
+        user_secrets: 'Includes namespace/timestamp metadata only. Plaintext and encrypted secret ciphertext are not exported.',
+      },
+      data,
+    };
+  });
+}
+
+async function deleteOwnerData(ownerId) {
+  return withTransaction(async (client) => {
+    const deleted = {};
+
+    await client.query(
+      `insert into public.deleted_accounts (owner_id, deleted_at)
+       values ($1, now())
+       on conflict (owner_id) do update set deleted_at = excluded.deleted_at`,
+      [ownerId],
+    );
+
+    await deleteSecret(ownerId, 'ai', client);
+    await deleteSecret(ownerId, 'telegram', client);
+    deleted.user_secrets = 'deleted via secret store';
+
+    for (const table of OWNER_DELETE_TABLES) {
+      const result = await client.query(`delete from public.${table} where owner_id = $1`, [ownerId]);
+      deleted[table] = result.rowCount || 0;
+    }
+
+    const profile = await client.query('delete from public.profiles where id = $1', [ownerId]);
+    deleted.profiles = profile.rowCount || 0;
+
+    return {
+      deleted_at: new Date().toISOString(),
+      owner_id: ownerId,
+      deleted,
+      auth_user_deleted: false,
+      auth_user_note: 'The app blocks this Supabase user ID after deletion. The runtime does not use Supabase service-role credentials; delete or suspend the Supabase Auth user through the operator runbook after app data deletion.',
+    };
+  });
+}
+
+async function isAccountDeleted(ownerId) {
+  const row = await one(
+    'select owner_id from public.deleted_accounts where owner_id = $1',
+    [ownerId],
+  );
+  return Boolean(row);
+}
+
+async function assertOwnedFinanceCategory(ownerId, categoryId, client = { query }) {
+  if (!categoryId) throw exposedError(400, 'Category not found');
+  const result = await client.query(
+    'select id from public.finance_categories where owner_id = $1 and id = $2',
+    [ownerId, categoryId],
+  );
+  if (!result.rows[0]) throw exposedError(400, 'Category not found');
+  return Number(result.rows[0].id);
+}
+
+async function assertOwnedFinanceImportBatch(ownerId, importBatchId, client = { query }) {
+  if (!importBatchId) return null;
+  const result = await client.query(
+    'select id from public.finance_import_batches where owner_id = $1 and id = $2',
+    [ownerId, importBatchId],
+  );
+  if (!result.rows[0]) throw exposedError(400, 'Import batch not found');
+  return Number(result.rows[0].id);
+}
+
+async function assertOwnedMealRecipe(ownerId, recipeId, client = { query }) {
+  if (!recipeId) return null;
+  const result = await client.query(
+    'select id from public.meal_recipes where owner_id = $1 and id = $2 and deleted_at is null',
+    [ownerId, recipeId],
+  );
+  if (!result.rows[0]) throw exposedError(400, 'Recipe not found');
+  return Number(result.rows[0].id);
+}
+
+async function assertOwnedTaskParent(ownerId, parentTaskId, client = { query }, selfTaskId = null) {
+  if (!parentTaskId) return null;
+  if (selfTaskId && Number(parentTaskId) === Number(selfTaskId)) {
+    throw exposedError(400, 'A task cannot be its own parent');
+  }
+  const parent = await client.query(
+    'select id from public.tasks where owner_id = $1 and id = $2 and deleted_at is null',
+    [ownerId, parentTaskId],
+  );
+  if (!parent.rows[0]) throw exposedError(400, 'Parent task not found');
+  if (selfTaskId) {
+    const cycle = await client.query(
+      `with recursive descendants as (
+         select id
+           from public.tasks
+          where owner_id = $1 and parent_task_id = $2 and deleted_at is null
+         union all
+         select t.id
+           from public.tasks t
+           join descendants d on t.parent_task_id = d.id
+          where t.owner_id = $1 and t.deleted_at is null
+       )
+       select id from descendants where id = $3 limit 1`,
+      [ownerId, selfTaskId, parentTaskId],
+    );
+    if (cycle.rows[0]) throw exposedError(400, 'A task cannot be moved under one of its subtasks');
+  }
+  return Number(parent.rows[0].id);
+}
+
 async function applyDraftAction(ownerId, action, client) {
   switch (action.kind) {
     case 'task':
@@ -1185,6 +1430,7 @@ async function applyDraftAction(ownerId, action, client) {
         type: action.type || 'general',
         due_date: action.due_date || null,
         recurrence_rule: action.recurrence_rule || null,
+        parent_task_id: action.parent_task_id || null,
         subtasks: action.subtasks || [],
       }, client);
     case 'note':
@@ -1196,22 +1442,16 @@ async function applyDraftAction(ownerId, action, client) {
         kind: action.kind === 'journal' ? 'journal' : 'note',
       }, client);
     case 'expense': {
+      assertCloudRecurrenceAvailable(action.recurrence_rule);
       const categoryKind = action.category_kind || 'expense';
-      const categoryId = action.category_id || await ensureFinanceCategory(ownerId, action.category_name || action.category || 'General', categoryKind, client);
+      const categoryId = action.category_id
+        ? await assertOwnedFinanceCategory(ownerId, action.category_id, client)
+        : await ensureFinanceCategory(ownerId, action.category_name || action.category || 'General', categoryKind, client);
       await client.query(
         `insert into public.finance_transactions (owner_id, category_id, amount, date, note)
          values ($1, $2, $3, $4, $5)`,
         [ownerId, categoryId, Number(action.amount || 0), action.date || todayString(), action.note || ''],
       );
-      if (action.recurrence_rule) {
-        await client.query(
-          `insert into public.finance_recurring (
-             owner_id, category_id, amount, recurrence_rule, next_due_date, note, active
-           )
-           values ($1, $2, $3, $4, $5, $6, true)`,
-          [ownerId, categoryId, Number(action.amount || 0), action.recurrence_rule, action.date || todayString(), action.note || ''],
-        );
-      }
       await enableModule(ownerId, 'finance', client);
       return { kind: 'expense' };
     }
@@ -1229,6 +1469,7 @@ async function applyDraftAction(ownerId, action, client) {
       return { kind: 'budget' };
     }
     case 'edit_task': {
+      assertCloudRecurrenceAvailable(action.recurrence_rule);
       const fields = [];
       const values = [];
       pushActionField(action, fields, values, 'content');
@@ -1337,6 +1578,7 @@ async function applyDraftAction(ownerId, action, client) {
     }
     case 'meal':
     case 'log_meal':
+      if (action.recipe_id) await assertOwnedMealRecipe(ownerId, action.recipe_id, client);
       await client.query(
         `insert into public.meal_plans (owner_id, date, type, recipe_id, note)
          values ($1, $2, $3, $4, $5)`,
@@ -1362,14 +1604,32 @@ async function applyDraftAction(ownerId, action, client) {
 
 async function applyIngestion(ownerId, id) {
   return withTransaction(async (client) => {
-    const current = await client.query(
-      `select * from public.message_ingestions
-       where owner_id = $1 and id = $2
-       for update`,
+    const claimed = await client.query(
+      `update public.message_ingestions
+          set status = 'applying',
+              error_message = null
+        where owner_id = $1
+          and id = $2
+          and status = 'pending'
+          and (expires_at is null or expires_at > now())
+        returning *`,
       [ownerId, id],
     );
-    const ingestion = rowToIngestion(current.rows[0]);
+    const ingestion = rowToIngestion(claimed.rows[0]);
     if (!ingestion) {
+      const existing = await client.query(
+        `select status, expires_at
+           from public.message_ingestions
+          where owner_id = $1 and id = $2
+          for update`,
+        [ownerId, id],
+      );
+      if (existing.rows[0]) {
+        const status = existing.rows[0].expires_at && new Date(existing.rows[0].expires_at).getTime() <= Date.now()
+          ? 'expired'
+          : existing.rows[0].status;
+        throw conflictError(`Capture is already ${status}`);
+      }
       const error = new Error('Capture not found');
       error.status = 404;
       error.expose = true;
@@ -1382,7 +1642,7 @@ async function applyIngestion(ownerId, id) {
     const updated = await client.query(
       `update public.message_ingestions
        set status = 'applied', applied_at = now()
-       where owner_id = $1 and id = $2
+       where owner_id = $1 and id = $2 and status = 'applying'
        returning *`,
       [ownerId, id],
     );
@@ -1391,6 +1651,13 @@ async function applyIngestion(ownerId, id) {
 }
 
 async function appendMessage(ownerId, conversationId, message) {
+  if (message.ingestion_id) {
+    const ingestion = await one(
+      'select id from public.message_ingestions where owner_id = $1 and id = $2',
+      [ownerId, message.ingestion_id],
+    );
+    if (!ingestion) throw exposedError(400, 'Capture not found');
+  }
   await query(
     `insert into public.ai_messages (
        owner_id, conversation_id, role, content, tool_calls_json,
@@ -1505,6 +1772,12 @@ async function recordAiCall(ownerId, input = {}) {
   const response = input.response || null;
   const error = input.error || null;
   const usage = response?.usage || response || {};
+  const startedAt = Number(input.started_at || input.startedAt || 0);
+  const finishedAt = Number(input.finished_at || input.finishedAt || 0);
+  const durationMs = Number.isFinite(startedAt) && Number.isFinite(finishedAt) && finishedAt >= startedAt
+    ? finishedAt - startedAt
+    : null;
+  const costUsd = error ? null : priceCall(usage, input.model, input.provider);
   await query(
     `insert into public.ai_calls (
        owner_id, request_id, surface, call_purpose, provider, adapter, model,
@@ -1512,7 +1785,7 @@ async function recordAiCall(ownerId, input = {}) {
        cost_usd, duration_ms, status_code, retry_count, finish_reason,
        tool_calls_count, error_message
      )
-     values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, null, $12, $13, $14, $15, $16, $17)`,
+     values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)`,
     [
       ownerId,
       input.request_id || input.requestId || 'unknown',
@@ -1525,6 +1798,8 @@ async function recordAiCall(ownerId, input = {}) {
       Number.isFinite(Number(usage.completion_tokens)) ? Number(usage.completion_tokens) : null,
       Number.isFinite(Number(usage.cache_read_tokens)) ? Number(usage.cache_read_tokens) : null,
       Number.isFinite(Number(usage.cache_write_tokens)) ? Number(usage.cache_write_tokens) : null,
+      Number.isFinite(costUsd) ? costUsd : null,
+      durationMs,
       Number.isInteger(error?.upstreamStatus) ? error.upstreamStatus : response?.status_code || (error ? null : 200),
       input.retry_count || input.retryCount || 0,
       response?.finish_reason || response?.finishReason || null,
@@ -1537,7 +1812,9 @@ async function recordAiCall(ownerId, input = {}) {
 function makeAIObserver(ownerId) {
   return {
     record(input = {}) {
-      recordAiCall(ownerId, input).catch(() => {});
+      recordAiCall(ownerId, input).catch((error) => {
+        logger.warn({ err: error, ownerId }, 'failed to record cloud ai call');
+      });
     },
   };
 }
@@ -1558,6 +1835,9 @@ function makeAgentWorkspace(ownerId) {
 module.exports = {
   appendMessage,
   applyIngestion,
+  assertOwnedFinanceCategory,
+  assertOwnedFinanceImportBatch,
+  assertOwnedMealRecipe,
   createConversation,
   createIngestion,
   createNote,
@@ -1566,10 +1846,12 @@ module.exports = {
   deleteConversation,
   deleteNote,
   deleteNoteTag,
+  deleteOwnerData,
   deleteTask,
   enableModule,
   executeNotesSemantic,
   executeQuery,
+  exportOwnerData,
   findRecentMeal,
   findRecentTask,
   findRecentTransaction,
@@ -1582,6 +1864,7 @@ module.exports = {
   getSettings,
   getTelegramCallbackIngestion,
   isExpiredIngestion,
+  isAccountDeleted,
   listConversations,
   listIngestions,
   listMessages,

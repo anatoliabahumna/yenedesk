@@ -55,6 +55,14 @@ describe('DeskChatDrawer', () => {
     }
   }
 
+  function jsonChatResponse(payload) {
+    return {
+      ok: true,
+      headers: { get: () => 'application/json' },
+      json: async () => payload,
+    }
+  }
+
   it('renders welcome message when drawer is open', () => {
     const onOpenChange = vi.fn()
     
@@ -125,6 +133,31 @@ describe('DeskChatDrawer', () => {
     // Stream gets initiated
     await waitFor(() => {
       expect(screen.getByText('Hello user!')).toBeInTheDocument()
+    })
+  })
+
+  it('falls back to JSON when the chat response is not an event stream', async () => {
+    globalThis.fetch = vi.fn().mockResolvedValue(jsonChatResponse({
+      reply: 'JSON fallback answer',
+      mode: 'assistant',
+      draftActions: [],
+      ingestionId: null,
+    }))
+
+    renderWithProviders(
+      <MemoryRouter>
+        <DeskChatProvider>
+          <DeskChatDrawer open={true} onOpenChange={vi.fn()} />
+        </DeskChatProvider>
+      </MemoryRouter>
+    )
+
+    const textarea = screen.getByLabelText('Desk Chat message')
+    fireEvent.change(textarea, { target: { value: 'fallback please' } })
+    fireEvent.keyDown(textarea, { key: 'Enter', shiftKey: false })
+
+    await waitFor(() => {
+      expect(screen.getByText('JSON fallback answer')).toBeInTheDocument()
     })
   })
 

@@ -308,9 +308,12 @@ final class APIClient: ObservableObject, APIClientProtocol {
         var request = URLRequest(url: url)
         request.httpMethod = method.rawValue
         request.setValue("application/json", forHTTPHeaderField: "Accept")
-        request.setValue("YeneDesk-Native-Local", forHTTPHeaderField: "X-YeneDesk-Client")
+        request.setValue("YeneDesk-Native", forHTTPHeaderField: "X-YeneDesk-Client")
         request.setValue(configuration.deviceId, forHTTPHeaderField: "X-YeneDesk-Device-Id")
         if let accessToken = await authSession?.accessToken() {
+            guard AppConfiguration.shouldAttachBearerToken(to: url) else {
+                throw APIError.invalidConfiguration("Refusing to send a Supabase bearer token to an untrusted backend host.")
+            }
             request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
         }
         if let activeConvId = configuration.activeConversationId {
@@ -536,9 +539,12 @@ final class APIClient: ObservableObject, APIClientProtocol {
                     var request = URLRequest(url: url)
                     request.httpMethod = "POST"
                     request.setValue("text/event-stream", forHTTPHeaderField: "Accept")
-                    request.setValue("YeneDesk-Native-Local", forHTTPHeaderField: "X-YeneDesk-Client")
+                    request.setValue("YeneDesk-Native", forHTTPHeaderField: "X-YeneDesk-Client")
                     request.setValue(configuration.deviceId, forHTTPHeaderField: "X-YeneDesk-Device-Id")
                     if let accessToken = await authSession?.accessToken() {
+                        guard AppConfiguration.shouldAttachBearerToken(to: url) else {
+                            throw APIError.invalidConfiguration("Refusing to send a Supabase bearer token to an untrusted backend host.")
+                        }
                         request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
                     }
                     if let activeConvId = configuration.activeConversationId {
@@ -559,6 +565,27 @@ final class APIClient: ObservableObject, APIClientProtocol {
                             throw APIError.unauthorized
                         }
                         throw APIError.server(status: httpResponse.statusCode, message: "SSE connection failed")
+                    }
+
+                    let contentType = httpResponse.value(forHTTPHeaderField: "Content-Type")?.lowercased() ?? ""
+                    if !contentType.isEmpty && !contentType.contains("text/event-stream") {
+                        var dataString = ""
+                        for try await line in lines {
+                            dataString += line
+                        }
+                        guard let data = dataString.data(using: .utf8) else {
+                            throw APIError.transport("AI response was not valid UTF-8")
+                        }
+                        if let errorPayload = try? JSONDecoder().decode(ErrorDelta.self, from: data),
+                           let message = errorPayload.error ?? errorPayload.message {
+                            continuation.yield(DeskChatSSEEvent(kind: .error(message)))
+                            continuation.finish(throwing: APIError.transport(message))
+                            return
+                        }
+                        let donePayload = try JSONDecoder().decode(DonePayload.self, from: data)
+                        continuation.yield(DeskChatSSEEvent(kind: .done(donePayload)))
+                        continuation.finish()
+                        return
                     }
                     
                     var currentEvent: String?

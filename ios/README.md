@@ -18,7 +18,7 @@ scheme, choose an iOS 17+ simulator or provisioned device, and run.
 
 The backend URL is stored in app settings. The default URL is configured in
 `YeneDeskNative/App/AppConfiguration.swift` as
-`http://100.121.127.46:3010`.
+`https://api.yenedesk.com`.
 
 ## Structure
 
@@ -41,15 +41,17 @@ ios/
 ## Networking
 
 `APIClient` sends JSON requests to `/api/*`, disables cookie storage, and marks
-requests with `X-YeneDesk-Client: YeneDesk-Native-Local`. It supports streaming
-Desk Chat by reading server-sent event lines from the injected URL session.
+requests with `X-YeneDesk-Client: YeneDesk-Native`. It attaches the Supabase
+bearer token only when the target URL is trusted for the current build. It
+supports streaming Desk Chat by reading server-sent event lines from the
+injected URL session, with JSON fallback when the server does not return SSE.
 
-Local HTTP is accepted for localhost, private LAN addresses, Tailscale IPv4
-addresses, and the configured tailnet host. `Info.plist` contains development
-ATS allowances for this local companion posture.
-
-The native app does not attach a bearer token or session cookie. Add client auth
-before enforcing backend auth for iOS traffic.
+The project has explicit `Debug`, `TestFlight`, and `App Store` build
+configurations. Local HTTP is accepted for localhost, private LAN addresses,
+Tailscale IPv4 addresses, and the configured tailnet host only in `Debug`.
+`Info-Debug.plist` contains the development ATS allowances; `TestFlight` and
+`App Store` use `Info.plist`, which has no insecure HTTP or local-network ATS
+exception and pins authenticated traffic to `api.yenedesk.com`.
 
 ## Tests
 

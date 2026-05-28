@@ -80,6 +80,7 @@ export default function Login() {
   const [isSubmitting, setIsSubmitting] = useState(false)
 
   const effectiveMode = isPasswordRecovery ? 'update-password' : mode
+  const requiresCaptcha = effectiveMode !== 'update-password' && (Boolean(turnstileSiteKey) || import.meta.env.PROD)
 
   if (status === 'loading') {
     return (
@@ -114,7 +115,7 @@ export default function Login() {
   const canSubmit =
     (!requiresEmail || email.trim()) &&
     (!requiresPassword || password.trim()) &&
-    (!turnstileSiteKey || captchaToken || effectiveMode === 'update-password')
+    (!requiresCaptcha || captchaToken)
 
   return (
     <div className="relative flex min-h-screen items-center justify-center overflow-hidden px-4 py-10">
@@ -200,6 +201,12 @@ export default function Login() {
           ) : null}
 
           {effectiveMode !== 'update-password' ? <TurnstileChallenge onToken={setCaptchaToken} /> : null}
+
+          {requiresCaptcha && !turnstileSiteKey ? (
+            <div role="alert" className="rounded-xl border border-destructive/20 bg-destructive/5 px-4 py-3 text-sm text-destructive">
+              Verification is unavailable.
+            </div>
+          ) : null}
 
           {error ? (
             <div id="login-error" role="alert" className="rounded-xl border border-destructive/20 bg-destructive/5 px-4 py-3 text-sm text-destructive">

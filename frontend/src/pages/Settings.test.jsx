@@ -1,6 +1,6 @@
 import { QueryClientProvider } from '@tanstack/react-query'
 import { fireEvent, screen, waitFor } from '@testing-library/react'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createQueryClient } from '@/lib/query'
 import { renderWithProviders } from '@/test/test-utils'
 import { mockJsonResponse } from '@/test/http'
@@ -16,9 +16,14 @@ vi.mock('@/components/AuthProvider', () => ({
 import Settings from './Settings'
 import { AiPanel } from './settings/AiPanel'
 import { CorePanel } from './settings/CorePanel'
+import { OperationsPanel } from './settings/OperationsPanel'
 import { SecurityPanel } from './settings/SecurityPanel'
 import { TelegramPanel } from './settings/TelegramPanel'
 import { WeatherPanel } from './settings/WeatherPanel'
+
+afterEach(() => {
+  delete window.__YENEDESK_CONFIG__
+})
 
 function renderSettings() {
   const queryClient = createQueryClient()
@@ -289,6 +294,45 @@ describe('Settings', () => {
     renderSettingsPanel(<WeatherPanel theme="light" />)
 
     expect(screen.getByRole('status')).toHaveTextContent('Loading weather location')
+  })
+
+  it('hides weather location calls when disabled by runtime config', () => {
+    window.__YENEDESK_CONFIG__ = { features: { weather: false } }
+    const fetchMock = vi.fn()
+    vi.stubGlobal('fetch', fetchMock)
+
+    renderSettingsPanel(<WeatherPanel theme="light" />)
+
+    expect(screen.getByText('Dashboard weather is unavailable during the cloud beta.')).toBeInTheDocument()
+    expect(screen.queryByLabelText('Find city')).not.toBeInTheDocument()
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('exposes cloud export and account deletion operations with explicit confirmation', async () => {
+    const fetchMock = vi.fn(async (url, options = {}) => {
+      if (url === '/api/export') return mockJsonResponse({ format: 'yenedesk-public-cloud-user-export-v1', data: {} })
+      if (url === '/api/account' && options.method === 'DELETE') return mockJsonResponse({ ok: true })
+      return mockJsonResponse({})
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    const onAccountDeleted = vi.fn()
+
+    renderSettingsPanel(<OperationsPanel onAccountDeleted={onAccountDeleted} />)
+
+    expect(screen.getByText('Managed by the public-cloud runbook')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Export data' }))
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/export', expect.any(Object)))
+
+    expect(screen.getByRole('button', { name: 'Delete data' })).toBeDisabled()
+    fireEvent.change(screen.getByLabelText('Delete account confirmation'), { target: { value: 'DELETE' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Delete data' }))
+
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith('/api/account', expect.objectContaining({ method: 'DELETE' }))
+    })
+    const deleteCall = fetchMock.mock.calls.find(([url, options]) => url === '/api/account' && options?.method === 'DELETE')
+    expect(JSON.parse(deleteCall[1].body)).toEqual({ confirm: 'DELETE' })
+    expect(onAccountDeleted).toHaveBeenCalledTimes(1)
   })
 
   it('disables Telegram webhook refresh when the bot token is missing', async () => {

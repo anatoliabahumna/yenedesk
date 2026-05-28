@@ -56,9 +56,28 @@ cp "${SCRIPT_DIR}/yenedesk-watchdog.timer" "${APP_ROOT}/shared/system/yenedesk-w
 cp "${SCRIPT_DIR}/nginx-desk.conf" "${APP_ROOT}/shared/system/nginx-desk.conf"
 cp "${SCRIPT_DIR}/nginx-desk-local.conf" "${APP_ROOT}/shared/system/nginx-desk-local.conf"
 cp "${SCRIPT_DIR}/nginx-bot.conf" "${APP_ROOT}/shared/system/nginx-bot.conf"
-cp "${SCRIPT_DIR}/cloudflared-config.yml" "${APP_ROOT}/shared/system/cloudflared-config.yml"
+if [[ ! -f "${APP_ROOT}/shared/system/cloudflared-config.yml" ]]; then
+  cp "${SCRIPT_DIR}/cloudflared-config.yml" "${APP_ROOT}/shared/system/cloudflared-config.yml"
+fi
 cp "${SCRIPT_DIR}/yenedesk-watchdog.sh" "${APP_ROOT}/shared/bin/yenedesk-watchdog.sh"
-chmod 755 "${APP_ROOT}/shared/bin/yenedesk-watchdog.sh"
+cp "${SCRIPT_DIR}/cloudflare-tunnel-dns.sh" "${APP_ROOT}/shared/bin/cloudflare-tunnel-dns.sh"
+cp "${SCRIPT_DIR}/configure-cloudflared-service.sh" "${APP_ROOT}/shared/bin/configure-cloudflared-service.sh"
+cp "${SCRIPT_DIR}/configure-digitalocean-firewall.sh" "${APP_ROOT}/shared/bin/configure-digitalocean-firewall.sh"
+cp "${SCRIPT_DIR}/configure-origin-firewall.sh" "${APP_ROOT}/shared/bin/configure-origin-firewall.sh"
+cp "${SCRIPT_DIR}/verify-origin-ingress.sh" "${APP_ROOT}/shared/bin/verify-origin-ingress.sh"
+cp "${SCRIPT_DIR}/verify-cloud-edge-apis.sh" "${APP_ROOT}/shared/bin/verify-cloud-edge-apis.sh"
+cp "${SCRIPT_DIR}/apply-postgres-migrations.sh" "${APP_ROOT}/shared/bin/apply-postgres-migrations.sh"
+cp "${SCRIPT_DIR}/validate-origin-config.sh" "${APP_ROOT}/shared/bin/validate-origin-config.sh"
+chmod 755 \
+  "${APP_ROOT}/shared/bin/yenedesk-watchdog.sh" \
+  "${APP_ROOT}/shared/bin/cloudflare-tunnel-dns.sh" \
+  "${APP_ROOT}/shared/bin/configure-cloudflared-service.sh" \
+  "${APP_ROOT}/shared/bin/configure-digitalocean-firewall.sh" \
+  "${APP_ROOT}/shared/bin/configure-origin-firewall.sh" \
+  "${APP_ROOT}/shared/bin/verify-origin-ingress.sh" \
+  "${APP_ROOT}/shared/bin/verify-cloud-edge-apis.sh" \
+  "${APP_ROOT}/shared/bin/apply-postgres-migrations.sh" \
+  "${APP_ROOT}/shared/bin/validate-origin-config.sh"
 chown -R "${DEPLOY_USER}:${APP_GROUP}" "${APP_ROOT}/shared/system" "${APP_ROOT}/shared/bin"
 chmod -R g+rX "${APP_ROOT}/shared/system" "${APP_ROOT}/shared/bin"
 
@@ -77,8 +96,9 @@ if [[ ! -e /etc/nginx/sites-enabled/yenedesk-desk ]]; then
   ln -s /etc/nginx/sites-available/yenedesk-desk /etc/nginx/sites-enabled/yenedesk-desk
 fi
 
-# The public launch uses app.yenedesk.com and api.yenedesk.com directly on
-# nginx. Keep the loopback-only and legacy bot vhosts available but disabled.
+# The public launch is tunnel-only: nginx binds app.yenedesk.com and
+# api.yenedesk.com to loopback, and Cloudflare Tunnel is the public ingress.
+# Keep the alternate loopback and legacy bot vhosts available but disabled.
 rm -f /etc/nginx/sites-enabled/yenedesk-desk-local
 rm -f /etc/nginx/sites-enabled/yenedesk-bot
 
@@ -89,5 +109,7 @@ echo "Next:"
 echo "1. Add the deploy user's SSH key to /home/${DEPLOY_USER}/.ssh/authorized_keys"
 echo "2. Update GitHub secrets so DO_SSH_USER=${DEPLOY_USER}"
 echo "3. Run the first production deploy to create /opt/yenedesk/current"
-echo "4. Re-run bootstrap-server.sh only for manual host maintenance when nginx/systemd/watchdog or sudoers files change"
-echo "5. After the first successful deploy, enable the watchdog timer once: sudo systemctl enable --now yenedesk-watchdog.timer"
+echo "4. Configure cloudflared with configure-cloudflared-service.sh or /opt/yenedesk/shared/system/cloudflared-config.yml"
+echo "5. Run configure-digitalocean-firewall.sh and configure-origin-firewall.sh with SSH_ALLOWED_CIDRS before enabling public DNS"
+echo "6. Re-run bootstrap-server.sh only for manual host maintenance when nginx/systemd/watchdog or sudoers files change"
+echo "7. After the first successful deploy, enable the watchdog timer once: sudo systemctl enable --now yenedesk-watchdog.timer"

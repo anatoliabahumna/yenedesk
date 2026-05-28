@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button'
 import { useEffect, useRef, useState } from 'react'
 import { appRoutes } from '@/lib/routes'
 import { BrandMark } from '@/components/brand/BrandMark'
+import { publicFeatureEnabled } from '@/lib/runtime-config'
 
 function getModuleAccent(module) {
   return `hsl(var(--m-${module || 'today'}))`
@@ -66,6 +67,7 @@ export function Sidebar({ isOpen, setIsOpen, isMobile, onOpenCommand, onOpenDesk
   }
 
   const routeByTitle = new Map(appRoutes.map((route) => [route.title, route]))
+  const isCloudBeta = !publicFeatureEnabled('recurrence', true) || !publicFeatureEnabled('weather', true)
   const groups = [
     {
       label: 'Workspace',
@@ -92,7 +94,7 @@ export function Sidebar({ isOpen, setIsOpen, isMobile, onOpenCommand, onOpenDesk
             <BrandMark size="xs" title="YeneDesk" />
             <div className="min-w-0 leading-none">
               <span className="block truncate text-sm font-semibold text-foreground">YeneDesk</span>
-              <span className="block truncate yd-meta">private · local</span>
+              <span className="block truncate yd-meta">{isCloudBeta ? 'private · cloud beta' : 'private workspace'}</span>
             </div>
           </div>
         ) : (
@@ -199,11 +201,11 @@ export function Sidebar({ isOpen, setIsOpen, isMobile, onOpenCommand, onOpenDesk
           <div className="rounded-md border border-border/70 bg-surface p-2">
             <div className="flex items-center gap-1.5">
               <span className="h-1.5 w-1.5 rounded-full bg-primary" aria-hidden="true" />
-              <span className="text-xs font-medium text-foreground">Local</span>
+              <span className="text-xs font-medium text-foreground">{isCloudBeta ? 'Cloud beta' : 'Local'}</span>
               <span className="ml-auto yd-meta">ready</span>
             </div>
             <div className="mt-1 yd-meta">
-              private workspace
+              {isCloudBeta ? 'private cloud workspace' : 'private workspace'}
             </div>
           </div>
         ) : null}
