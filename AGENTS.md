@@ -28,7 +28,7 @@ Use this file as the default working agreement for coding agents. Keep changes s
 
 Codex follows layered `AGENTS.md` instructions: this root file applies across the repo, and any nested `AGENTS.md` applies to files under its directory and overrides conflicting root guidance. Keep this file concise and concrete: project map, setup gotchas, exact commands, security invariants, and verification expectations are useful; vague preferences are not.
 
-Known local and cloud setup frictions in this workspace:
+Known workspace setup frictions:
 
 - This checkout is a separate git worktree. Confirm context with `git rev-parse --show-toplevel --git-dir --absolute-git-dir` before changing remotes or branch state. Do not switch, merge, rebase, or reset another YeneDesk worktree to solve a task here.
 - The git metadata may live outside the writable workspace, such as under `/Users/mac/Desktop/YeneDesk_clean_main/.git/worktrees/yenedesk-active-work`. Git config writes, remote edits, or similar metadata updates may need an escalated command. Keep project file edits in this worktree.
@@ -49,7 +49,178 @@ Known local and cloud setup frictions in this workspace:
 - Keeping the iOS simulator alive may require a macOS keep-awake job. The clean workaround used here was `launchctl submit -l com.yenedesk.simulator.keepalive -- /usr/bin/caffeinate -dimsu -t 28800`; verify with `launchctl list`.
 - iOS release-safety can be checked without a full simulator run. When CoreSimulator is brittle, run plist/static tests such as `plutil -lint ios/YeneDeskNative/Info.plist`, `plutil -lint ios/YeneDeskNative/Info-Debug.plist`, and the repo's mobile/static Node tests, then clearly state that full XCTest still needs a healthy simulator.
 - Frontend runtime config lives in `frontend/public/env.js` for local/static behavior and must stay public-only. Do not put server secrets or service-role keys into frontend or iOS config to unblock tests.
-- Live smoke tests should use public URLs and a confirmed Supabase user. If AI or Telegram BYOK keys are not provided, the smoke test can pass with those checks skipped, but final reporting must call out the skipped coverage.
+- Live smoke tests should use public URLs and a confirmed Supabase user loaded from the operator validation env files below. If AI or Telegram BYOK keys are not provided, the smoke test can pass with those checks skipped, but final reporting must call out the skipped coverage.
+
+## Credential Surface Separation
+
+Keep these credential surfaces separate. Do not merge operator, migration, or runtime secrets into one file, and do not copy values between surfaces just to make a command easier.
+
+### 1. VPS Runtime Env
+
+Production runtime env lives only on the VPS at `/opt/yenedesk/shared/backend.env`. It is the backend service's runtime configuration, not an operator scratch file.
+
+Expected ownership and permissions:
+
+```bash
+sudo chown root:yenedesk /opt/yenedesk/shared/backend.env
+sudo chmod 0640 /opt/yenedesk/shared/backend.env
+```
+
+Runtime env may contain only secrets and settings the running backend needs, such as:
+
+- `NODE_ENV`, `HOST`, `PORT`, `TRUST_PROXY`
+- `DATA_BACKEND=postgres`, `AUTH_PROVIDER=supabase`
+- `DATABASE_API_ROLE=yenedesk_api`
+- `DATABASE_URL` for the `yenedesk_api` app role, never `postgres`, `service_role`, or a superuser
+- `PGSSLROOTCERT`
+- `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`
+- `USER_SECRETS_ENCRYPTION_KEY`, `USER_SECRETS_ENCRYPTION_KEY_ID`
+- `TELEGRAM_WEBHOOK_SECRET`
+- `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY`
+- `INGRESS_MODE=tunnel-only`, `PUBLIC_ORIGIN_IP`, `SSH_ALLOWED_CIDRS`
+
+Never put these in `/opt/yenedesk/shared/backend.env`:
+
+- `CLOUDFLARE_API_TOKEN`
+- `DIGITALOCEAN_ACCESS_TOKEN`
+- `SUPABASE_SERVICE_ROLE_KEY`
+- `SUPABASE_MANAGEMENT_ACCESS_TOKEN`
+- `MIGRATION_DATABASE_URL`
+- `SMOKE_PASSWORD`
+- `SMOKE_ACCESS_TOKEN`
+
+Validate runtime env with the repo checker:
+
+```bash
+sudo BACKEND_ENV_FILE=/opt/yenedesk/shared/backend.env \
+  bash deploy/digitalocean/validate-cloud-env.sh
+```
+
+After changing runtime env, restart and recheck the backend:
+
+```bash
+sudo systemctl restart yenedesk-backend
+sudo systemctl is-active --quiet yenedesk-backend
+```
+
+### 2. Migration/Admin DB Env
+
+Migration/admin DB credentials live only on the VPS at `/opt/yenedesk/shared/migration.env`. This file is intentionally more privileged than runtime and must never be passed to the app service.
+
+Expected ownership and permissions:
+
+```bash
+sudo chown root:root /opt/yenedesk/shared/migration.env
+sudo chmod 0600 /opt/yenedesk/shared/migration.env
+```
+
+It should contain only:
+
+```bash
+MIGRATION_DATABASE_URL=postgresql://postgres:...@db.fsexqfgmybktohbroxyl.supabase.co:5432/postgres?sslmode=verify-full
+```
+
+Use it only with `deploy/digitalocean/apply-postgres-migrations.sh`. The backend service must not expose `MIGRATION_DATABASE_URL`; verify with `deploy/digitalocean/validate-origin-config.sh` when available, or with `systemctl cat yenedesk-backend` as a fallback.
+
+If the real admin DSN is not available, leave `migration.env` present but empty/placeholder-free with `0600` permissions. Do not fabricate a DSN and do not use the app role for migrations that require admin privileges.
+
+### 3. Operator Live-Validation Env
+
+Operator validation files live outside the repo under `/private/tmp/yenedesk-secrets/` for laptop/Codex checks. The directory must be private:
+
+```bash
+umask 077
+mkdir -p /private/tmp/yenedesk-secrets
+chmod 0700 /private/tmp/yenedesk-secrets
+chmod 0600 /private/tmp/yenedesk-secrets/*.env
+```
+
+Use `/private/tmp/yenedesk-secrets/live-target.env` for non-secret target metadata:
+
+- `YENEDESK_DOMAIN`, `APP_URL`, `API_URL`
+- `APP_HOSTNAME`, `API_HOSTNAME`, `PUBLIC_ORIGIN_IP`
+- `SUPABASE_PROJECT_REF`, `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`
+- `CF_ZONE_ID`, `CF_ACCOUNT_ID`, `CF_TUNNEL_ID`
+- `DO_DROPLET_ID`, `DO_FIREWALL_NAME`
+- `POSTGRES_RLS_TEST_OWNER_A`, `POSTGRES_RLS_TEST_OWNER_B`
+
+Use `/private/tmp/yenedesk-secrets/live-secrets.env` for operator-only secrets:
+
+- `CLOUDFLARE_API_TOKEN`
+- `DIGITALOCEAN_ACCESS_TOKEN`
+- `SUPABASE_MANAGEMENT_ACCESS_TOKEN`, when available
+- `POSTGRES_RLS_TEST_DATABASE_URL` for the `yenedesk_api` app role
+- `SMOKE_EMAIL`, `SMOKE_PASSWORD`, or one-off `SMOKE_ACCESS_TOKEN`
+
+Load these only for the command session:
+
+```bash
+set -a
+. /private/tmp/yenedesk-secrets/live-target.env
+. /private/tmp/yenedesk-secrets/live-secrets.env
+set +a
+```
+
+Do not commit these files, print their values, paste them into chat, or copy them into `backend.env`.
+
+## Live Validation Playbook
+
+Live validation usually needs network escalation from this Codex workspace. The safe pattern is: keep secrets in `/private/tmp/yenedesk-secrets/*.env`, run one exact repo script or one exact SSH command, and request escalation for that command only.
+
+Good first check:
+
+```bash
+set -a
+. /private/tmp/yenedesk-secrets/live-target.env
+. /private/tmp/yenedesk-secrets/live-secrets.env
+set +a
+bash deploy/digitalocean/verify-cloud-edge-apis.sh
+```
+
+Use token classes deliberately:
+
+- Read-only validation: Cloudflare Zone Read, DNS Read, Tunnel Read; DigitalOcean droplet/firewall/tag read.
+- Mutation/bootstrap: Cloudflare Zone Read, DNS Edit, Tunnel Read/Edit; DigitalOcean droplet read plus firewall create/update.
+- Cloudflare Tunnel run tokens are connector credentials, not API tokens. Keep them in token-file mode as used by `deploy/digitalocean/configure-cloudflared-service.sh`.
+
+For Supabase, keep four credential types separate:
+
+- Public publishable key: allowed in `/env.js`, web, and iOS.
+- App-role DB DSN: `yenedesk_api`, used by runtime and live RLS checks.
+- Migration/admin DB DSN: only in `/opt/yenedesk/shared/migration.env`.
+- Management API token: operator-only, used for reading Auth/Data API/project settings, never runtime.
+
+Use two dedicated confirmed smoke/RLS users, store only their UUIDs as `POSTGRES_RLS_TEST_OWNER_A` and `POSTGRES_RLS_TEST_OWNER_B`, and run live RLS with the app role, not `postgres` or `service_role`:
+
+```bash
+cd backend
+POSTGRES_RLS_TEST_REQUIRED=1 \
+node --test tests/postgres-live-rls.test.js
+```
+
+If direct Supabase Postgres is IPv6-only from the laptop and local RLS tests fail with `EHOSTUNREACH`, run the same live RLS test on the VPS using `/opt/yenedesk/shared/backend.env`; do not downgrade SSL, switch to an admin role, or skip RLS verification.
+
+For public smoke:
+
+```bash
+bash deploy/digitalocean/live-smoke.sh
+```
+
+Use `SMOKE_ACCESS_TOKEN` when Supabase CAPTCHA/email confirmation blocks password automation. Use `SMOKE_MUTATE_WORKSPACE=1` only for dedicated smoke accounts.
+
+For direct Supabase/PostgREST posture, backend-owned tables must not be directly writable by normal client roles. Verify that `anon` and `authenticated` do not have table privileges on backend-managed tables such as:
+
+- `telegram_bindings`
+- `telegram_bind_codes`
+- `message_ingestions`
+- `ai_calls`
+- `ai_conversations`
+- `ai_messages`
+- `user_secrets`
+- `scheduler_runs`
+- `app_settings`
+
+If grants reappear, add a focused migration that revokes direct grants from those backend-owned tables and add/update a migration safety test.
 
 ## Launch Priority Rules
 
